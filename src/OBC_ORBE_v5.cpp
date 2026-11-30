@@ -15,11 +15,12 @@
  *
  * Atoms are the categories ordered by their observed event rate. The groups
  * are contiguous in that order and maximize a Beta-Binomial score of the
- * grouping (leave-one-out predictive or marginal likelihood), so a category
- * merges when the data do not support a rate of its own. The evidence is
- * convex in the counts, so without a minimum group size its best grouping
- * of the categories is contiguous in that order. The groups are returned in
- * increasing order of posterior WoE.
+ * grouping (marginal likelihood with a prior over groupings, or leave-one-out
+ * predictive), so a category merges when the data do not support a rate of
+ * its own. The evidence is convex in the counts and the prior weight does
+ * not increase with the number of groups, so without a minimum group size
+ * its best grouping of the categories is contiguous in that order. The
+ * groups are returned in increasing order of posterior WoE.
  */
 
 #include "common/orbe_core.h"
@@ -59,8 +60,9 @@ Rcpp::List optimal_binning_categorical_orbe(
     double prior_strength = 1.0,
     double credible_level = 0.95,
     double bin_penalty = 0.0,
-    std::string criterion = "predictive",
-    double se_rule = 1.0) {
+    std::string criterion = "evidence",
+    double se_rule = 1.0,
+    std::string partition_prior = "bins") {
 
   try {
     // ---- Validation -------------------------------------------------------
@@ -89,6 +91,9 @@ Rcpp::List optimal_binning_categorical_orbe(
     }
     if (!(se_rule >= 0.0 && se_rule <= 1e6)) {
       throw std::invalid_argument("se_rule must be in [0, 1e6].");
+    }
+    if (partition_prior != "bins" && partition_prior != "uniform") {
+      throw std::invalid_argument("partition_prior must be 'bins' or 'uniform'.");
     }
 
     // ---- Counts per category ----------------------------------------------
@@ -188,9 +193,13 @@ Rcpp::List optimal_binning_categorical_orbe(
     // would only exclude groupings.
     const double n_min = orbe::min_bin_rows(bin_cutoff, tot_n);
     const std::vector<orbe::Shape> shapes = {orbe::Shape::None};
+    // Prior over groupings: each grouping into k groups has weight inversely
+    // proportional to the number of set partitions of the atoms into at most k
+    std::vector<double> log_prior_k;
+    if (partition_prior == "bins") log_prior_k = orbe::log_partitions_at_most(u, kmax, false);
     const orbe::Fit fit = orbe::fit(cum_n, cum_e, min_bins, max_bins, n_min, a, b,
                                     shapes, false, bin_penalty,
-                                    criterion == "predictive", se_rule);
+                                    criterion == "predictive", se_rule, log_prior_k);
     const size_t k = fit.ends.size();
 
     // ---- Groups, then sorted by posterior WoE (stable on ties) ------------

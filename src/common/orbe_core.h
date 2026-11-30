@@ -19,9 +19,10 @@
  * or marginal likelihood), minus an optional penalty per additional bin. The
  * dynamic program maximizes this additive score exactly for every bin count,
  * with the minimum bin size, the number of bins and the shape of the
- * posterior WoE (monotone or unimodal) as constraints of the recursion. The
- * Bayes factor of the order restriction, used with the evidence only, is
- * added afterwards to the best partition of each size.
+ * posterior WoE (monotone or unimodal) as constraints of the recursion. With
+ * the evidence, the log prior of the partition, which depends only on its
+ * number of bins, and the Bayes factor of the order restriction are added
+ * afterwards to the best partition of each size.
  */
 
 namespace OptimalBinning {
@@ -48,6 +49,48 @@ inline void prior_parameters(double pi0, double strength, double& a, double& b) 
   const double minority = std::min(pi0, 1.0 - pi0);
   a = strength * pi0 / minority;
   b = strength * (1.0 - pi0) / minority;
+}
+
+// log(exp(x) + exp(y)) without overflow; -Inf is the log of zero.
+inline double log_add(double x, double y) {
+  if (x == NEG_INF) return y;
+  if (y == NEG_INF) return x;
+  const double m = std::max(x, y);
+  return m + std::log1p(std::exp(-std::fabs(x - y)));
+}
+
+/**
+ * Log of the number of partitions of u atoms into at most k nonempty groups,
+ * for k = 0..kmax (entry 0 is -Inf). Groups are runs of consecutive atoms
+ * (contiguous = true; C(u - 1, i - 1) partitions into exactly i groups) or
+ * any subsets (contiguous = false; Stirling numbers S(u, i)). The counts are
+ * nondecreasing in k, so the prior 1 / count penalizes extra groups.
+ */
+inline std::vector<double> log_partitions_at_most(int u, int kmax, bool contiguous) {
+  const size_t ks = static_cast<size_t>(std::max(kmax, 0));
+  std::vector<double> exact(ks + 1, NEG_INF);
+  if (contiguous) {
+    for (int i = 1; i <= std::min(kmax, u); ++i) {
+      exact[static_cast<size_t>(i)] = R::lchoose(u - 1.0, i - 1.0);
+    }
+  } else {
+    // log S(n, i) by S(n, i) = i S(n - 1, i) + S(n - 1, i - 1), rows n = 1..u
+    std::vector<double> next(ks + 1, NEG_INF);
+    exact[0] = 0.0;  // S(0, 0) = 1
+    for (int n = 1; n <= u; ++n) {
+      next[0] = NEG_INF;
+      for (size_t i = 1; i <= ks; ++i) {
+        const double stay = exact[i] == NEG_INF ? NEG_INF
+                                                : std::log(static_cast<double>(i)) + exact[i];
+        next[i] = log_add(stay, exact[i - 1]);
+      }
+      exact.swap(next);
+    }
+    exact[0] = NEG_INF;
+  }
+  std::vector<double> out(ks + 1, NEG_INF);
+  for (size_t i = 1; i <= ks; ++i) out[i] = log_add(out[i - 1], exact[i]);
+  return out;
 }
 
 // Log marginal likelihood of the 0/1 sequence of a bin with n rows and e
@@ -467,20 +510,22 @@ inline double predictive_se(const std::vector<double>& cum_n, const std::vector<
 /**
  * @param cum_n,cum_e prefix sums of rows and events over the atoms (size u + 1)
  * @param n_min minimum number of rows in a bin
- * @param shapes candidate shapes; with two (auto) the direction is unknown
+ * @param shapes candidate shapes, each with prior probability 1 / shapes.size()
  * @param order_factor add the Bayes factor of the order restriction; used only
  *   with the evidence, where it is a ratio of marginal likelihoods
  * @param bin_penalty cost of each bin beyond the first, in log-score units
- *   (0 makes every partition equally likely)
  * @param predictive score bins by leave-one-out prediction, else by evidence
  * @param se_rule with the predictive score, return the partition with the
  *   fewest bins whose score is within se_rule standard errors of the best
  *   (one-standard-error rule; 0 = best)
+ * @param log_prior_k with the evidence, minus the log prior weight of a
+ *   partition with k bins, subtracted from its score (entry k; empty = none)
  */
 inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_e,
                int min_bins, int max_bins, double n_min, double a, double b,
                const std::vector<Shape>& shapes, bool order_factor,
-               double bin_penalty, bool predictive, double se_rule) {
+               double bin_penalty, bool predictive, double se_rule,
+               const std::vector<double>& log_prior_k = std::vector<double>()) {
   const int u = static_cast<int>(cum_n.size()) - 1;
   const int kmax = std::min(max_bins, u);
   const size_t w = static_cast<size_t>(u) + 1;
@@ -525,6 +570,9 @@ inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_
       const size_t ks = static_cast<size_t>(k);
       if (dp.best[ks] == NEG_INF) continue;
       double total = dp.best[ks] - (k - 1.0) * bin_penalty;
+      // Prior over partitions: depends on the partition only through k, so
+      // the DP maximum of each size stays the maximum of the posterior
+      if (!predictive && ks < log_prior_k.size()) total -= log_prior_k[ks];
       double prob = 1.0;
 
       if (k > 1 && shape != Shape::None) {
@@ -542,10 +590,11 @@ inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_
         prob = order_probability(A, B, shape);
         if (add_order_factor) {
           // Posterior over prior mass of the order cone: 1/k! for one
-          // direction, 2/k! for either, 2^(k-1)/k! for a unimodal order.
+          // direction, 2^(k-1)/k! for a unimodal order; with several
+          // candidate shapes each has prior 1/|shapes| (2/k! for auto).
           double log_prior_mass = -R::lgammafn(k + 1.0);
           if (mode == 2) log_prior_mass += (k - 1.0) * M_LN2;
-          else if (unknown_direction) log_prior_mass += M_LN2;
+          if (unknown_direction) log_prior_mass += std::log(static_cast<double>(shapes.size()));
           total += std::log(std::max(prob, 1e-300)) - log_prior_mass;
         }
       }
