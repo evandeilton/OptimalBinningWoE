@@ -61,13 +61,37 @@ is_peak <- function(r) {
   all(d != 0) && !is.unsorted(-d)
 }
 
-# Categories in the order the categorical engine searches, with their counts
-# and the constraint on the group logits
+# Categories in the order the categorical engine searches (observed event
+# rate, then count, then name byte-wise), with their counts; the groups have
+# no constraint on their logits
 orbe_cat_order <- function(f, y, ab) {
   n <- as.numeric(table(f))
   e <- as.numeric(tapply(y, f, sum))
-  ord <- order((ab[1] + e) / (sum(ab) + n), n, names(table(f)))
-  list(n = n[ord], e = e[ord], names = names(table(f))[ord], ok = strictly_increasing)
+  ord <- order(e / n, n, names(table(f)), method = "radix")
+  list(n = n[ord], e = e[ord], names = names(table(f))[ord], ok = function(r) TRUE)
+}
+
+# Best score over all set partitions of the categories (restricted growth
+# strings), with the groups of the best one
+orbe_set_partitions <- function(n, e, ab, f = orbe_f) {
+  m <- length(n)
+  best <- -Inf
+  arg <- NULL
+  lab <- rep(1L, m)
+  repeat {
+    val <- sum(f(as.numeric(tapply(n, lab, sum)), as.numeric(tapply(e, lab, sum)), ab))
+    if (val > best) {
+      best <- val
+      arg <- lab
+    }
+    # Next restricted growth string
+    i <- m
+    while (i > 1 && lab[i] > max(lab[seq_len(i - 1)])) i <- i - 1
+    if (i == 1) break
+    lab[i] <- lab[i] + 1L
+    if (i < m) lab[(i + 1):m] <- 1L
+  }
+  list(best = best, groups = split(seq_len(m), arg))
 }
 
 # ------------------------------------------------------------------------------
@@ -348,11 +372,9 @@ test_that("categorical orbe matches exhaustive search over the rate order", {
     f <- sample(lev, 500, replace = TRUE, prob = c(rep(0.14, 6), 0.08, 0.08))
     y <- rbinom(500, 1, plogis(-1.5 + rnorm(8)[match(f, lev)]))
     ab <- orbe_prior(mean(y))
-    n <- as.numeric(table(f))
-    e <- as.numeric(tapply(y, f, sum))
-    ord <- order((ab[1] + e) / (sum(ab) + n), n, names(table(f)))
+    o <- orbe_cat_order(f, y, ab)
     n_min <- ceiling(0.05 * 500)
-    ref <- orbe_brute(n[ord], e[ord], ab, n_min, 6, strictly_increasing)
+    ref <- orbe_brute(o$n, o$e, ab, n_min, 6, o$ok)
 
     ref_score <- ref$best
 
@@ -361,13 +383,70 @@ test_that("categorical orbe matches exhaustive search over the rate order", {
     expect_equal(fit$log_score_by_bins[ok], ref_score[ok], tolerance = 1e-9)
     k <- which.max(ref_score)
     expect_equal(length(fit$bin), k)
-    expect_equal(as.numeric(fit$count), ref$part[[k]])
-    # Labels follow the rate order
-    expect_identical(
-      unlist(strsplit(fit$bin, "%;%", fixed = TRUE)),
-      names(table(f))[ord]
-    )
+    expect_equal(sort(as.numeric(fit$count)), sort(ref$part[[k]]))
+    # Groups in increasing WoE; categories within a group in the rate order
+    expect_true(all(diff(fit$woe) > 0))
+    members <- strsplit(fit$bin, "%;%", fixed = TRUE)
+    expect_setequal(unlist(members), o$names)
+    for (m in members) expect_identical(m, o$names[sort(match(m, o$names))])
   }
+})
+
+test_that("categorical orbe finds the best set partition under the evidence", {
+  # Contiguous in the observed-rate order but not in the posterior-mean order
+  n <- c(1, 15, 3, 15)
+  e <- c(0, 2, 1, 3)
+  f <- rep(c("c1", "c2", "c3", "c4"), n)
+  y <- unlist(lapply(seq_along(n), function(i) rep(1:0, c(e[i], n[i] - e[i]))))
+  ab <- orbe_prior(mean(y), 1)
+  ref <- orbe_set_partitions(n, e, ab)
+  expect_equal(unname(ref$groups), list(1L, 2:4))
+  fit <- ob_categorical_orbe(f, y,
+    min_bins = 1, max_bins = 4, bin_cutoff = 0,
+    prior_strength = 1, criterion = "evidence"
+  )
+  expect_equal(fit$log_score, ref$best, tolerance = 1e-10)
+  expect_setequal(fit$bin, c("c1", "c2%;%c4%;%c3"))
+
+  # Random instances: the engine attains the set-partition optimum
+  for (seed in 1:15) {
+    set.seed(seed)
+    m <- 6
+    n <- sample(c(1:12, 30), m, replace = TRUE)
+    e <- rbinom(m, n, plogis(rnorm(m, -1, 1)))
+    if (sum(e) == 0 || sum(e) == sum(n)) next
+    f <- rep(paste0("k", seq_len(m)), n)
+    y <- unlist(lapply(seq_len(m), function(i) rep(1:0, c(e[i], n[i] - e[i]))))
+    for (s in c(0.5, 1, 3)) {
+      ref <- orbe_set_partitions(n, e, orbe_prior(mean(y), s))
+      fit <- ob_categorical_orbe(f, y,
+        min_bins = 1, max_bins = m, bin_cutoff = 0,
+        prior_strength = s, criterion = "evidence"
+      )
+      expect_equal(fit$log_score, ref$best, tolerance = 1e-9, info = paste(seed, s))
+    }
+  }
+})
+
+test_that("categorical orbe keeps missing values apart from a category \"NA\"", {
+  f <- c(rep("NA", 60), rep(NA, 60), rep("b", 80))
+  y <- c(rep(0:1, c(57, 3)), rep(0:1, c(15, 45)), rep(0:1, c(40, 40)))
+  expect_warning(
+    fit <- ob_categorical_orbe(f, y, min_bins = 1, bin_cutoff = 0, se_rule = 0),
+    "missing values and a category named"
+  )
+  # Two separate categories, labeled "NA", in different groups
+  expect_equal(length(fit$bin), 3)
+  expect_equal(sum(unlist(strsplit(fit$bin, "%;%", fixed = TRUE)) == "NA"), 2)
+  expect_equal(as.integer(fit$count_pos), c(3L, 40L, 45L))
+
+  # Only missing values: no warning, a category labeled "NA"
+  f2 <- c(rep("a", 60), rep(NA, 60), rep("b", 80))
+  expect_no_warning(fit2 <- ob_categorical_orbe(f2, y, min_bins = 1, bin_cutoff = 0, se_rule = 0))
+  expect_true("NA" %in% unlist(strsplit(fit2$bin, "%;%", fixed = TRUE)))
+  applied <- ob_apply_woe_cat(fit2, f2)
+  expect_true(all(is.finite(applied$woe)))
+  expect_equal(unique(applied$woe[is.na(f2)]), fit2$woe[grepl("NA", fit2$bin, fixed = TRUE)])
 })
 
 test_that("categorical orbe returns a valid fit ordered by WoE", {
@@ -590,14 +669,12 @@ test_that("orbe matches exhaustive search with the predictive criterion", {
   f <- sample(lev, 400, replace = TRUE)
   y <- rbinom(400, 1, plogis(-1 + rnorm(7)[match(f, lev)]))
   ab <- orbe_prior(mean(y))
-  n <- as.numeric(table(f))
-  e <- as.numeric(tapply(y, f, sum))
-  ord <- order((ab[1] + e) / (sum(ab) + n), n, names(table(f)))
-  ref <- orbe_brute(n[ord], e[ord], ab, 20, 6, strictly_increasing, orbe_f_loo)
+  o <- orbe_cat_order(f, y, ab)
+  ref <- orbe_brute(o$n, o$e, ab, 20, 6, o$ok, orbe_f_loo)
   fit <- ob_categorical_orbe(f, y, min_bins = 1, max_bins = 6, se_rule = 0)
   ok <- is.finite(ref$best)
   expect_equal(fit$log_score_by_bins[ok], ref$best[ok], tolerance = 1e-9)
-  expect_equal(as.numeric(fit$count), ref$part[[which.max(ref$best)]])
+  expect_equal(sort(as.numeric(fit$count)), sort(ref$part[[which.max(ref$best)]]))
 })
 
 test_that("orbe validates the criterion and the evidence is more parsimonious", {

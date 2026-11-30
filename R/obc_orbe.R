@@ -191,7 +191,7 @@ ob_categorical_orbe <- function(feature, target, min_bins = 2, max_bins = 10,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  feature[is.na(feature)] <- "NA"
+  # Missing values stay NA: the engine keeps them apart from a category "NA"
   target <- .ob_integer_target(target)
   if (!is.character(criterion) || length(criterion) != 1L || is.na(criterion)) {
     stop("'criterion' must be \"predictive\" or \"evidence\".")
