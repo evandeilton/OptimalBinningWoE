@@ -21,8 +21,8 @@
     best score. For each number of bins, a dynamic program maximizes the score
     exactly, with the WoE shape and the minimum bin size as constraints.
     `monotonic_trend` is `"auto"` (ascending or descending), `"auto_unimodal"`
-    (also peak and valley, each shape weighed by the prior probability of its
-    order), `"ascending"`, `"descending"`, `"peak"`, `"valley"` or `"none"`.
+    (also peak and valley, each shape equally likely a priori and scored with
+    the Bayes factor of its order), `"ascending"`, `"descending"`, `"peak"`, `"valley"` or `"none"`.
     Categories are searched in order of their observed event rate; with the
     evidence, `bin_cutoff = 0`, `min_bins = 1` and at most `max_n_prebins`
     categories the best of all groupings is found. `prior_strength` sets

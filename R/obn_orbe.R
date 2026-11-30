@@ -71,8 +71,9 @@
 #'   \code{criterion = "evidence"}: \code{"bins"} (default) gives a partition
 #'   with \eqn{k} bins a prior weight inversely proportional to the number of
 #'   partitions of the atoms into at most \eqn{k} bins, which makes the
-#'   numbers of bins about equally likely a priori and charges for the many
-#'   candidate cutpoints; \code{"uniform"} makes every partition equally
+#'   numbers of bins about equally likely a priori when they are small
+#'   relative to the number of atoms, and charges for the many candidate
+#'   cutpoints; \code{"uniform"} makes every partition equally
 #'   likely, which favors more bins. See Details.
 #'
 #' @return A list with one element per bin in the vectors below:

@@ -117,7 +117,7 @@
 #' \eqn{k} groups has prior weight proportional to \eqn{1 / M_k}. The count
 #' is over all groupings, not only those contiguous in the order of the
 #' observed rates, because that order is itself chosen from the data. With
-#' \eqn{u} categories the second group costs \eqn{(u - 1)\log 2}, so a
+#' \eqn{u} atoms the second group costs \eqn{(u - 1)\log 2}, so a
 #' feature with many categories needs stronger evidence before it is split.
 #' With \code{"uniform"} every grouping has the same weight.
 #'
