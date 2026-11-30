@@ -51,10 +51,11 @@
 #'   leave-one-out log predictive probability of its rows, or
 #'   \code{"evidence"}, its log marginal likelihood. The predictive score
 #'   behaves like AIC: it favors out-of-sample accuracy and tends to use more
-#'   bins, and it does not settle on the number of distinct event-rate levels
-#'   as the sample grows. The evidence charges more for each bin in large
-#'   samples and, under the conditions in Details, selects the number of
-#'   distinct event-rate levels with probability tending to one. Under a
+#'   bins, and it does not settle on the bins of constant event rate as the
+#'   sample grows. The evidence charges more for each bin in large
+#'   samples and, under the conditions in Details, recovers the bins of
+#'   constant event rate (the coarsest such partition) with probability
+#'   tending to one. Under a
 #'   monotone or unimodal shape the evidence includes an order term that
 #'   grows with the number of bins, so it does not always return fewer bins
 #'   than the predictive score.
@@ -125,19 +126,22 @@
 #' Both scores fall when a bin is split into bins with equal observed event
 #' rates: by about one unit for the predictive score, as in AIC, and by an
 #' amount that grows as \eqn{\frac{1}{2}\log n_i} for the evidence, as in
-#' BIC. The evidence therefore returns fewer bins in large samples. With a
-#' fixed set of distinct values, a shape that the true event rates satisfy
-#' strictly and a \code{bin_cutoff} below the smallest true bin share, it
-#' selects the coarsest partition with constant event rate per bin with
-#' probability tending to one; the predictive score keeps a positive
-#' probability of extra bins. With a continuous feature the
-#' event rate is rarely piecewise constant, and both scores use more bins as
-#' the sample grows. The cutpoints are chosen among many candidates, so with
-#' \code{bin_penalty = 0} a feature unrelated to the target can still be
-#' split, more often under \code{"predictive"}. A positive \code{bin_penalty}
-#' controls this. With the evidence it multiplies the prior weight of a
-#' partition by \eqn{e^{-\mathrm{penalty}}} for each additional bin; with
-#' the predictive score it is a cost per bin with no prior interpretation.
+#' BIC. The evidence therefore returns fewer bins in large samples. Let the
+#' true bins be the coarsest partition of the distinct values into runs of
+#' constant event rate (rates 0.1, 0.3, 0.1 give three bins). With a fixed
+#' set of distinct values, a number of true bins between \code{min_bins} and
+#' \code{max_bins}, a shape that the true event rates satisfy strictly and a
+#' \code{bin_cutoff} below the smallest true bin share, the evidence selects
+#' the true bins with probability tending to one as \eqn{N \to \infty}; the
+#' predictive score keeps a positive probability of extra bins. With a
+#' continuous feature the event rate is rarely piecewise constant, and both
+#' scores use more bins as the sample grows. The cutpoints are chosen among
+#' many candidates, so with \code{bin_penalty = 0} a feature unrelated to the
+#' target can still be split, more often under \code{"predictive"}. A
+#' positive \code{bin_penalty} controls this. With the evidence it multiplies
+#' the prior weight of a partition by \eqn{e^{-\mathrm{penalty}}} for each
+#' additional bin; with the predictive score it is a cost per bin with no
+#' prior interpretation.
 #'
 #' \strong{Optimization.} For each number of bins \eqn{K}, a dynamic program
 #' finds the partition into contiguous bins that maximizes the additive score
@@ -147,15 +151,15 @@
 #' the reported WoE satisfies the shape strictly. The search is exact over the
 #' atoms and takes \eqn{O(K u^2 \log u)} time for \eqn{u} atoms.
 #'
-#' \strong{Order restriction.} With \code{criterion = "evidence"},
-#' restricting \eqn{K} exchangeable rates to an order multiplies the marginal
-#' likelihood by the ratio of the posterior to the prior probability of that
-#' order. The prior probability is \eqn{1/K!} for a given monotone direction,
-#' \eqn{2/K!} for \code{"auto"} and \eqn{2^{K-1}/K!} for a peak or a
-#' valley. The logarithm of this ratio is added to the score of the best
-#' partition of each size, found by the dynamic program, before the number of
-#' bins and, for \code{"auto"}, the direction are selected; it does not enter
-#' the search within a size. The predictive score is not a marginal
+#' \strong{Order restriction.} With \code{criterion = "evidence"}, restricting
+#' \eqn{K} exchangeable rates to an order multiplies the marginal likelihood
+#' by the ratio of the posterior to the prior probability of that order
+#' (Klugkist et al., 2005). The prior probability is \eqn{1/K!} for a given
+#' monotone direction, \eqn{2/K!} for \code{"auto"} and \eqn{2^{K-1}/K!} for a
+#' peak or a valley. The logarithm of this ratio is added to the score of the
+#' best partition of each size, found by the dynamic program, before the
+#' number of bins and, for \code{"auto"}, the direction are selected; it does
+#' not enter the search within a size. The predictive score is not a marginal
 #' likelihood, so this term is not added to it. \code{order_probability} is
 #' the posterior probability of the order, reported for both criteria.
 #'
@@ -240,7 +244,9 @@
 #' fit$monotonic_trend
 #'
 #' # Fewer bins: the evidence with a cost per bin
-#' fit_ev <- ob_numerical_orbe(feature, target, criterion = "evidence", bin_penalty = 2)
+#' fit_ev <- ob_numerical_orbe(feature, target,
+#'   criterion = "evidence", bin_penalty = 2
+#' )
 #' length(fit_ev$bin)
 #'
 #' # A non-monotone relationship

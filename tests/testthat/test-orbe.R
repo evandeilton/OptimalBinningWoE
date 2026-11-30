@@ -891,6 +891,20 @@ test_that("credible limits bracket the WoE for a very weak prior", {
   }
 })
 
+test_that("mirror bins have symmetric WoE and limits for a tiny prior", {
+  # pi0 = 0.5, so a = b = 1e-4 and the two pure bins mirror each other
+  x <- rep(1:2, each = 6000)
+  y <- rep(0:1, each = 6000)
+  fit <- ob_numerical_orbe(x, y,
+    min_bins = 2, max_bins = 2, bin_cutoff = 0,
+    monotonic_trend = "none", prior_strength = 1e-4
+  )
+  expect_equal(fit$woe[2], -fit$woe[1], tolerance = 1e-9)
+  expect_equal(fit$woe_upper[2], -fit$woe_lower[1], tolerance = 1e-9)
+  expect_equal(fit$woe_lower[2], -fit$woe_upper[1], tolerance = 1e-9)
+  expect_true(all(fit$woe_lower <= fit$woe & fit$woe <= fit$woe_upper))
+})
+
 test_that("total_iv_corrected is the plug-in IV minus its second-order bias", {
   plug_in <- function(e, ne) {
     add <- if (any(e == 0 | ne == 0)) 0.5 else 0

@@ -7,8 +7,10 @@
 #'
 #' @param feature A character vector or factor of categories. Missing values
 #'   form a category of their own, labeled \code{"NA"}. It is fitted apart
-#'   from a category named \code{"NA"}; when both occur a warning is issued,
-#'   since their labels are the same.
+#'   from a category named \code{"NA"}, but both carry the label
+#'   \code{"NA"}, so applying the bins scores missing rows with the WoE of
+#'   the first bin labeled \code{"NA"}; a warning is issued when both occur.
+#'   Recode a category named \code{"NA"} before fitting.
 #' @param target A binary vector (0/1 or logical) with the same length as
 #'   \code{feature}. Missing values are an error.
 #' @param min_bins Minimum number of bins (default: 2). It is honored whenever
@@ -23,10 +25,10 @@
 #' @param max_n_prebins Maximum number of atoms, the candidate units the bins
 #'   are built from (default: 200). A feature with at most this many
 #'   categories is searched over every boundary between categories in the
-#'   order of their observed event rates. Above it, categories adjacent in that order
-#'   are grouped into atoms of about equal frequency. Values above 1000 are
-#'   treated as 1000, and the limit is lowered further when \code{max_bins} is
-#'   large, to bound memory.
+#'   order of their observed event rates. Above it, categories adjacent in
+#'   that order are grouped into atoms of about equal frequency. Values above
+#'   1000 are treated as 1000, and the limit is lowered further when
+#'   \code{max_bins} is large, to bound memory.
 #' @param bin_separator String placed between the categories of a merged bin
 #'   in its label (default: \code{"\%;\%"}). A warning is issued when it
 #'   occurs inside a category name.
@@ -44,9 +46,10 @@
 #'   leave-one-out log predictive probability of its rows, or
 #'   \code{"evidence"}, its log marginal likelihood. The predictive score
 #'   behaves like AIC: it favors out-of-sample accuracy and tends to keep
-#'   more groups. The evidence charges more for each group in large samples,
-#'   and its best grouping is found over all groupings of the categories (see
-#'   Details).
+#'   more groups. The evidence charges more for each group in large samples.
+#'   With the evidence, \code{bin_cutoff = 0}, \code{min_bins = 1} and at
+#'   most \code{max_n_prebins} categories, its best grouping is found over all
+#'   groupings of the categories (see Details).
 #' @param se_rule Tolerance of the selection of the number of bins, in standard
 #'   errors, in \eqn{[0, 10^6]} (default: 1). Among the groupings whose score
 #'   is within \code{se_rule} standard errors of the best score, the one with

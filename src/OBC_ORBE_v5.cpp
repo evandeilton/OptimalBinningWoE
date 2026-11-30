@@ -129,8 +129,9 @@ Rcpp::List optimal_binning_categorical_orbe(
     if (na_level.n > 0.0) {
       if (table.count("NA") > 0) {
         Rcpp::warning("The feature has missing values and a category named \"NA\". They "
-                      "are fitted as separate categories, but both are labeled \"NA\" in "
-                      "the bins and cannot be told apart when the bins are applied.");
+                      "are fitted as separate categories, but both are labeled \"NA\", so "
+                      "applying the bins scores missing rows with the WoE of the first bin "
+                      "labeled \"NA\". Recode the category \"NA\" before fitting.");
       }
       levels.push_back(na_level);
     }
@@ -225,7 +226,7 @@ Rcpp::List optimal_binning_categorical_orbe(
       bin_e[i] = grp_e[perm[i]];
       labels[i] = grp_label[perm[i]];
       post_a[i] = a + bin_e[i];
-      post_b[i] = b + bin_n[i] - bin_e[i];
+      post_b[i] = b + (bin_n[i] - bin_e[i]);
     }
     const orbe::BinSummary s = orbe::summarize(bin_n, bin_e, a, b, credible_level);
     // Posterior probability that the group rates follow the reported order

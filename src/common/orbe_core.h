@@ -53,7 +53,7 @@ inline void prior_parameters(double pi0, double strength, double& a, double& b) 
 // Log marginal likelihood of the 0/1 sequence of a bin with n rows and e
 // events; c0 = lgamma(a + b) - lgamma(a) - lgamma(b).
 inline double bin_log_evidence(double n, double e, double a, double b, double c0) {
-  return R::lgammafn(a + e) + R::lgammafn(b + n - e) - R::lgammafn(a + b + n) + c0;
+  return R::lgammafn(a + e) + R::lgammafn(b + (n - e)) - R::lgammafn(a + b + n) + c0;
 }
 
 // Leave-one-out log predictive score of a bin: every row is predicted from
@@ -62,7 +62,7 @@ inline double bin_log_predictive(double n, double e, double a, double b) {
   const double den = a + b + n - 1.0;
   double s = 0.0;
   if (e > 0.0) s += e * std::log((a + e - 1.0) / den);
-  if (n - e > 0.0) s += (n - e) * std::log((b + n - e - 1.0) / den);
+  if (n - e > 0.0) s += (n - e) * std::log((b + (n - e - 1.0)) / den);
   return s;
 }
 
@@ -103,7 +103,7 @@ inline void qbeta_log(double p, double A, double B, double& log_x, double& log_1
 
 // Posterior mean of logit(theta) for a bin: digamma(A) - digamma(B).
 inline double posterior_logit(double n, double e, double a, double b) {
-  return R::digamma(a + e) - R::digamma(b + n - e);
+  return R::digamma(a + e) - R::digamma(b + (n - e));
 }
 
 // ---------------------------------------------------------------------------
@@ -433,7 +433,7 @@ inline double predictive_se(const std::vector<double>& cum_n, const std::vector<
       const double e = cum_e[static_cast<size_t>(hi)] - cum_e[static_cast<size_t>(lo)];
       const double den = a + b + n - 1.0;
       const double l1 = e > 0.0 ? std::log((a + e - 1.0) / den) : 0.0;
-      const double l0 = n - e > 0.0 ? std::log((b + n - e - 1.0) / den) : 0.0;
+      const double l0 = n - e > 0.0 ? std::log((b + (n - e - 1.0)) / den) : 0.0;
       for (int t = lo; t < hi; ++t) {
         ev[static_cast<size_t>(t)] = l1;
         ne[static_cast<size_t>(t)] = l0;
@@ -536,7 +536,7 @@ inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_
           const double n = cum_n[static_cast<size_t>(hi)] - cum_n[static_cast<size_t>(lo)];
           const double e = cum_e[static_cast<size_t>(hi)] - cum_e[static_cast<size_t>(lo)];
           A[t] = a + e;
-          B[t] = b + n - e;
+          B[t] = b + (n - e);
           lo = hi;
         }
         prob = order_probability(A, B, shape);
@@ -663,7 +663,7 @@ inline BinSummary summarize(const std::vector<double>& n, const std::vector<doub
   s.woe_upper.resize(k); s.iv.resize(k); s.event_rate.resize(k);
   bool pure = false;
   for (size_t i = 0; i < k; ++i) {
-    const double A = a + e[i], B = b + n[i] - e[i];
+    const double A = a + e[i], B = b + (n[i] - e[i]);
     s.woe[i] = R::digamma(A) - R::digamma(B) - logit0;
     s.woe_se[i] = std::sqrt(R::trigamma(A) + R::trigamma(B));
     // Logits of the Beta quantiles from log x and log(1 - x), so neither
