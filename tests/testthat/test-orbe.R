@@ -1101,3 +1101,36 @@ test_that("auto_unimodal weighs the four shapes by their prior masses", {
   expect_equal(fit2$monotonic_trend, "ascending")
   expect_equal(fit2$count, ob_numerical_orbe(x, y2)$count)
 })
+
+test_that("the categorical prior counts the categories above the atom cap", {
+  # 200 categories pooled into at most 20 atoms: the prior is on the 200
+  for (seed in 1:2) {
+    set.seed(seed)
+    lev <- sprintf("L%03d", 1:200)
+    f <- sample(lev, 20000, replace = TRUE)
+    y0 <- rbinom(20000, 1, 0.1)
+    null <- ob_categorical_orbe(f, y0, min_bins = 1, bin_cutoff = 0, max_n_prebins = 20)
+    expect_equal(length(null$bin), 1)
+
+    # Two true groups of 100 categories each are recovered
+    grp <- rep(0:1, 100)[match(f, lev)]
+    y1 <- rbinom(20000, 1, plogis(qlogis(0.1) + 0.8 * (grp - 0.5)))
+    fit <- ob_categorical_orbe(f, y1, min_bins = 1, bin_cutoff = 0, max_n_prebins = 20)
+    expect_equal(length(fit$bin), 2)
+    members <- strsplit(fit$bin, "%;%", fixed = TRUE)
+    hi <- members[[2]]
+    # Atoms pool adjacent categories, so a few may sit in the other group
+    expect_gt(mean((f %in% hi) == (grp == 1)), 0.85)
+  }
+
+  # The prior weight is log M_k on the categories, not on the atoms
+  set.seed(3)
+  f <- sprintf("c%03d", sample(60, 6000, replace = TRUE))
+  y <- rbinom(6000, 1, 0.2)
+  bins <- ob_categorical_orbe(f, y, min_bins = 1, bin_cutoff = 0, max_n_prebins = 10)
+  flat <- ob_categorical_orbe(f, y,
+    min_bins = 1, bin_cutoff = 0, max_n_prebins = 10, partition_prior = "uniform"
+  )
+  d <- flat$log_score_by_bins - bins$log_score_by_bins
+  expect_equal(d[1:2], c(0, 59 * log(2)), tolerance = 1e-9)
+})

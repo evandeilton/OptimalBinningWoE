@@ -194,9 +194,12 @@ Rcpp::List optimal_binning_categorical_orbe(
     const double n_min = orbe::min_bin_rows(bin_cutoff, tot_n);
     const std::vector<orbe::Shape> shapes = {orbe::Shape::None};
     // Prior over groupings: each grouping into k groups has weight inversely
-    // proportional to the number of set partitions of the atoms into at most k
+    // proportional to the number of set partitions of the categories into at
+    // most k; counted on the categories because the pooled atoms depend on y
     std::vector<double> log_prior_k;
-    if (partition_prior == "bins") log_prior_k = orbe::log_partitions_at_most(u, kmax, false);
+    if (partition_prior == "bins") {
+      log_prior_k = orbe::log_partitions_at_most(static_cast<int>(n_levels), kmax, false);
+    }
     const orbe::Fit fit = orbe::fit(cum_n, cum_e, min_bins, max_bins, n_min, a, b,
                                     shapes, false, bin_penalty,
                                     criterion == "predictive", se_rule, log_prior_k);

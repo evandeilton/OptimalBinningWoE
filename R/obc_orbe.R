@@ -109,16 +109,18 @@
 #' group with \eqn{n_i} rows and \eqn{e_i} events, write \eqn{A_i = a + e_i}
 #' and \eqn{B_i = b + n_i - e_i}.
 #'
-#' \strong{Prior over groupings.} Let \eqn{u} be the number of atoms (the
-#' categories, see \code{max_n_prebins}) and
-#' \eqn{M_k = \sum_{j=1}^{k} S(u, j)} the number of groupings of the atoms
-#' into at most \eqn{k} groups, where \eqn{S(u, j)} is the Stirling number of
-#' the second kind. With \code{partition_prior = "bins"} a grouping into
-#' \eqn{k} groups has prior weight proportional to \eqn{1 / M_k}. The count
-#' is over all groupings, not only those contiguous in the order of the
-#' observed rates, because that order is itself chosen from the data. With
-#' \eqn{u} atoms the second group costs \eqn{(u - 1)\log 2}, so a
-#' feature with many categories needs stronger evidence before it is split.
+#' \strong{Prior over groupings.} Let \eqn{u} be the number of categories,
+#' including the missing-value category, and
+#' \eqn{M_k = \sum_{j=1}^{k} S(u, j)} the number of groupings of the
+#' categories into at most \eqn{k} groups, where \eqn{S(u, j)} is the
+#' Stirling number of the second kind. With \code{partition_prior = "bins"} a
+#' grouping into \eqn{k} groups has prior weight proportional to
+#' \eqn{1 / M_k}. The count is over all groupings of the categories, not only
+#' those contiguous in the order of the observed rates and not only those of
+#' the atoms pooled above \code{max_n_prebins}, because both the order and the
+#' pooling are chosen from the data. With \eqn{u} categories the second group
+#' costs \eqn{(u - 1)\log 2}, so a feature with many categories needs
+#' stronger evidence before it is split.
 #' With \code{"uniform"} every grouping has the same weight.
 #'
 #' \strong{Criterion.} A grouping is scored by \eqn{\sum_i f(n_i, e_i)} minus
