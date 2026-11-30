@@ -1,19 +1,20 @@
 #' Optimal Binning for Categorical Variables using Order-Restricted Bayesian Evidence
 #'
-#' Groups the categories of a feature by exact search on a Bayesian score of a
-#' constant event rate per group. Categories are merged when the score
-#' supports it beyond its sampling error. Reports posterior-mean WoE with
+#' Groups the categories of a feature by a Bayesian score of a constant event
+#' rate per group, searched by dynamic programming over groupings contiguous
+#' in the order of the observed event rates. Reports posterior-mean WoE with
 #' credible intervals.
 #'
 #' @param feature A character vector or factor of categories. Missing values
-#'   form the category \code{"NA"}.
+#'   form a category of their own, labeled \code{"NA"}. It is fitted apart
+#'   from a category named \code{"NA"}; when both occur a warning is issued,
+#'   since their labels are the same.
 #' @param target A binary vector (0/1 or logical) with the same length as
 #'   \code{feature}. Missing values are an error.
 #' @param min_bins Minimum number of bins (default: 2). It is honored whenever
-#'   a grouping with that many bins satisfies \code{bin_cutoff} and has
-#'   strictly increasing WoE; otherwise the largest feasible number of bins is
-#'   returned. With \code{min_bins = 1} and \code{se_rule = 0} a single bin
-#'   is returned when the score does not support any split.
+#'   a grouping with that many bins satisfies \code{bin_cutoff}; otherwise the
+#'   largest feasible number of bins is returned. With \code{min_bins = 1} a
+#'   single bin is returned when the score does not support any split.
 #' @param max_bins Maximum number of bins (default: 10). The number of bins is
 #'   selected by the score between \code{min_bins} and \code{max_bins}.
 #' @param bin_cutoff Minimum fraction of the rows in a bin, in \eqn{[0, 1)}
@@ -22,7 +23,7 @@
 #' @param max_n_prebins Maximum number of atoms, the candidate units the bins
 #'   are built from (default: 200). A feature with at most this many
 #'   categories is searched over every boundary between categories in the
-#'   order of their event rates. Above it, categories adjacent in that order
+#'   order of their observed event rates. Above it, categories adjacent in that order
 #'   are grouped into atoms of about equal frequency. Values above 1000 are
 #'   treated as 1000, and the limit is lowered further when \code{max_bins} is
 #'   large, to bound memory.
@@ -31,7 +32,9 @@
 #'   occurs inside a category name.
 #' @param prior_strength Weight of the prior, in pseudo-events of the minority
 #'   class (default: 1). Larger values shrink rare categories more strongly
-#'   toward the overall event rate.
+#'   toward the overall event rate. The prior is worth
+#'   \eqn{a + b = \mathtt{prior\_strength} / \min(\pi_0, 1 - \pi_0)} rows,
+#'   so it is strong when events are rare.
 #' @param credible_level Probability content of the WoE credible intervals, in
 #'   \eqn{(0, 1)} (default: 0.95).
 #' @param bin_penalty Cost of each bin beyond the first, in units of the log
@@ -39,15 +42,17 @@
 #'   guard against splitting a feature unrelated to the target.
 #' @param criterion Score of a bin: \code{"predictive"} (default), the
 #'   leave-one-out log predictive probability of its rows, or
-#'   \code{"evidence"}, its log marginal likelihood. \code{"predictive"}
-#'   favors out-of-sample accuracy and returns more bins;
-#'   \code{"evidence"} is more parsimonious. See Details.
+#'   \code{"evidence"}, its log marginal likelihood. The predictive score
+#'   behaves like AIC: it favors out-of-sample accuracy and tends to keep
+#'   more groups. The evidence charges more for each group in large samples,
+#'   and its best grouping is found over all groupings of the categories (see
+#'   Details).
 #' @param se_rule Tolerance of the selection of the number of bins, in standard
 #'   errors, in \eqn{[0, 10^6]} (default: 1). Among the groupings whose score
 #'   is within \code{se_rule} standard errors of the best score, the one with
-#'   the most bins is returned. With \code{se_rule = 0} the grouping with the
-#'   best score is returned. Used only with \code{criterion = "predictive"}.
-#'   See Details.
+#'   the fewest bins is returned (the one-standard-error rule). With
+#'   \code{se_rule = 0} the grouping with the best score is returned. Used
+#'   only with \code{criterion = "predictive"}. See Details.
 #'
 #' @return A list with one element per bin in the vectors below, in increasing
 #'   order of WoE:
@@ -67,14 +72,19 @@
 #' and the following:
 #' \describe{
 #'   \item{total_iv}{Sum of \code{iv}.}
-#'   \item{total_iv_corrected}{\code{total_iv} minus the first-order sampling
-#'     bias of a plug-in IV, floored at zero.}
+#'   \item{total_iv_corrected}{Plug-in IV of the bins,
+#'     \eqn{\sum_i (p_i - q_i) \log(p_i / q_i)} with the observed shares,
+#'     minus its second-order sampling bias for fixed bins, floored at zero.
+#'     When a bin has no events or no non-events, 1/2 is added to every count
+#'     first. The bias from choosing the groups on the same data is not
+#'     removed. See \code{\link{ob_numerical_orbe}}.}
 #'   \item{log_score}{Score of the grouping returned.}
 #'   \item{log_score_by_bins}{Score of the best grouping with
 #'     \eqn{1, 2, \ldots} bins; \code{NA} where no grouping is feasible.}
 #'   \item{criterion}{The criterion used.}
 #'   \item{order_probability}{Posterior probability that the event rates of
-#'     the bins are in the reported order.}
+#'     the bins are in the reported order. The order is taken from the same
+#'     data, so it is a description of the fit, not a test.}
 #'   \item{converged}{Always \code{TRUE}.}
 #'   \item{iterations}{Number of bin counts evaluated.}
 #' }
@@ -95,52 +105,59 @@
 #' and with \code{criterion = "evidence"} it is the log marginal likelihood
 #' \deqn{f(n_i, e_i) = \log \frac{B(A_i, B_i)}{B(a, b)} .}
 #' Both scores fall when a group is split into groups with equal observed
-#' event rates: by about one unit for the predictive score, and by an amount
-#' that grows as \eqn{\frac{1}{2}\log n_i} for the evidence, which therefore
-#' returns fewer groups in large samples. The grouping is chosen among many
-#' candidates, so with \code{bin_penalty = 0} a feature unrelated to the
-#' target can still be split. A positive \code{bin_penalty} controls this:
-#' it multiplies the prior weight of a grouping by
-#' \eqn{e^{-\mathrm{penalty}}} for each additional group.
+#' event rates: by about one unit for the predictive score, as in AIC, and by
+#' an amount that grows as \eqn{\frac{1}{2}\log n_i} for the evidence, as in
+#' BIC, which therefore returns fewer groups in large samples. The grouping is
+#' chosen among many candidates, so with \code{bin_penalty = 0} a feature
+#' unrelated to the target can still be split. A positive \code{bin_penalty}
+#' controls this. With the evidence it multiplies the prior weight of a
+#' grouping by \eqn{e^{-\mathrm{penalty}}} for each additional group; with
+#' the predictive score it is a cost per group.
 #'
 #' \strong{Selection.} Let \eqn{S_K} be the score of the best grouping with
 #' \eqn{K} bins and \eqn{K^*} the number of bins with the largest score
-#' between \code{min_bins} and \code{max_bins}. Two
-#' groupings that differ in score by less than the sampling error of that
-#' difference predict equally well, and the one with fewer bins discards
-#' differences between categories that the other one keeps. With
+#' between \code{min_bins} and \code{max_bins}. With
 #' \code{criterion = "predictive"} the score is, apart from the bin penalty,
 #' a sum over the rows, so the difference between the scores of two groupings
 #' is a sum of row-wise differences \eqn{d_1, \ldots, d_N} with standard
-#' error \eqn{\sqrt{N}\, \mathrm{sd}(d)}. The grouping returned is the one with the
-#' largest \eqn{K \ge K^*} such that
+#' error \eqn{\sqrt{N}\, \mathrm{sd}(d)} (Vehtari et al., 2017). The
+#' grouping returned is the one with the smallest \eqn{K \ge}
+#' \code{min_bins} such that
 #' \deqn{S_K \ge S_{K^*} - \mathtt{se\_rule} \times
-#'   \mathrm{se}(S_K - S_{K^*}) .}
-#' With the default \code{se_rule = 1}, categories are merged when keeping
-#' them apart lowers the score by more than one standard error, and are kept
-#' apart otherwise. \code{log_score} is the score of the grouping returned,
-#' which can be below \code{max(log_score_by_bins)}. The standard error is
-#' large in small samples, where the rule keeps more groups. A positive
-#' \code{se_rule} also returns more groups for a feature unrelated to the
-#' target; \code{se_rule = 0} or a positive \code{bin_penalty} gives the
-#' most parsimonious grouping.
+#'   \mathrm{se}(S_K - S_{K^*}) ,}
+#' the one-standard-error rule of Breiman et al. (1984) for
+#' \code{se_rule = 1}: groupings whose scores differ by less than the
+#' sampling error of the difference are treated as equally good, and the
+#' simplest one is kept. \code{log_score} is the score of the grouping
+#' returned, which can be below \code{max(log_score_by_bins)}. The standard
+#' error is large in small samples, where the rule merges more categories,
+#' and it ignores that both groupings are chosen from the same data.
 #'
-#' \strong{Search.} Categories are ordered by their posterior-mean event rate
-#' \eqn{(a + e)/(a + b + n)}, which shrinks rare categories toward
-#' \eqn{\pi_0} before they are ordered. Ties are broken by count and then by
-#' name, so the result does not depend on the row order. The engine then
-#' finds, by dynamic programming, the grouping into bins contiguous in that
-#' order that maximizes the score, subject to \code{bin_cutoff}, the limits
-#' on the number of bins and strictly increasing posterior WoE. The search is
-#' exact among groupings contiguous in that order; groupings that are not
-#' contiguous are not examined.
+#' \strong{Search.} Categories are ordered by their observed event rate
+#' \eqn{e/n}. Ties are broken by count and then by name, compared byte by
+#' byte, so the result does not depend on the row order or the locale. The
+#' engine then finds, by dynamic programming, the grouping into bins
+#' contiguous in that order that maximizes the score, subject to
+#' \code{bin_cutoff} and the limits on the number of bins. The groups are
+#' returned in increasing order of posterior WoE. The evidence is a convex
+#' function of the event and non-event counts of a group, so the best of all
+#' groupings of the categories into at most \code{max_bins} groups is
+#' contiguous in the order of the observed rates (categories with equal rates
+#' together). Hence, with \code{criterion = "evidence"},
+#' \code{bin_cutoff = 0}, \code{min_bins = 1} and each category an atom of
+#' its own (see \code{max_n_prebins}), the search is exact over all
+#' groupings.
+#' Otherwise (a positive \code{bin_cutoff}, a binding \code{min_bins}, or the
+#' predictive score, which is not convex) it is exact among groupings
+#' contiguous in that order, and a grouping that is not contiguous can score
+#' higher.
 #'
 #' \strong{Rare categories.} Merging two groups changes the score by
 #' \eqn{f(n_g + n_h, e_g + e_h) - f(n_g, e_g) - f(n_h, e_h)}. A category
 #' with few rows rarely raises the score as a group of its own, so with
-#' \code{bin_cutoff = 0} and \code{se_rule = 0} it is merged by the score,
-#' not by a frequency threshold. With a positive \code{se_rule} it is kept
-#' apart when the loss in score is within the tolerance.
+#' \code{bin_cutoff = 0} it is merged by the score, not by a frequency
+#' threshold. A positive \code{se_rule} merges further when the loss in
+#' score is within the tolerance.
 #'
 #' \strong{WoE.} As in \code{\link{ob_numerical_orbe}},
 #' \deqn{\mathrm{WoE}_i = \psi(A_i) - \psi(B_i) - \log\frac{\pi_0}{1 - \pi_0},}
@@ -152,9 +169,16 @@
 #' the values of categorical attributes. \emph{Journal of Machine Learning
 #' Research}, 6, 1431-1452.
 #'
+#' Breiman, L., Friedman, J. H., Olshen, R. A., & Stone, C. J. (1984).
+#' \emph{Classification and regression trees}. Wadsworth.
+#'
 #' Geisser, S., & Eddy, W. F. (1979). A predictive approach to model
 #' selection. \emph{Journal of the American Statistical Association},
 #' 74(365), 153-160.
+#'
+#' Vehtari, A., Gelman, A., & Gabry, J. (2017). Practical Bayesian model
+#' evaluation using leave-one-out cross-validation and WAIC.
+#' \emph{Statistics and Computing}, 27(5), 1413-1432.
 #'
 #' @seealso \code{\link{ob_numerical_orbe}} for numerical features and
 #'   \code{\link{ob_categorical_dp}} for dynamic programming on the
@@ -178,7 +202,7 @@
 #'   upper = round(fit$woe_upper, 3)
 #' )
 #'
-#' # The default se_rule = 1 keeps more categories apart
+#' # The default se_rule = 1 merges more categories
 #' length(ob_categorical_orbe(feature, target, bin_cutoff = 0)$bin)
 #'
 #' @export
