@@ -132,9 +132,9 @@
 #' "bins"} a partition with \eqn{k} bins has prior weight proportional to
 #' \eqn{1 / M_k}. The weight decreases with \eqn{k}, the induced prior on the
 #' number of bins is close to uniform when \eqn{k} is small relative to
-#' \eqn{u}, and each additional bin costs about
-#' \eqn{\log((u - k + 1)/(k - 1))}, which accounts for the number of
-#' candidate cutpoints (as in MODL, \enc{Boullé}{Boulle}, 2006). With
+#' \eqn{u}. When \eqn{k} is small relative to \eqn{u}, the \eqn{k}-th bin
+#' costs about \eqn{\log((u - k + 1)/(k - 1))}, which accounts for the number
+#' of candidate cutpoints, similar to MODL (\enc{Boullé}{Boulle}, 2006). With
 #' \code{"uniform"} every partition has the same weight; a feature unrelated
 #' to the target is then often split, more so when events are rare.
 #'
