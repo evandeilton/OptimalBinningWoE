@@ -15,9 +15,9 @@
  * @brief Order-Restricted Bayesian Evidence binning for numerical features
  *
  * Atoms are the sorted distinct values of the feature. The bins and their
- * number maximize a Beta-Binomial score of the partition (leave-one-out
- * predictive or marginal likelihood) under a shape constraint on the
- * posterior WoE.
+ * number maximize a Beta-Binomial score of the partition (marginal likelihood
+ * with a prior over partitions, or leave-one-out predictive) under a shape
+ * constraint on the posterior WoE.
  */
 
 #include "common/orbe_core.h"
@@ -38,16 +38,21 @@ std::string interval_label(double lower, double upper, bool first, bool last) {
   return oss.str();
 }
 
-orbe::Shape parse_trend(const std::string& trend, std::vector<orbe::Shape>& shapes) {
+// Candidate shapes of a trend; the auto options compare several, each with
+// the same prior probability.
+void parse_trend(const std::string& trend, std::vector<orbe::Shape>& shapes) {
   if (trend == "auto") shapes = {orbe::Shape::Ascending, orbe::Shape::Descending};
-  else if (trend == "ascending") shapes = {orbe::Shape::Ascending};
+  else if (trend == "auto_unimodal") {
+    shapes = {orbe::Shape::Ascending, orbe::Shape::Descending, orbe::Shape::Peak,
+              orbe::Shape::Valley};
+  } else if (trend == "ascending") shapes = {orbe::Shape::Ascending};
   else if (trend == "descending") shapes = {orbe::Shape::Descending};
   else if (trend == "peak") shapes = {orbe::Shape::Peak};
   else if (trend == "valley") shapes = {orbe::Shape::Valley};
   else if (trend == "none") shapes = {orbe::Shape::None};
   else throw std::invalid_argument(
-    "monotonic_trend must be one of: 'auto', 'ascending', 'descending', 'peak', 'valley', 'none'.");
-  return shapes.front();
+    "monotonic_trend must be one of: 'auto', 'auto_unimodal', 'ascending', 'descending', "
+    "'peak', 'valley', 'none'.");
 }
 
 } // namespace
@@ -64,8 +69,9 @@ Rcpp::List optimal_binning_numerical_orbe(
     double prior_strength = 1.0,
     double credible_level = 0.95,
     double bin_penalty = 0.0,
-    std::string criterion = "predictive",
-    double se_rule = 0.0) {
+    std::string criterion = "evidence",
+    double se_rule = 1.0,
+    std::string partition_prior = "bins") {
 
   try {
     // ---- Validation -------------------------------------------------------
@@ -97,8 +103,11 @@ Rcpp::List optimal_binning_numerical_orbe(
     if (!(se_rule >= 0.0 && se_rule <= 1e6)) {
       throw std::invalid_argument("se_rule must be in [0, 1e6].");
     }
+    if (partition_prior != "bins" && partition_prior != "uniform") {
+      throw std::invalid_argument("partition_prior must be 'bins' or 'uniform'.");
+    }
     std::vector<orbe::Shape> shapes;
-    const orbe::Shape first_shape = parse_trend(monotonic_trend, shapes);
+    parse_trend(monotonic_trend, shapes);
 
     // ---- Rows with a non-missing feature (NA / NaN rows are excluded) -----
     std::vector<std::pair<double, int>> rows;
@@ -143,7 +152,10 @@ Rcpp::List optimal_binning_numerical_orbe(
     const size_t n_distinct = d_val.size();
 
     // ---- Atoms: distinct values, grouped by frequency above the cap -------
-    const bool unimodal = first_shape == orbe::Shape::Peak || first_shape == orbe::Shape::Valley;
+    bool unimodal = false;
+    for (orbe::Shape sh : shapes) {
+      if (sh == orbe::Shape::Peak || sh == orbe::Shape::Valley) unimodal = true;
+    }
     const size_t cap = static_cast<size_t>(orbe::atom_cap(max_n_prebins, max_bins, unimodal));
     std::vector<double> upper, cum_n(1, 0.0), cum_e(1, 0.0);
     if (n_distinct <= cap) {
@@ -175,9 +187,13 @@ Rcpp::List optimal_binning_numerical_orbe(
 
     // ---- Fit --------------------------------------------------------------
     const double n_min = orbe::min_bin_rows(bin_cutoff, tot_n);
+    // Prior over partitions: each partition with k bins has weight inversely
+    // proportional to the number of partitions of the atoms into at most k bins
+    std::vector<double> log_prior_k;
+    if (partition_prior == "bins") log_prior_k = orbe::log_partitions_at_most(u, kmax, true);
     const orbe::Fit fit = orbe::fit(cum_n, cum_e, min_bins, max_bins, n_min, a, b,
                                     shapes, true, bin_penalty,
-                                    criterion == "predictive", se_rule);
+                                    criterion == "predictive", se_rule, log_prior_k);
     const size_t k = fit.ends.size();
 
     // ---- Output -----------------------------------------------------------

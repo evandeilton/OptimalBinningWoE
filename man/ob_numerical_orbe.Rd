@@ -15,8 +15,9 @@ ob_numerical_orbe(
   prior_strength = 1,
   credible_level = 0.95,
   bin_penalty = 0,
-  criterion = "predictive",
-  se_rule = 0
+  criterion = "evidence",
+  se_rule = 1,
+  partition_prior = "bins"
 )
 }
 \arguments{
@@ -36,9 +37,8 @@ support any cut.}
 \item{max_bins}{Maximum number of bins (default: 10). The number of bins is
 selected by the score between \code{min_bins} and \code{max_bins}. When
 the event rate changes smoothly with the feature, the score of either
-criterion can keep rising up to \code{max_bins} in large samples, so the
-fit then has \code{max_bins} bins; a positive \code{bin_penalty} gives
-fewer.}
+criterion can keep rising with the sample size, up to \code{max_bins}; a
+positive \code{bin_penalty} gives fewer bins.}
 
 \item{bin_cutoff}{Minimum fraction of the non-missing rows in a bin, in
 \eqn{[0, 1)} (default: 0.05). It is a constraint of the optimization.}
@@ -52,45 +52,56 @@ which restricts the candidate cutpoints. Values above 1000 are treated as
 bound memory.}
 
 \item{monotonic_trend}{Shape of the WoE across bins: \code{"auto"}
-(default; ascending or descending, whichever has the larger score),
-\code{"ascending"}, \code{"descending"}, \code{"peak"} (increasing then
-decreasing), \code{"valley"} (decreasing then increasing) or
-\code{"none"}. A fit with a single bin reports \code{"none"}.}
+(default; monotone, ascending or descending, whichever the data
+support), \code{"auto_unimodal"} (ascending, descending, peak or valley,
+whichever the data support), \code{"ascending"}, \code{"descending"},
+\code{"peak"} (increasing then decreasing), \code{"valley"} (decreasing
+then increasing) or \code{"none"}. \code{"auto"} never returns a peak or
+a valley. A peak or a valley may have an empty side, so it includes the
+monotone shapes. A fit with a single bin reports \code{"none"}. See
+Details.}
 
-\item{prior_strength}{Weight of the prior, in pseudo-events of the minority
-class (default: 1). Larger values shrink the WoE of small bins more
-strongly toward zero. The prior is worth
-\eqn{a + b = \mathtt{prior\_strength} / \min(\pi_0, 1 - \pi_0)} rows,
-so it is strong when events are rare: with \eqn{\pi_0 = 0.002} and the
-default it is \eqn{\mathrm{Beta}(1, 499)}, worth 500 rows.}
+\item{prior_strength}{Strength of the Beta prior of the bin event rates,
+in pseudo-events of the minority class (default: 1): \eqn{\min(a, b)}
+equals \code{prior_strength} \eqn{= s}, with mean \eqn{\pi_0}. On the
+WoE scale its prior standard deviation lies between
+\eqn{\sqrt{\psi'(s)}} and \eqn{\sqrt{2\psi'(s)}} for every
+\eqn{\pi_0} (1.28 to 1.81 for the default \eqn{s = 1}), where
+\eqn{\psi'} is the trigamma function. Larger values shrink the WoE of
+small bins more strongly toward zero.}
 
 \item{credible_level}{Probability content of the WoE credible intervals, in
 \eqn{(0, 1)} (default: 0.95).}
 
-\item{bin_penalty}{Cost of each bin beyond the first, in units of the log
-score, at most 1e6 (default: 0). Positive values give fewer bins and
-guard against splitting a feature unrelated to the target.}
+\item{bin_penalty}{Additional cost of each bin beyond the first, in units
+of the log score, at most 1e6 (default: 0). Positive values give fewer
+bins.}
 
-\item{criterion}{Score of a bin: \code{"predictive"} (default), the
-leave-one-out log predictive probability of its rows, or
-\code{"evidence"}, its log marginal likelihood. The predictive score
-behaves like AIC: it favors out-of-sample accuracy and tends to use more
-bins, and it does not settle on the bins of constant event rate as the
-sample grows. The evidence charges more for each bin in large
-samples and, under the conditions in Details, recovers the bins of
-constant event rate (the coarsest such partition) with probability
-tending to one. Under a
-monotone or unimodal shape the evidence includes an order term that
-grows with the number of bins, so it does not always return fewer bins
-than the predictive score.}
+\item{criterion}{Score of a partition: \code{"evidence"} (default), its
+log marginal likelihood plus the log prior of the partition (see
+\code{partition_prior}), or \code{"predictive"}, the leave-one-out log
+predictive probability of the rows. The evidence returns a single bin
+for a feature unrelated to the target with high probability and, under
+the conditions in Details, recovers the bins of constant event rate
+with probability tending to one. The predictive score behaves like AIC:
+it favors out-of-sample accuracy, uses more bins, and does not settle on
+the bins of constant event rate as the sample grows.}
 
-\item{se_rule}{Tolerance of the selection of the number of bins, in standard
-errors, in \eqn{[0, 10^6]} (default: 0). With \code{se_rule = 0} the
-partition with the best score is returned. With a positive value, the
-partition with the fewest bins among those whose score is within
-\code{se_rule} standard errors of the best score is returned (the
-one-standard-error rule). Used only with \code{criterion = "predictive"}.
-See Details.}
+\item{se_rule}{Tolerance of the selection of the number of bins under
+\code{criterion = "predictive"}, in standard errors, in
+\eqn{[0, 10^6]} (default: 1). The partition with the fewest bins among
+those whose score is within \code{se_rule} standard errors of the best
+score is returned (the one-standard-error rule); \code{se_rule = 0}
+returns the best score. Ignored by the evidence. See Details.}
+
+\item{partition_prior}{Prior over the partitions, used with
+\code{criterion = "evidence"}: \code{"bins"} (default) gives a partition
+with \eqn{k} bins a prior weight inversely proportional to the number of
+partitions of the atoms into at most \eqn{k} bins, which makes the
+numbers of bins about equally likely a priori when they are small
+relative to the number of atoms, and charges for the many candidate
+cutpoints; \code{"uniform"} makes every partition equally
+likely, which favors more bins. See Details.}
 }
 \value{
 A list with one element per bin in the vectors below:
@@ -117,7 +128,8 @@ and the following:
     When a bin has no events or no non-events, 1/2 is added to every count
     first. The bias from choosing the bins on the same data is not
     removed. See Details.}
-  \item{log_score}{Score of the selected partition.}
+  \item{log_score}{Score of the selected partition, including the prior
+    over partitions and the order term under the evidence.}
   \item{log_score_by_bins}{Score of the best partition with
     \eqn{1, 2, \ldots} bins under the selected shape; \code{NA} where no
     partition is feasible.}
@@ -141,14 +153,29 @@ posterior-mean WoE with credible intervals.
 \strong{Model.} Let bin \eqn{i} hold \eqn{n_i} rows and \eqn{e_i} events,
 and let \eqn{\pi_0} be the overall event rate. The event rates of the bins
 are independent \eqn{\mathrm{Beta}(a, b)} with mean \eqn{\pi_0} and
-\eqn{\min(a, b)} equal to \code{prior_strength}, which is the uniform prior
-when \eqn{\pi_0 = 0.5}. Its weight, \eqn{a + b =
-\mathtt{prior\_strength} / \min(\pi_0, 1 - \pi_0)} rows, grows as
-events become rare, which shrinks small bins strongly toward \eqn{\pi_0}.
-Write \eqn{A_i = a + e_i} and \eqn{B_i = b + n_i - e_i}.
+\eqn{\min(a, b) = s}, \code{prior_strength}; this is the uniform prior
+when \eqn{\pi_0 = 0.5} and \eqn{s = 1}. The prior counts
+\eqn{a + b = s / \min(\pi_0, 1 - \pi_0)} rows, but the WoE has prior
+variance \eqn{\psi'(a) + \psi'(b)}, between \eqn{\psi'(s)} and
+\eqn{2\psi'(s)} whatever \eqn{\pi_0}, so its spread on the WoE scale
+changes little with the prevalence. Write \eqn{A_i = a + e_i} and
+\eqn{B_i = b + n_i - e_i}.
+
+\strong{Prior over partitions.} Let \eqn{u} be the number of atoms and
+\eqn{M_k = \sum_{j=1}^{k} \binom{u - 1}{j - 1}} the number of partitions
+of the atoms into at most \eqn{k} bins. With \code{partition_prior =
+"bins"} a partition with \eqn{k} bins has prior weight proportional to
+\eqn{1 / M_k}. The weight decreases with \eqn{k}, the induced prior on the
+number of bins is close to uniform when \eqn{k} is small relative to
+\eqn{u}. When \eqn{k} is small relative to \eqn{u}, the \eqn{k}-th bin
+costs about \eqn{\log((u - k + 1)/(k - 1))}, which accounts for the number
+of candidate cutpoints, similar to MODL (\enc{Boullé}{Boulle}, 2006). With
+\code{"uniform"} every partition has the same weight; a feature unrelated
+to the target is then often split, more so when events are rare.
 
 \strong{Criterion.} A partition is scored by \eqn{\sum_i f(n_i, e_i)}
-minus \code{bin_penalty} for each bin beyond the first. With
+minus \code{bin_penalty} for each bin beyond the first and, for the
+evidence, minus \eqn{\log M_k} under \code{partition_prior = "bins"}. With
 \code{criterion = "predictive"}, \eqn{f} is the leave-one-out log
 predictive probability of the rows of the bin, each row predicted from the
 posterior given the other rows of its bin:
@@ -157,9 +184,10 @@ posterior given the other rows of its bin:
 With \code{criterion = "evidence"}, \eqn{f} is the log marginal likelihood
 \deqn{f(n_i, e_i) = \log \frac{B(A_i, B_i)}{B(a, b)} .}
 Both scores fall when a bin is split into bins with equal observed event
-rates: by about one unit for the predictive score, as in AIC, and by an
-amount that grows as \eqn{\frac{1}{2}\log n_i} for the evidence, as in
-BIC. The evidence therefore returns fewer bins in large samples. Let the
+rates: by about one unit for the predictive score, as in AIC, and for the
+evidence by about \eqn{\frac{1}{2}\log(m/s)} plus a constant, where
+\eqn{m} is the number of minority-class rows of the bin, as in BIC. The
+evidence therefore returns fewer bins in large samples. Let the
 true bins be the coarsest partition of the distinct values into runs of
 constant event rate (rates 0.1, 0.3, 0.1 give three bins). With a fixed
 set of distinct values, a number of true bins between \code{min_bins} and
@@ -169,16 +197,17 @@ the true bins with probability tending to one as \eqn{N \to \infty}; the
 predictive score keeps a positive probability of extra bins. With a
 continuous feature the event rate is rarely piecewise constant, and both
 scores use more bins as the sample grows. The cutpoints are chosen among
-many candidates, so with \code{bin_penalty = 0} a feature unrelated to the
-target can still be split, more often under \code{"predictive"}. A
-positive \code{bin_penalty} controls this. With the evidence it multiplies
-the prior weight of a partition by \eqn{e^{-\mathrm{penalty}}} for each
-additional bin; with the predictive score it is a cost per bin with no
-prior interpretation.
+many candidates; with the evidence the prior over partitions accounts for
+them, and with the predictive score \code{se_rule} limits the extra bins.
+With the evidence \code{bin_penalty} multiplies the prior weight of a
+partition by \eqn{e^{-\mathrm{penalty}}} for each additional bin; with
+the predictive score it is a cost per bin with no prior interpretation.
 
 \strong{Optimization.} For each number of bins \eqn{K}, a dynamic program
 finds the partition into contiguous bins that maximizes the additive score
 \eqn{\sum_i f(n_i, e_i)} subject to \code{bin_cutoff} and the shape. The
+prior over partitions depends on a partition only through \eqn{K}, so it
+is added to the best score of each size and the search stays exact. The
 state of the dynamic program is the last bin of a partial partition, and a
 bin may follow another only when its posterior WoE respects the shape, so
 the reported WoE satisfies the shape strictly. The search is exact over the
@@ -188,13 +217,19 @@ atoms and takes \eqn{O(K u^2 \log u)} time for \eqn{u} atoms.
 \eqn{K} exchangeable rates to an order multiplies the marginal likelihood
 by the ratio of the posterior to the prior probability of that order
 (Klugkist et al., 2005). The prior probability is \eqn{1/K!} for a given
-monotone direction, \eqn{2/K!} for \code{"auto"} and \eqn{2^{K-1}/K!} for a
-peak or a valley. The logarithm of this ratio is added to the score of the
-best partition of each size, found by the dynamic program, before the
-number of bins and, for \code{"auto"}, the direction are selected; it does
-not enter the search within a size. The predictive score is not a marginal
-likelihood, so this term is not added to it. \code{order_probability} is
-the posterior probability of the order, reported for both criteria.
+monotone direction and \eqn{2^{K-1}/K!} for a peak or a valley. With
+\code{"auto"} (two shapes) or \code{"auto_unimodal"} (four shapes) each
+shape has the same prior probability, so for \code{"auto"} the prior
+probability of the order is \eqn{2/K!}. The logarithm of the ratio is added
+to the score of the best partition of each size, found by the dynamic
+program, before the number of bins and the shape are selected; it does not
+enter the search within a size. A peak includes the monotone orders and
+has the larger prior probability, so it is selected over a monotone shape
+only when the data support the turn. The predictive score is not a
+marginal likelihood, so this term is not added to it; under
+\code{"auto_unimodal"} the predictive score then prefers a peak or a
+valley whenever it fits slightly better. \code{order_probability} is the
+posterior probability of the order, reported for both criteria.
 
 \strong{Selection.} Let \eqn{S_K} be the score of the best partition with
 \eqn{K} bins and \eqn{K^*} the
@@ -210,7 +245,8 @@ probabilities of the two partitions (Breiman et al., 1984; Vehtari et al.,
 ignores that both partitions are chosen from the same data. For
 \code{"auto"} the best partition of each direction is a candidate for
 each \eqn{K}, the one with the larger score first, and the direction
-returned is that of the selected partition.
+returned is that of the selected partition. With the evidence the
+partition with the largest score is returned.
 
 \strong{WoE.} The reported WoE is the posterior mean
 \deqn{\mathrm{WoE}_i = \psi(A_i) - \psi(B_i) - \log\frac{\pi_0}{1 - \pi_0},}
@@ -251,15 +287,18 @@ data.frame(
 round(fit$log_score_by_bins, 1)
 fit$monotonic_trend
 
-# Fewer bins: the evidence with a cost per bin
-fit_ev <- ob_numerical_orbe(feature, target,
-  criterion = "evidence", bin_penalty = 2
-)
-length(fit_ev$bin)
+# A feature unrelated to the target gives a single bin
+noise <- runif(2000)
+length(ob_numerical_orbe(noise, target, min_bins = 1)$bin)
 
-# A non-monotone relationship
+# The predictive score with the one-standard-error rule
+fit_p <- ob_numerical_orbe(feature, target, criterion = "predictive")
+length(fit_p$bin)
+
+# A non-monotone relationship: the shape is chosen among the four
 target2 <- rbinom(2000, 1, plogis(-1 - feature^2))
-fit2 <- ob_numerical_orbe(feature, target2, monotonic_trend = "peak")
+fit2 <- ob_numerical_orbe(feature, target2, monotonic_trend = "auto_unimodal")
+fit2$monotonic_trend
 round(fit2$woe, 3)
 
 }
