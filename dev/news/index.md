@@ -11,35 +11,36 @@
   [`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/dev/reference/obwoe.md)
   and
   [`step_obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/dev/reference/step_obwoe.md)
-  as `algorithm = "orbe"`. Bins are scored by a Beta-Binomial score of a
-  constant event rate per bin: the leave-one-out predictive probability
-  (`criterion = "predictive"`, the default, which behaves like AIC and
-  tends to use more bins) or the marginal likelihood
-  (`criterion = "evidence"`, which charges more per bin in large samples
-  and, for a feature with a fixed set of distinct values, recovers the
-  bins of constant event rate with probability tending to one;
-  conditions in
+  as `algorithm = "orbe"`. Bins are scored by a Beta-Binomial model with
+  a constant event rate per bin. The default `criterion = "evidence"` is
+  the marginal likelihood plus the log prior of the partition; with the
+  default `partition_prior = "bins"` a partition with k bins has prior
+  weight inversely proportional to the number of partitions into at most
+  k bins (contiguous runs of values for numerical features, any grouping
+  of the categories for categorical ones), which accounts for the many
+  candidate cutpoints. A feature unrelated to the target then gets a
+  single bin with high probability (with `min_bins = 1`), and for a
+  feature with a fixed set of distinct values the bins of constant event
+  rate are recovered with probability tending to one (conditions in
   [`?ob_numerical_orbe`](https://evandeilton.github.io/OptimalBinningWoE/dev/reference/ob_numerical_orbe.md)).
-  For each number of bins, a dynamic program maximizes the score
-  exactly, with the WoE shape (`"auto"`, `"ascending"`, `"descending"`,
-  `"peak"`, `"valley"` or `"none"`) and the minimum bin size as
-  constraints. With the evidence, the Bayes factor of the shape is added
-  to the best partition of each size. Categories are searched in order
-  of their observed event rate; with the evidence, `bin_cutoff = 0`,
-  `min_bins = 1` and at most `max_n_prebins` categories the best of all
-  groupings of the categories is found (the defaults do not meet these
-  conditions). `max_bins` is an upper limit; on a continuous feature in
-  a large sample either criterion can reach it, and `bin_penalty` gives
-  fewer bins. The fit reports posterior-mean WoE, finite in bins without
-  events, with standard deviations and credible intervals, and the
-  plug-in IV corrected for its second-order bias with the bins held
-  fixed (the bias from choosing the bins is not removed). `se_rule`
-  returns the partition with the fewest bins within `se_rule` standard
-  errors of the best predictive score; the default is 1 for categorical
-  features and 0 for numerical features. `prior_strength` is in
-  pseudo-events of the minority class, so the prior is worth
-  `prior_strength / min(pi0, 1 - pi0)` rows and is strong for rare
-  events.
+  `criterion = "predictive"` uses the leave-one-out predictive
+  probability, which behaves like AIC; with it `se_rule` (default 1 for
+  both feature types) returns the fewest bins within `se_rule` standard
+  errors of the best score. For each number of bins, a dynamic program
+  maximizes the score exactly, with the WoE shape and the minimum bin
+  size as constraints. `monotonic_trend` is `"auto"` (ascending or
+  descending), `"auto_unimodal"` (also peak and valley, each shape
+  equally likely a priori and scored with the Bayes factor of its
+  order), `"ascending"`, `"descending"`, `"peak"`, `"valley"` or
+  `"none"`. Categories are searched in order of their observed event
+  rate; with the evidence, `bin_cutoff = 0`, `min_bins = 1` and at most
+  `max_n_prebins` categories the best of all groupings is found.
+  `prior_strength` sets `min(a, b)` of the Beta prior, which keeps its
+  spread on the WoE scale nearly constant across prevalences. The fit
+  reports posterior-mean WoE, finite in bins without events, with
+  standard deviations and credible intervals, and the plug-in IV
+  corrected for its second-order bias with the bins held fixed (the bias
+  from choosing the bins is not removed).
 
 ## OptimalBinningWoE 1.15.0
 

@@ -344,9 +344,10 @@ reports, and may merge bins afterwards</td>
 <tr class="odd">
 <td>The bin count decided by the data, with the shape enforced</td>
 <td><code>orbe</code></td>
-<td>Exact search on a Bayesian predictive score or on the evidence:
-<code>max_bins</code> is a limit, not a target, and the WoE is strictly
-monotone (or a peak or valley) by construction</td>
+<td>Exact search on the evidence with a prior over partitions (default)
+or on a predictive score: <code>max_bins</code> is a limit, not a
+target, and the WoE is strictly monotone (or a peak or valley) by
+construction</td>
 </tr>
 <tr class="even">
 <td>WoE with a measure of uncertainty</td>
@@ -490,44 +491,57 @@ afterwards. The number of bins is decided by the score and, in the
 numerical engine, the order-restriction factor; it is selected between
 <code>min_bins</code> and <code>max_bins</code> and not driven to
 <code>max_bins</code>.</p>
-<p>The score of a bin is chosen with <code>criterion</code>.
-<code>"predictive"</code>, the default, is the leave-one-out log
-predictive probability of the rows of the bin; it charges about one unit
-for a split into bins with equal observed rates, favors out-of-sample
-accuracy and returns more bins. <code>"evidence"</code> is the log
-marginal likelihood; its charge for the same split grows as
+<p>The score of a partition is chosen with <code>criterion</code>.
+<code>"evidence"</code>, the default, is the log marginal likelihood of
+the bins plus the log prior of the partition; its charge for a split
+into bins with equal observed rates grows as
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mstyle displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">\tfrac{1}{2}\log n</annotation></semantics></math>,
-so it returns fewer bins in large samples. The cuts are chosen among
-many candidates, so with the default <code>bin_penalty = 0</code> a
-feature unrelated to the target can still be split;
-<code>bin_penalty</code> subtracts a cost per additional bin under
-either criterion and controls this.</p>
+so it returns fewer bins in large samples. <code>"predictive"</code> is
+the leave-one-out log predictive probability of the rows; it charges
+about one unit for the same split, favors out-of-sample accuracy and
+returns more bins. The cuts are chosen among many candidates, so with
+the evidence <code>partition_prior = "bins"</code> (the default) gives a
+partition with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+bins a prior weight inversely proportional to the number of partitions
+into at most
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+bins; a feature unrelated to the target then gets a single bin with high
+probability (with <code>min_bins = 1</code>).
+<code>partition_prior = "uniform"</code> makes every partition equally
+likely. <code>bin_penalty</code> subtracts a further cost per additional
+bin under either criterion.</p>
 <p>With the predictive criterion the score is, apart from the bin
 penalty and the order-restriction factor, a sum over the rows, so the
 difference between two partitions has a standard error.
-<code>se_rule</code> returns the partition with the most bins among
+<code>se_rule</code> returns the partition with the fewest bins among
 those within <code>se_rule</code> standard errors of the best score. The
-default is 1 in <code><a href="../reference/ob_categorical_orbe.html">ob_categorical_orbe()</a></code>, where categories are
-merged only when keeping them apart lowers the score by more than one
-standard error, and 0 in <code><a href="../reference/ob_numerical_orbe.html">ob_numerical_orbe()</a></code>, which returns
-the partition with the best score. A positive <code>se_rule</code> also
-returns more bins for a feature unrelated to the target.
-<code><a href="../reference/obwoe.html">obwoe()</a></code> uses these defaults.</p>
+default is 1 in both engines; bins are kept apart only when merging them
+lowers the score by more than one standard error, and
+<code>se_rule = 0</code> returns the partition with the best score. It
+is used only with <code>criterion = "predictive"</code>; the evidence
+ignores it.</p>
 <p>The atoms of the search are the distinct values of a numerical
-feature, or the categories ordered by posterior-mean event rate. With
-more than <code>max_n_prebins</code> of them (at most 1000, fewer when
-<code>max_bins</code> is large), adjacent atoms are grouped by
+feature, or the categories ordered by observed event rate
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>e</mi><mi>/</mi><mi>n</mi></mrow><annotation encoding="application/x-tex">e/n</annotation></semantics></math>.
+With more than <code>max_n_prebins</code> of them (at most 1000, fewer
+when <code>max_bins</code> is large), adjacent atoms are grouped by
 frequency, which restricts the candidate cuts; <code><a href="../reference/obwoe.html">obwoe()</a></code>
 passes its control value, 20 by default, so raise
 <code>max_n_prebins</code> in <code><a href="../reference/control.obwoe.html">control.obwoe()</a></code> for a finer
 search. <code><a href="../reference/obwoe.html">obwoe()</a></code> does not forward
 <code>monotonic_trend</code>, <code>prior_strength</code>,
 <code>credible_level</code>, <code>bin_penalty</code>,
-<code>criterion</code> or <code>se_rule</code>; call the engine directly
-to set them. For categorical features the search is exact among
-groupings contiguous in the rate order only. The order-restriction
-factor of the numerical engine is applied to the best partition of each
-size, not inside the recursion.</p>
+<code>criterion</code>, <code>se_rule</code> or
+<code>partition_prior</code>; call the engine directly to set them. For
+categorical features, with the evidence, <code>bin_cutoff = 0</code>,
+<code>min_bins = 1</code> and no grouping of the categories into atoms,
+the search is exact over all groupings; otherwise it is exact among
+groupings contiguous in the rate order. The prior over partitions
+depends only on the number of bins, so adding it to the best partition
+of each size keeps the search exact; the order-restriction factor of the
+numerical engine is also applied to the best partition of each size, not
+inside the recursion.</p>
 <p>The reported WoE is the posterior mean
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ψ</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>+</mo><msub><mi>e</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mi>ψ</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo>+</mo><msub><mi>n</mi><mi>i</mi></msub><mo>−</mo><msub><mi>e</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mrow><mi mathvariant="normal">l</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">g</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>π</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\psi(a + e_i) - \psi(b + n_i - e_i) - \mathrm{logit}(\pi_0)</annotation></semantics></math>,
 finite in bins without events, and comes with a posterior standard
