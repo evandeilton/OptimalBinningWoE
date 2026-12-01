@@ -204,7 +204,7 @@ gives the mechanism of each engine.
 | `dmiv` | Metric Divergence Measures | Divergence-based merging (nine measures) |
 | `fetb` | Fisher's Exact Test | Statistical significance-based |
 | `mob` | Monotonic Optimal Binning | Greedy IV-loss merging with monotonicity |
-| `orbe` | Order-Restricted Bayesian Evidence | Exact DP on a Beta-Binomial predictive score or evidence; selects the number of bins; shape constraint inside the search |
+| `orbe` | Order-Restricted Bayesian Evidence | Exact DP on an additive Beta-Binomial score (predictive or evidence); selects the number of bins; shape constraint inside the search (numerical) |
 | `sketch` | Sketching | Probabilistic data structures |
 | `udt` | Unsupervised Decision Tree (misnomer) | Supervised: entropy-ranked cuts, then bottom-up merging; no tree |
 

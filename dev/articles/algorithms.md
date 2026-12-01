@@ -806,7 +806,7 @@ knitr::kable(num_res[order(-num_res$total_iv), ], row.names = FALSE,
 | mob       |    5 |   0.2531 |
 | bb        |    5 |   0.2531 |
 | mrblp     |    5 |   0.2531 |
-| orbe      |    5 |   0.2519 |
+| orbe      |    4 |   0.2494 |
 | cm        |    4 |   0.2487 |
 | ir        |    5 |   0.2338 |
 | kmb       |    4 |   0.2291 |
@@ -828,7 +828,6 @@ knitr::kable(cat_res[order(-cat_res$total_iv), ], row.names = FALSE,
 | mob       |    5 |   0.1656 |
 | gmb       |    5 |   0.1656 |
 | milp      |    5 |   0.1656 |
-| orbe      |    5 |   0.1640 |
 | dmiv      |    5 |   0.1635 |
 | sblp      |    5 |   0.1629 |
 | sab       |    5 |   0.1611 |
@@ -840,6 +839,7 @@ knitr::kable(cat_res[order(-cat_res$total_iv), ], row.names = FALSE,
 | fetb      |    5 |   0.1505 |
 | udt       |    5 |   0.1464 |
 | swb       |    5 |   0.1464 |
+| orbe      |    2 |   0.1416 |
 | cm        |    2 |   0.1414 |
 | jedi_mwoe |    3 |   0.1349 |
 

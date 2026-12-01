@@ -812,7 +812,7 @@ sessionInfo()
 #> [13] RColorBrewer_1.1-3  fastmap_1.2.0       jsonlite_2.0.0      Matrix_1.7-6       
 #> [17] nnet_7.3-21         survival_3.8-12     purrr_1.2.2         scales_1.4.0       
 #> [21] codetools_0.2-20    textshaping_1.1.0   jquerylib_0.1.4     lava_1.11          
-#> [25] cli_3.6.6           rlang_1.3.0         hardhat_1.4.3       parallelly_1.50.0  
+#> [25] cli_3.6.6           rlang_1.3.0         hardhat_1.4.4       parallelly_1.50.0  
 #> [29] future.apply_1.21.0 splines_4.6.2       withr_3.0.3         cachem_1.1.0       
 #> [33] dials_1.4.5         yaml_2.3.12         prodlim_2026.03.11  otel_0.3.0         
 #> [37] parallel_4.6.2      tools_4.6.2         dplyr_1.2.1         recipes_1.4.0      
