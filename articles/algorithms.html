@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Algorithm Reference: the 37 Binning Engines • OptimalBinningWoE</title>
+<title>Algorithm Reference: the 39 Binning Engines • OptimalBinningWoE</title>
 <!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="../favicon-96x96.png">
 <link rel="icon" type="”image/svg+xml”" href="../favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
@@ -17,7 +17,7 @@
 <link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
-<meta property="og:title" content="Algorithm Reference: the 37 Binning Engines">
+<meta property="og:title" content="Algorithm Reference: the 39 Binning Engines">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -42,7 +42,7 @@
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 37 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
@@ -71,11 +71,11 @@
 
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>Algorithm Reference: the 37 Binning Engines</h1>
+      <img src="../logo.png" class="logo" alt=""><h1>Algorithm Reference: the 39 Binning Engines</h1>
                         <h4 data-toc-skip class="author">José
 Evandeilton Lopes</h4>
             
-            <h4 data-toc-skip class="date">2026-11-22</h4>
+            <h4 data-toc-skip class="date">2026-12-01</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/vignettes/algorithms.Rmd" class="external-link"><code>vignettes/algorithms.Rmd</code></a></small>
       <div class="d-none name"><code>algorithms.Rmd</code></div>
@@ -88,9 +88,9 @@ Evandeilton Lopes</h4>
 <div class="section level2">
 <h2 id="scope-and-how-this-was-written">Scope, and how this was written<a class="anchor" aria-label="anchor" href="#scope-and-how-this-was-written"></a>
 </h2>
-<p>The package ships <strong>28 algorithms</strong> covering <strong>37
-algorithm/feature-type combinations</strong>: 21 accept numerical
-features, 16 accept categorical ones, 9 accept both, and 1 accepts a
+<p>The package ships <strong>29 algorithms</strong> covering <strong>39
+algorithm/feature-type combinations</strong>: 22 accept numerical
+features, 17 accept categorical ones, 10 accept both, and 1 accepts a
 multinomial target.</p>
 <p>This reference was produced by reading the C++ implementation of
 every engine and comparing it against the literature its documentation
@@ -125,7 +125,7 @@ the function or comment it points at.</p>
 <span>  both <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">alg</span><span class="op">$</span><span class="va">numerical</span> <span class="op">&amp;</span> <span class="va">alg</span><span class="op">$</span><span class="va">categorical</span><span class="op">)</span>,</span>
 <span>  multinomial <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">alg</span><span class="op">$</span><span class="va">multinomial</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;  algorithms   numerical categorical        both multinomial </span></span>
-<span><span class="co">#&gt;          28          21          16           9           1</span></span></code></pre></div>
+<span><span class="co">#&gt;          29          22          17          10           1</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="two-ways-to-run-an-algorithm">Two ways to run an algorithm<a class="anchor" aria-label="anchor" href="#two-ways-to-run-an-algorithm"></a>
@@ -206,27 +206,28 @@ directly.</strong></p>
 <span><span class="co">#&gt; 5       jedi          both               binary</span></span>
 <span><span class="co">#&gt; 6  jedi_mwoe          both binary + multinomial</span></span>
 <span><span class="co">#&gt; 7        mob          both               binary</span></span>
-<span><span class="co">#&gt; 8     sketch          both               binary</span></span>
-<span><span class="co">#&gt; 9        udt          both               binary</span></span>
-<span><span class="co">#&gt; 10       gmb   categorical               binary</span></span>
-<span><span class="co">#&gt; 11       ivb   categorical               binary</span></span>
-<span><span class="co">#&gt; 12       mba   categorical               binary</span></span>
-<span><span class="co">#&gt; 13      milp   categorical               binary</span></span>
-<span><span class="co">#&gt; 14       sab   categorical               binary</span></span>
-<span><span class="co">#&gt; 15      sblp   categorical               binary</span></span>
-<span><span class="co">#&gt; 16       swb   categorical               binary</span></span>
-<span><span class="co">#&gt; 17        bb     numerical               binary</span></span>
-<span><span class="co">#&gt; 18       ewb     numerical               binary</span></span>
-<span><span class="co">#&gt; 19 fast_mdlp     numerical               binary</span></span>
-<span><span class="co">#&gt; 20        ir     numerical               binary</span></span>
-<span><span class="co">#&gt; 21       kmb     numerical               binary</span></span>
-<span><span class="co">#&gt; 22       ldb     numerical               binary</span></span>
-<span><span class="co">#&gt; 23      lpdb     numerical               binary</span></span>
-<span><span class="co">#&gt; 24      mblp     numerical               binary</span></span>
-<span><span class="co">#&gt; 25      mdlp     numerical               binary</span></span>
-<span><span class="co">#&gt; 26     mrblp     numerical               binary</span></span>
-<span><span class="co">#&gt; 27      oslp     numerical               binary</span></span>
-<span><span class="co">#&gt; 28      ubsd     numerical               binary</span></span></code></pre></div>
+<span><span class="co">#&gt; 8       orbe          both               binary</span></span>
+<span><span class="co">#&gt; 9     sketch          both               binary</span></span>
+<span><span class="co">#&gt; 10       udt          both               binary</span></span>
+<span><span class="co">#&gt; 11       gmb   categorical               binary</span></span>
+<span><span class="co">#&gt; 12       ivb   categorical               binary</span></span>
+<span><span class="co">#&gt; 13       mba   categorical               binary</span></span>
+<span><span class="co">#&gt; 14      milp   categorical               binary</span></span>
+<span><span class="co">#&gt; 15       sab   categorical               binary</span></span>
+<span><span class="co">#&gt; 16      sblp   categorical               binary</span></span>
+<span><span class="co">#&gt; 17       swb   categorical               binary</span></span>
+<span><span class="co">#&gt; 18        bb     numerical               binary</span></span>
+<span><span class="co">#&gt; 19       ewb     numerical               binary</span></span>
+<span><span class="co">#&gt; 20 fast_mdlp     numerical               binary</span></span>
+<span><span class="co">#&gt; 21        ir     numerical               binary</span></span>
+<span><span class="co">#&gt; 22       kmb     numerical               binary</span></span>
+<span><span class="co">#&gt; 23       ldb     numerical               binary</span></span>
+<span><span class="co">#&gt; 24      lpdb     numerical               binary</span></span>
+<span><span class="co">#&gt; 25      mblp     numerical               binary</span></span>
+<span><span class="co">#&gt; 26      mdlp     numerical               binary</span></span>
+<span><span class="co">#&gt; 27     mrblp     numerical               binary</span></span>
+<span><span class="co">#&gt; 28      oslp     numerical               binary</span></span>
+<span><span class="co">#&gt; 29      ubsd     numerical               binary</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="the-quantity-being-optimized">The quantity being optimized<a class="anchor" aria-label="anchor" href="#the-quantity-being-optimized"></a>
@@ -338,6 +339,20 @@ with a long tail.</p>
 <code>dp</code> scores a bin with no events or no non-events as WoE = IV
 = 0; <code>sblp</code> optimizes its own smoothing, not the IV it
 reports, and may merge bins afterwards</td>
+</tr>
+<tr class="odd">
+<td>The bin count decided by the data, with the shape enforced</td>
+<td><code>orbe</code></td>
+<td>Exact search on the evidence with a prior over partitions (default)
+or on a predictive score: <code>max_bins</code> is a limit, not a
+target, and the WoE is strictly monotone (or a peak or valley) by
+construction</td>
+</tr>
+<tr class="even">
+<td>WoE with a measure of uncertainty</td>
+<td><code>orbe</code></td>
+<td>Posterior-mean WoE with credible intervals; finite in bins without
+events</td>
 </tr>
 <tr class="odd">
 <td>The bin count decided by theory</td>
@@ -459,6 +474,78 @@ a threshold hardcoded as <code>dp_size_limit(50)</code>
 (<code>:595</code>), tested in <code>select_optimal_cutpoints()</code>
 (<code>:447</code>) and not exposed. For any real dataset,
 <code>sketch</code> takes its greedy branch.</p>
+</div>
+<div class="section level3">
+<h3 id="exact-bayesian-score-maximization">Exact Bayesian score maximization<a class="anchor" aria-label="anchor" href="#exact-bayesian-score-maximization"></a>
+</h3>
+<p><strong><code>orbe</code></strong> (<code><a href="../reference/ob_numerical_orbe.html">ob_numerical_orbe()</a></code>,
+<code><a href="../reference/ob_categorical_orbe.html">ob_categorical_orbe()</a></code>) scores a partition by the sum over
+its bins of a Beta-Binomial log score, and maximizes that score by
+dynamic programming (<code>run_dp()</code>,
+<code>src/common/orbe_core.h</code>). The state is the last bin of a
+partial partition, and a bin may follow another only when its posterior
+WoE respects the shape, so the minimum bin size, the number of bins and
+the shape are constraints of the recursion and not corrections applied
+afterwards. The number of bins is decided by the score and, in the
+numerical engine, the order-restriction factor; it is selected between
+<code>min_bins</code> and <code>max_bins</code> and not driven to
+<code>max_bins</code>.</p>
+<p>The score of a partition is chosen with <code>criterion</code>.
+<code>"evidence"</code>, the default, is the log marginal likelihood of
+the bins plus the log prior of the partition; its charge for a split
+into bins with equal observed rates grows as
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mstyle displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">\tfrac{1}{2}\log n</annotation></semantics></math>,
+so it returns fewer bins in large samples. <code>"predictive"</code> is
+the leave-one-out log predictive probability of the rows; it charges
+about one unit for the same split, favors out-of-sample accuracy and
+returns more bins. The cuts are chosen among many candidates, so with
+the evidence <code>partition_prior = "bins"</code> (the default) gives a
+partition with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+bins a prior weight inversely proportional to the number of partitions
+into at most
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
+bins; a feature unrelated to the target then gets a single bin with high
+probability (with <code>min_bins = 1</code>).
+<code>partition_prior = "uniform"</code> makes every partition equally
+likely. <code>bin_penalty</code> subtracts a further cost per additional
+bin under either criterion.</p>
+<p>With the predictive criterion the score is, apart from the bin
+penalty and the order-restriction factor, a sum over the rows, so the
+difference between two partitions has a standard error.
+<code>se_rule</code> returns the partition with the fewest bins among
+those within <code>se_rule</code> standard errors of the best score. The
+default is 1 in both engines; bins are kept apart only when merging them
+lowers the score by more than one standard error, and
+<code>se_rule = 0</code> returns the partition with the best score. It
+is used only with <code>criterion = "predictive"</code>; the evidence
+ignores it.</p>
+<p>The atoms of the search are the distinct values of a numerical
+feature, or the categories ordered by observed event rate
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>e</mi><mi>/</mi><mi>n</mi></mrow><annotation encoding="application/x-tex">e/n</annotation></semantics></math>.
+With more than <code>max_n_prebins</code> of them (at most 1000, fewer
+when <code>max_bins</code> is large), adjacent atoms are grouped by
+frequency, which restricts the candidate cuts; <code><a href="../reference/obwoe.html">obwoe()</a></code>
+passes its control value, 20 by default, so raise
+<code>max_n_prebins</code> in <code><a href="../reference/control.obwoe.html">control.obwoe()</a></code> for a finer
+search. <code><a href="../reference/obwoe.html">obwoe()</a></code> does not forward
+<code>monotonic_trend</code>, <code>prior_strength</code>,
+<code>credible_level</code>, <code>bin_penalty</code>,
+<code>criterion</code>, <code>se_rule</code> or
+<code>partition_prior</code>; call the engine directly to set them. For
+categorical features, with the evidence, <code>bin_cutoff = 0</code>,
+<code>min_bins = 1</code> and no grouping of the categories into atoms,
+the search is exact over all groupings; otherwise it is exact among
+groupings contiguous in the rate order. The prior over partitions
+depends only on the number of bins, so adding it to the best partition
+of each size keeps the search exact; the order-restriction factor of the
+numerical engine is also applied to the best partition of each size, not
+inside the recursion.</p>
+<p>The reported WoE is the posterior mean
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ψ</mi><mo stretchy="false" form="prefix">(</mo><mi>a</mi><mo>+</mo><msub><mi>e</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mi>ψ</mi><mo stretchy="false" form="prefix">(</mo><mi>b</mi><mo>+</mo><msub><mi>n</mi><mi>i</mi></msub><mo>−</mo><msub><mi>e</mi><mi>i</mi></msub><mo stretchy="false" form="postfix">)</mo><mo>−</mo><mrow><mi mathvariant="normal">l</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">g</mi><mi mathvariant="normal">i</mi><mi mathvariant="normal">t</mi></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>π</mi><mn>0</mn></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\psi(a + e_i) - \psi(b + n_i - e_i) - \mathrm{logit}(\pi_0)</annotation></semantics></math>,
+finite in bins without events, and comes with a posterior standard
+deviation and a credible interval that are conditional on the selected
+bins.</p>
 </div>
 <div class="section level3">
 <h3 id="recursive-entropy-partitioning">Recursive entropy partitioning<a class="anchor" aria-label="anchor" href="#recursive-entropy-partitioning"></a>
@@ -1014,7 +1101,7 @@ it anneals over the full level set.</p>
 <div class="section level2">
 <h2 id="measured-behavior">Measured behavior<a class="anchor" aria-label="anchor" href="#measured-behavior"></a>
 </h2>
-<p>All 37 combinations on the bundled German Credit data, identical
+<p>All 39 combinations on the bundled German Credit data, identical
 constraints:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">run_all</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">feature</span>, <span class="va">type</span><span class="op">)</span> <span class="op">{</span></span>
@@ -1120,31 +1207,36 @@ constraints:</p>
 <td align="right">0.2531</td>
 </tr>
 <tr class="even">
+<td align="left">orbe</td>
+<td align="right">4</td>
+<td align="right">0.2494</td>
+</tr>
+<tr class="odd">
 <td align="left">cm</td>
 <td align="right">4</td>
 <td align="right">0.2487</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">ir</td>
 <td align="right">5</td>
 <td align="right">0.2338</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">kmb</td>
 <td align="right">4</td>
 <td align="right">0.2291</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">mdlp</td>
 <td align="right">3</td>
 <td align="right">0.1910</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">ldb</td>
 <td align="right">4</td>
 <td align="right">0.1811</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td align="left">fast_mdlp</td>
 <td align="right">2</td>
 <td align="right">0.1556</td>
@@ -1235,11 +1327,16 @@ constraints:</p>
 <td align="right">0.1464</td>
 </tr>
 <tr class="odd">
+<td align="left">orbe</td>
+<td align="right">2</td>
+<td align="right">0.1416</td>
+</tr>
+<tr class="even">
 <td align="left">cm</td>
 <td align="right">2</td>
 <td align="right">0.1414</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td align="left">jedi_mwoe</td>
 <td align="right">3</td>
 <td align="right">0.1349</td>

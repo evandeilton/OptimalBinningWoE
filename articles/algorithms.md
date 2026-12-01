@@ -1,4 +1,4 @@
-# Algorithm Reference: the 37 Binning Engines
+# Algorithm Reference: the 39 Binning Engines
 
 ``` r
 
@@ -7,9 +7,9 @@ library(OptimalBinningWoE)
 
 ## Scope, and how this was written
 
-The package ships **28 algorithms** covering **37 algorithm/feature-type
-combinations**: 21 accept numerical features, 16 accept categorical
-ones, 9 accept both, and 1 accepts a multinomial target.
+The package ships **29 algorithms** covering **39 algorithm/feature-type
+combinations**: 22 accept numerical features, 17 accept categorical
+ones, 10 accept both, and 1 accepts a multinomial target.
 
 This reference was produced by reading the C++ implementation of every
 engine and comparing it against the literature its documentation
@@ -43,7 +43,7 @@ c(algorithms = nrow(alg),
   both = sum(alg$numerical & alg$categorical),
   multinomial = sum(alg$multinomial))
 #>  algorithms   numerical categorical        both multinomial 
-#>          28          21          16           9           1
+#>          29          22          17          10           1
 ```
 
 ## Two ways to run an algorithm
@@ -133,27 +133,28 @@ coverage[order(coverage$feature_types, coverage$algorithm),
 #> 5       jedi          both               binary
 #> 6  jedi_mwoe          both binary + multinomial
 #> 7        mob          both               binary
-#> 8     sketch          both               binary
-#> 9        udt          both               binary
-#> 10       gmb   categorical               binary
-#> 11       ivb   categorical               binary
-#> 12       mba   categorical               binary
-#> 13      milp   categorical               binary
-#> 14       sab   categorical               binary
-#> 15      sblp   categorical               binary
-#> 16       swb   categorical               binary
-#> 17        bb     numerical               binary
-#> 18       ewb     numerical               binary
-#> 19 fast_mdlp     numerical               binary
-#> 20        ir     numerical               binary
-#> 21       kmb     numerical               binary
-#> 22       ldb     numerical               binary
-#> 23      lpdb     numerical               binary
-#> 24      mblp     numerical               binary
-#> 25      mdlp     numerical               binary
-#> 26     mrblp     numerical               binary
-#> 27      oslp     numerical               binary
-#> 28      ubsd     numerical               binary
+#> 8       orbe          both               binary
+#> 9     sketch          both               binary
+#> 10       udt          both               binary
+#> 11       gmb   categorical               binary
+#> 12       ivb   categorical               binary
+#> 13       mba   categorical               binary
+#> 14      milp   categorical               binary
+#> 15       sab   categorical               binary
+#> 16      sblp   categorical               binary
+#> 17       swb   categorical               binary
+#> 18        bb     numerical               binary
+#> 19       ewb     numerical               binary
+#> 20 fast_mdlp     numerical               binary
+#> 21        ir     numerical               binary
+#> 22       kmb     numerical               binary
+#> 23       ldb     numerical               binary
+#> 24      lpdb     numerical               binary
+#> 25      mblp     numerical               binary
+#> 26      mdlp     numerical               binary
+#> 27     mrblp     numerical               binary
+#> 28      oslp     numerical               binary
+#> 29      ubsd     numerical               binary
 ```
 
 ## The quantity being optimized
@@ -221,6 +222,8 @@ matters, it tends to matter on continuous variables with a long tail.
 | A multinomial target | `jedi_mwoe` | The only engine that accepts one |
 | A statistical stopping rule | `cm` (categorical) | The significance level decides the bin count. In numerical `cm` it does not: `max_bins` does (see below) |
 | IV-optimal bins given the ordering | `ivb`, `dp` (categorical), `sblp` | Dynamic programming over the ordered levels. Categorical `dp` scores a bin with no events or no non-events as WoE = IV = 0; `sblp` optimizes its own smoothing, not the IV it reports, and may merge bins afterwards |
+| The bin count decided by the data, with the shape enforced | `orbe` | Exact search on the evidence with a prior over partitions (default) or on a predictive score: `max_bins` is a limit, not a target, and the WoE is strictly monotone (or a peak or valley) by construction |
+| WoE with a measure of uncertainty | `orbe` | Posterior-mean WoE with credible intervals; finite in bins without events |
 | The bin count decided by theory | `fast_mdlp` | The only Fayyad–Irani criterion here; `max_bins`, `min_bins` and the default `force_monotonicity = TRUE` can still override it |
 | Monotone event rates by construction | `ir` | Isotonic regression pools the violating bins, so event rates are monotone; the smoothed WoE can still break that order when adjacent bins tie in event rate (two bins with no events, for example) or when a bin is tiny; `bin_cutoff` only guards against the second case |
 | Very high cardinality | `sketch` (categorical) | Heavy hitters are found with fixed-size Count-Min sketches; exact counts are still kept for every level |
@@ -294,6 +297,72 @@ sorted points into *j* bins” (`DynamicProgramming::optimize()`,
 threshold hardcoded as `dp_size_limit(50)` (`:595`), tested in
 `select_optimal_cutpoints()` (`:447`) and not exposed. For any real
 dataset, `sketch` takes its greedy branch.
+
+### Exact Bayesian score maximization
+
+**`orbe`**
+([`ob_numerical_orbe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_orbe.md),
+[`ob_categorical_orbe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_orbe.md))
+scores a partition by the sum over its bins of a Beta-Binomial log
+score, and maximizes that score by dynamic programming (`run_dp()`,
+`src/common/orbe_core.h`). The state is the last bin of a partial
+partition, and a bin may follow another only when its posterior WoE
+respects the shape, so the minimum bin size, the number of bins and the
+shape are constraints of the recursion and not corrections applied
+afterwards. The number of bins is decided by the score and, in the
+numerical engine, the order-restriction factor; it is selected between
+`min_bins` and `max_bins` and not driven to `max_bins`.
+
+The score of a partition is chosen with `criterion`. `"evidence"`, the
+default, is the log marginal likelihood of the bins plus the log prior
+of the partition; its charge for a split into bins with equal observed
+rates grows as $`\tfrac{1}{2}\log n`$, so it returns fewer bins in large
+samples. `"predictive"` is the leave-one-out log predictive probability
+of the rows; it charges about one unit for the same split, favors
+out-of-sample accuracy and returns more bins. The cuts are chosen among
+many candidates, so with the evidence `partition_prior = "bins"` (the
+default) gives a partition with $`k`$ bins a prior weight inversely
+proportional to the number of partitions into at most $`k`$ bins; a
+feature unrelated to the target then gets a single bin with high
+probability (with `min_bins = 1`). `partition_prior = "uniform"` makes
+every partition equally likely. `bin_penalty` subtracts a further cost
+per additional bin under either criterion.
+
+With the predictive criterion the score is, apart from the bin penalty
+and the order-restriction factor, a sum over the rows, so the difference
+between two partitions has a standard error. `se_rule` returns the
+partition with the fewest bins among those within `se_rule` standard
+errors of the best score. The default is 1 in both engines; bins are
+kept apart only when merging them lowers the score by more than one
+standard error, and `se_rule = 0` returns the partition with the best
+score. It is used only with `criterion = "predictive"`; the evidence
+ignores it.
+
+The atoms of the search are the distinct values of a numerical feature,
+or the categories ordered by observed event rate $`e/n`$. With more than
+`max_n_prebins` of them (at most 1000, fewer when `max_bins` is large),
+adjacent atoms are grouped by frequency, which restricts the candidate
+cuts;
+[`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+passes its control value, 20 by default, so raise `max_n_prebins` in
+[`control.obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/control.obwoe.md)
+for a finer search.
+[`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+does not forward `monotonic_trend`, `prior_strength`, `credible_level`,
+`bin_penalty`, `criterion`, `se_rule` or `partition_prior`; call the
+engine directly to set them. For categorical features, with the
+evidence, `bin_cutoff = 0`, `min_bins = 1` and no grouping of the
+categories into atoms, the search is exact over all groupings; otherwise
+it is exact among groupings contiguous in the rate order. The prior over
+partitions depends only on the number of bins, so adding it to the best
+partition of each size keeps the search exact; the order-restriction
+factor of the numerical engine is also applied to the best partition of
+each size, not inside the recursion.
+
+The reported WoE is the posterior mean
+$`\psi(a + e_i) - \psi(b + n_i - e_i) - \mathrm{logit}(\pi_0)`$, finite
+in bins without events, and comes with a posterior standard deviation
+and a credible interval that are conditional on the selected bins.
 
 ### Recursive entropy partitioning
 
@@ -699,7 +768,7 @@ over the full level set.
 
 ## Measured behavior
 
-All 37 combinations on the bundled German Credit data, identical
+All 39 combinations on the bundled German Credit data, identical
 constraints:
 
 ``` r
@@ -741,6 +810,7 @@ knitr::kable(num_res[order(-num_res$total_iv), ], row.names = FALSE,
 | mob       |    5 |   0.2531 |
 | bb        |    5 |   0.2531 |
 | mrblp     |    5 |   0.2531 |
+| orbe      |    4 |   0.2494 |
 | cm        |    4 |   0.2487 |
 | ir        |    5 |   0.2338 |
 | kmb       |    4 |   0.2291 |
@@ -773,6 +843,7 @@ knitr::kable(cat_res[order(-cat_res$total_iv), ], row.names = FALSE,
 | fetb      |    5 |   0.1505 |
 | udt       |    5 |   0.1464 |
 | swb       |    5 |   0.1464 |
+| orbe      |    2 |   0.1416 |
 | cm        |    2 |   0.1414 |
 | jedi_mwoe |    3 |   0.1349 |
 

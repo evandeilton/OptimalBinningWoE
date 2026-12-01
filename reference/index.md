@@ -48,6 +48,9 @@
 - [`ob_categorical_mob()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_mob.md)
   : Optimal Binning for Categorical Variables using Monotonic Optimal
   Binning (MOB)
+- [`ob_categorical_orbe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_orbe.md)
+  : Optimal Binning for Categorical Variables using Order-Restricted
+  Bayesian Evidence
 - [`ob_categorical_sab()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_sab.md)
   : Optimal Binning for Categorical Variables (SAB interface, exact
   search)
@@ -108,6 +111,9 @@
 - [`ob_numerical_mrblp()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_mrblp.md)
   : Optimal Binning for Numerical Features using Monotonic Risk Binning
   with Likelihood Ratio Pre-binning
+- [`ob_numerical_orbe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_orbe.md)
+  : Optimal Binning for Numerical Variables using Order-Restricted
+  Bayesian Evidence
 - [`ob_numerical_oslp()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_oslp.md)
   : Optimal Binning for Numerical Variables using Optimal Supervised
   Learning Partitioning

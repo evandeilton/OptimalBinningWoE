@@ -498,7 +498,7 @@ setNames(sapply(cuts, function(cut) {
 
 ## Choosing an algorithm
 
-The package ships 37 algorithms: 21 numerical, 16 categorical. They
+The package ships 39 algorithms: 22 numerical, 17 categorical. They
 differ in what they optimise, not in what they return.
 
 | Family | Algorithms | Optimises |
@@ -506,7 +506,8 @@ differ in what they optimise, not in what they return.
 | Information-theoretic | `mdlp`, `fast_mdlp`, `dmiv`, `ivb` | entropy or IV gain per split, with an MDL stopping rule |
 | Statistical merging | `cm`, `fetb`, `mob` | merges neighbours whose difference fails a $`\chi^2`$ or Fisher test |
 | Shape-constrained | `ir`, `mrblp`, `mblp`, `oslp` | best fit subject to a monotonicity constraint |
-| Exact optimisation | `dp`, `milp`, `sblp`, `bb` | global optimum of IV under bin-count and size constraints |
+| Exact optimization | `dp`, `milp`, `sblp`, `bb` | global optimum of IV under bin-count and size constraints |
+| Bayesian score | `orbe` | bins and their number by exact maximization of a predictive score or the evidence, under a monotone, peak or valley WoE |
 | Metaheuristic | `sab`, `gmb`, `mba` | simulated annealing, greedy or agglomerative search |
 | Unsupervised | `ewb`, `kmb`, `ubsd`, `sketch` | equal width, k-means, standard deviation, streaming quantiles |
 
@@ -533,7 +534,7 @@ table(numerical = algos$numerical, categorical = algos$categorical)
 #>          categorical
 #> numerical FALSE TRUE
 #>     FALSE     0    7
-#>     TRUE     12    9
+#>     TRUE     12   10
 ```
 
 A comparison run costs a few lines. Here five methods on `amount`, a
@@ -811,7 +812,7 @@ sessionInfo()
 #> [13] RColorBrewer_1.1-3  fastmap_1.2.0       jsonlite_2.0.0      Matrix_1.7-6       
 #> [17] nnet_7.3-21         survival_3.8-12     purrr_1.2.2         scales_1.4.0       
 #> [21] codetools_0.2-20    textshaping_1.1.0   jquerylib_0.1.4     lava_1.11          
-#> [25] cli_3.6.6           rlang_1.3.0         hardhat_1.4.3       parallelly_1.50.0  
+#> [25] cli_3.6.6           rlang_1.3.0         hardhat_1.4.4       parallelly_1.50.0  
 #> [29] future.apply_1.21.0 splines_4.6.2       withr_3.0.3         cachem_1.1.0       
 #> [33] dials_1.4.5         yaml_2.3.12         prodlim_2026.03.11  otel_0.3.0         
 #> [37] parallel_4.6.2      tools_4.6.2         dplyr_1.2.1         recipes_1.4.0      

@@ -1,7 +1,7 @@
 # Optimal Binning and WoE Transformation Step
 
 `step_obwoe()` creates a *specification* of a recipe step that
-discretizes predictor variables using one of 28 state-of-the-art optimal
+discretizes predictor variables using one of 29 state-of-the-art optimal
 binning algorithms and transforms them into Weight of Evidence (WoE)
 values. This step fully integrates the **OptimalBinningWoE** package
 into the `tidymodels` framework, supporting supervised discretization
@@ -82,7 +82,7 @@ step_obwoe(
   Available algorithms are organized by supported feature types:
 
   **Universal (numerical and categorical):** `"auto"`, `"jedi"`,
-  `"jedi_mwoe"`, `"cm"`, `"dp"`, `"dmiv"`, `"fetb"`, `"mob"`,
+  `"jedi_mwoe"`, `"cm"`, `"dp"`, `"dmiv"`, `"fetb"`, `"mob"`, `"orbe"`,
   `"sketch"`, `"udt"`
 
   **Numerical only:** `"bb"`, `"ewb"`, `"fast_mdlp"`, `"ir"`, `"kmb"`,
@@ -200,7 +200,7 @@ indicate lower risk.
 
 ### Algorithm Selection Strategy
 
-The `algorithm` parameter provides access to 28 binning algorithms:
+The `algorithm` parameter provides access to 29 binning algorithms:
 
 - Use `algorithm = "auto"` (default) for automatic selection: `"jedi"`
   for binary targets, `"jedi_mwoe"` for multinomial.

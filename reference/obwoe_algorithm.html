@@ -22,7 +22,7 @@ in step_obwoe."><meta property="og:image" content="https://evandeilton.github.io
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 37 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -62,7 +62,7 @@ in <code><a href="step_obwoe.html">step_obwoe</a></code>.</p>
 <dl><dt id="arg-values">values<a class="anchor" aria-label="anchor" href="#arg-values"></a></dt>
 <dd><p>A character vector of algorithm names to include in the
 parameter space. If <code>NULL</code> (default), includes all 29 algorithms
-(28 specific algorithms plus <code>"auto"</code>).</p></dd>
+(29 specific algorithms plus <code>"auto"</code>).</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -74,7 +74,8 @@ parameter space. If <code>NULL</code> (default), includes all 29 algorithms
     <p>The algorithms are organized into three groups:</p>
 <p><strong>Universal</strong> (support both numerical and categorical features):
 <code>"auto"</code>, <code>"jedi"</code>, <code>"jedi_mwoe"</code>, <code>"cm"</code>, <code>"dp"</code>,
-<code>"dmiv"</code>, <code>"fetb"</code>, <code>"mob"</code>, <code>"sketch"</code>, <code>"udt"</code></p>
+<code>"dmiv"</code>, <code>"fetb"</code>, <code>"mob"</code>, <code>"orbe"</code>, <code>"sketch"</code>,
+  <code>"udt"</code></p>
 <p><strong>Numerical only</strong>:
 <code>"bb"</code>, <code>"ewb"</code>, <code>"fast_mdlp"</code>, <code>"ir"</code>, <code>"kmb"</code>,
 <code>"ldb"</code>, <code>"lpdb"</code>, <code>"mblp"</code>, <code>"mdlp"</code>, <code>"mrblp"</code>,
@@ -95,10 +96,10 @@ to universal algorithms only.</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># Default: all algorithms</span></span></span>
 <span class="r-in"><span><span class="fu">obwoe_algorithm</span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> Binning Algorithm (qualitative)</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> 29 possible values include:</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> 'auto', 'jedi', 'jedi_mwoe', 'cm', 'dp', 'dmiv', 'fetb', 'mob', 'sketch',</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> 'udt', 'gmb', 'ivb', 'mba', 'milp', 'sab', 'sblp', 'swb', 'bb', …, 'oslp', and</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> 'ubsd'</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> 30 possible values include:</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> 'auto', 'jedi', 'jedi_mwoe', 'cm', 'dp', 'dmiv', 'fetb', 'mob', 'orbe',</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> 'sketch', 'udt', 'gmb', 'ivb', 'mba', 'milp', 'sab', 'sblp', 'swb', …, 'oslp',</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> and 'ubsd'</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Restrict to universal algorithms for mixed data</span></span></span>
 <span class="r-in"><span><span class="fu">obwoe_algorithm</span><span class="op">(</span>values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"jedi"</span>, <span class="st">"mob"</span>, <span class="st">"dp"</span>, <span class="st">"cm"</span><span class="op">)</span><span class="op">)</span></span></span>

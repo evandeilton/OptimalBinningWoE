@@ -63,7 +63,7 @@ step_obwoe_new(
   Available algorithms are organized by supported feature types:
 
   **Universal (numerical and categorical):** `"auto"`, `"jedi"`,
-  `"jedi_mwoe"`, `"cm"`, `"dp"`, `"dmiv"`, `"fetb"`, `"mob"`,
+  `"jedi_mwoe"`, `"cm"`, `"dp"`, `"dmiv"`, `"fetb"`, `"mob"`, `"orbe"`,
   `"sketch"`, `"udt"`
 
   **Numerical only:** `"bb"`, `"ewb"`, `"fast_mdlp"`, `"ir"`, `"kmb"`,

@@ -185,8 +185,8 @@ distributions.
 
 ### Algorithm Taxonomy
 
-The package provides 28 algorithms (37 implementations: 21 numerical and
-16 categorical) organized by supported feature types. The last column
+The package provides 29 algorithms (39 implementations: 22 numerical and
+17 categorical) organized by supported feature types. The last column
 says what the code does, which is not always what the name suggests; the
 algorithm reference vignette
 ([`vignette("algorithms", package = "OptimalBinningWoE")`](https://evandeilton.github.io/OptimalBinningWoE/articles/algorithms.md))
@@ -204,6 +204,7 @@ gives the mechanism of each engine.
 | `dmiv` | Metric Divergence Measures | Divergence-based merging (nine measures) |
 | `fetb` | Fisher's Exact Test | Statistical significance-based |
 | `mob` | Monotonic Optimal Binning | Greedy IV-loss merging with monotonicity |
+| `orbe` | Order-Restricted Bayesian Evidence | Exact DP on an additive Beta-Binomial score (predictive or evidence); selects the number of bins; shape constraint inside the search (numerical) |
 | `sketch` | Sketching | Probabilistic data structures |
 | `udt` | Unsupervised Decision Tree (misnomer) | Supervised: entropy-ranked cuts, then bottom-up merging; no tree |
 

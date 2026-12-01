@@ -18,8 +18,8 @@
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><link href="extra.css" rel="stylesheet">
 <meta property="og:title" content="Optimal Binning and Weight of Evidence Framework for Modeling">
-<meta name="description" content="High-performance implementation of 28 binning algorithms (37 implementations: 21 numerical, 16 categorical) for Weight of Evidence (WoE) transformation, credit scoring, and risk modeling. Methods include dynamic programming over ordered levels, entropy-based (MDLP) and chi-square (ChiMerge) partitioning, isotonic regression, simulated annealing, kernel-density binning, sketch-based binning (KLL and Count-Min), and greedy merging heuristics. Features a default algorithm chosen from the target type, monotonicity enforcement where the algorithm supports it, and efficient handling of large datasets via Rcpp. Provides automated variable screening by Information Value strength and bin ordering, and generation of the equivalent SQL CASE expressions for in-database scoring. Fully integrated with the tidymodels ecosystem for building robust machine learning pipelines. Based on methods described in Siddiqi (2006) &lt;doi:10.1002/9781119201731&gt; and Navas-Palencia (2020) &lt;doi:10.48550/arXiv.2001.08025&gt;.">
-<meta property="og:description" content="High-performance implementation of 28 binning algorithms (37 implementations: 21 numerical, 16 categorical) for Weight of Evidence (WoE) transformation, credit scoring, and risk modeling. Methods include dynamic programming over ordered levels, entropy-based (MDLP) and chi-square (ChiMerge) partitioning, isotonic regression, simulated annealing, kernel-density binning, sketch-based binning (KLL and Count-Min), and greedy merging heuristics. Features a default algorithm chosen from the target type, monotonicity enforcement where the algorithm supports it, and efficient handling of large datasets via Rcpp. Provides automated variable screening by Information Value strength and bin ordering, and generation of the equivalent SQL CASE expressions for in-database scoring. Fully integrated with the tidymodels ecosystem for building robust machine learning pipelines. Based on methods described in Siddiqi (2006) &lt;doi:10.1002/9781119201731&gt; and Navas-Palencia (2020) &lt;doi:10.48550/arXiv.2001.08025&gt;.">
+<meta name="description" content="High-performance implementation of 29 binning algorithms (39 implementations: 22 numerical, 17 categorical) for Weight of Evidence (WoE) transformation, credit scoring, and risk modeling. Methods include dynamic programming over ordered levels, Bayesian evidence maximization under order restrictions, entropy-based (MDLP) and chi-square (ChiMerge) partitioning, isotonic regression, simulated annealing, kernel-density binning, sketch-based binning (KLL and Count-Min), and greedy merging heuristics. Features a default algorithm chosen from the target type, monotonicity enforcement where the algorithm supports it, and efficient handling of large datasets via Rcpp. Provides automated variable screening by Information Value strength and bin ordering, and generation of the equivalent SQL CASE expressions for in-database scoring. Fully integrated with the tidymodels ecosystem for building robust machine learning pipelines. Based on methods described in Siddiqi (2006) &lt;doi:10.1002/9781119201731&gt; and Navas-Palencia (2020) &lt;doi:10.48550/arXiv.2001.08025&gt;.">
+<meta property="og:description" content="High-performance implementation of 29 binning algorithms (39 implementations: 22 numerical, 17 categorical) for Weight of Evidence (WoE) transformation, credit scoring, and risk modeling. Methods include dynamic programming over ordered levels, Bayesian evidence maximization under order restrictions, entropy-based (MDLP) and chi-square (ChiMerge) partitioning, isotonic regression, simulated annealing, kernel-density binning, sketch-based binning (KLL and Count-Min), and greedy merging heuristics. Features a default algorithm chosen from the target type, monotonicity enforcement where the algorithm supports it, and efficient handling of large datasets via Rcpp. Provides automated variable screening by Information Value strength and bin ordering, and generation of the equivalent SQL CASE expressions for in-database scoring. Fully integrated with the tidymodels ecosystem for building robust machine learning pipelines. Based on methods described in Siddiqi (2006) &lt;doi:10.1002/9781119201731&gt; and Navas-Palencia (2020) &lt;doi:10.48550/arXiv.2001.08025&gt;.">
 <meta property="og:image" content="https://evandeilton.github.io/OptimalBinningWoE/logo.png">
 </head>
 <body>
@@ -45,7 +45,7 @@
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="articles/algorithms.html">Algorithm Reference: the 37 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
@@ -77,7 +77,7 @@
 </div>
 <!-- badges: start -->
 
-<p>Optimal binning and Weight of Evidence transformation for credit scoring and risk modelling, with 37 C++ binning algorithms behind one R interface.</p>
+<p>Optimal binning and Weight of Evidence transformation for credit scoring and risk modeling, with 39 C++ binning algorithms behind one R interface.</p>
 <p>The package covers the whole path from a raw feature store to a deployed scorecard: fit the binning, screen the variables against IV strength and bin ordering, transform the data, and export the same transformation as SQL so the scoring runs where the data lives.</p>
 <table class="table">
 <colgroup>
@@ -86,8 +86,8 @@
 </colgroup>
 <tbody>
 <tr>
-<td><strong>37 algorithms</strong></td>
-<td>21 numerical, 16 categorical — entropy, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>χ</mi><mn>2</mn></msup><annotation encoding="application/x-tex">\chi^2</annotation></semantics></math>, exact optimisation, shape-constrained and streaming methods</td>
+<td><strong>39 algorithms</strong></td>
+<td>22 numerical, 17 categorical — entropy, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>χ</mi><mn>2</mn></msup><annotation encoding="application/x-tex">\chi^2</annotation></semantics></math>, exact optimization, Bayesian scoring, shape-constrained and streaming methods</td>
 </tr>
 <tr>
 <td><strong>C++ engine</strong></td>
@@ -271,11 +271,16 @@
 <td>best fit subject to a monotonicity constraint</td>
 </tr>
 <tr>
-<td>Exact optimisation</td>
+<td>Exact optimization</td>
 <td>
 <code>dp</code>, <code>milp</code>, <code>sblp</code>, <code>bb</code>
 </td>
 <td>global optimum of IV under bin-count and size constraints</td>
+</tr>
+<tr>
+<td>Bayesian score</td>
+<td><code>orbe</code></td>
+<td>bins and their number by exact maximization of a predictive score or the evidence, under a monotone, peak or valley WoE; posterior WoE with credible intervals</td>
 </tr>
 <tr>
 <td>Metaheuristic</td>
@@ -293,7 +298,7 @@
 </tr>
 </tbody>
 </table>
-<p><code><a href="reference/obwoe_algorithms.html">obwoe_algorithms()</a></code> lists all 37 with the feature types each supports; every one is also callable directly as <code>ob_numerical_*()</code> or <code>ob_categorical_*()</code>.</p>
+<p><code><a href="reference/obwoe_algorithms.html">obwoe_algorithms()</a></code> lists all 39 with the feature types each supports; every one is also callable directly as <code>ob_numerical_*()</code> or <code>ob_categorical_*()</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="key-functions">Key functions<a class="anchor" aria-label="anchor" href="#key-functions"></a>

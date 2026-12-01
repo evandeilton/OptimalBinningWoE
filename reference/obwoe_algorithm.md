@@ -15,7 +15,7 @@ obwoe_algorithm(values = NULL)
 - values:
 
   A character vector of algorithm names to include in the parameter
-  space. If `NULL` (default), includes all 29 algorithms (28 specific
+  space. If `NULL` (default), includes all 29 algorithms (29 specific
   algorithms plus `"auto"`).
 
 ## Value
@@ -28,7 +28,7 @@ The algorithms are organized into three groups:
 
 **Universal** (support both numerical and categorical features):
 `"auto"`, `"jedi"`, `"jedi_mwoe"`, `"cm"`, `"dp"`, `"dmiv"`, `"fetb"`,
-`"mob"`, `"sketch"`, `"udt"`
+`"mob"`, `"orbe"`, `"sketch"`, `"udt"`
 
 **Numerical only**: `"bb"`, `"ewb"`, `"fast_mdlp"`, `"ir"`, `"kmb"`,
 `"ldb"`, `"lpdb"`, `"mblp"`, `"mdlp"`, `"mrblp"`, `"oslp"`, `"ubsd"`
@@ -50,10 +50,10 @@ universal algorithms only.
 # Default: all algorithms
 obwoe_algorithm()
 #> Binning Algorithm (qualitative)
-#> 29 possible values include:
-#> 'auto', 'jedi', 'jedi_mwoe', 'cm', 'dp', 'dmiv', 'fetb', 'mob', 'sketch',
-#> 'udt', 'gmb', 'ivb', 'mba', 'milp', 'sab', 'sblp', 'swb', 'bb', …, 'oslp', and
-#> 'ubsd'
+#> 30 possible values include:
+#> 'auto', 'jedi', 'jedi_mwoe', 'cm', 'dp', 'dmiv', 'fetb', 'mob', 'orbe',
+#> 'sketch', 'udt', 'gmb', 'ivb', 'mba', 'milp', 'sab', 'sblp', 'swb', …, 'oslp',
+#> and 'ubsd'
 
 # Restrict to universal algorithms for mixed data
 obwoe_algorithm(values = c("jedi", "mob", "dp", "cm"))

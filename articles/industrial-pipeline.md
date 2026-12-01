@@ -887,7 +887,7 @@ sessionInfo()
 #> [45] survival_3.8-12     utf8_1.2.6          future.apply_1.21.0 withr_3.0.3        
 #> [49] scales_1.4.0        lubridate_1.9.5     timechange_0.4.0    rmarkdown_2.32     
 #> [53] globals_0.20.0      otel_0.3.0          nnet_7.3-21         timeDate_4052.112  
-#> [57] ragg_1.5.2          evaluate_1.0.5      knitr_1.52          hardhat_1.4.3      
+#> [57] ragg_1.5.2          evaluate_1.0.5      knitr_1.52          hardhat_1.4.4      
 #> [61] rlang_1.3.0         Rcpp_1.1.2          glue_1.8.1          ipred_0.9-16       
 #> [65] jsonlite_2.0.0      R6_2.6.1            systemfonts_1.3.4   fs_2.1.0
 ```
