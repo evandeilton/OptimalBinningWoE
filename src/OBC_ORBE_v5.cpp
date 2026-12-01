@@ -13,10 +13,13 @@
  * @file OBC_ORBE_v5.cpp
  * @brief Order-Restricted Bayesian Evidence binning for categorical features
  *
- * Atoms are the categories ordered by their posterior-mean event rate. The
- * groups are contiguous in that order and maximize a Beta-Binomial score of
- * the grouping (leave-one-out predictive or marginal likelihood), so a
- * category merges when the data do not support a rate of its own.
+ * Atoms are the categories ordered by their observed event rate. The groups
+ * are contiguous in that order and maximize a Beta-Binomial score of the
+ * grouping (leave-one-out predictive or marginal likelihood), so a category
+ * merges when the data do not support a rate of its own. The evidence is
+ * convex in the counts, so without a minimum group size its best grouping
+ * of the categories is contiguous in that order. The groups are returned in
+ * increasing order of posterior WoE.
  */
 
 #include "common/orbe_core.h"
@@ -29,8 +32,18 @@ struct Level {
   std::string name;
   double n = 0.0;
   double e = 0.0;
-  double rate = 0.0;  // posterior-mean event rate
+  bool missing = false;  // the missing-value category, labeled "NA"
 };
+
+// Observed event rate order, compared exactly as e_x n_y < e_y n_x; ties by
+// count, then by name (byte-wise), then the missing category last.
+bool rate_less(const Level& x, const Level& y) {
+  const double lhs = x.e * y.n, rhs = y.e * x.n;
+  if (lhs != rhs) return lhs < rhs;
+  if (x.n != y.n) return x.n < y.n;
+  if (x.name != y.name) return x.name < y.name;
+  return !x.missing && y.missing;
+}
 
 } // namespace
 
@@ -78,19 +91,28 @@ Rcpp::List optimal_binning_categorical_orbe(
       throw std::invalid_argument("se_rule must be in [0, 1e6].");
     }
 
-    // ---- Counts per category (a missing value is the category "NA") -------
+    // ---- Counts per category ----------------------------------------------
+    // Missing values form their own category, kept apart from a category
+    // named "NA"; it is labeled "NA" in the output, as in the other engines.
     std::map<std::string, Level> table;
+    Level na_level;
+    na_level.name = "NA";
+    na_level.missing = true;
     double tot_e = 0.0;
     for (R_xlen_t i = 0; i < len; ++i) {
       const int t = target[i];
       if (t == NA_INTEGER) throw std::invalid_argument("Target cannot contain missing values.");
       if (t != 0 && t != 1) throw std::invalid_argument("Target must contain only values 0 and 1.");
-      const std::string key =
-        (feature[i] == NA_STRING) ? std::string("NA") : Rcpp::as<std::string>(feature[i]);
-      Level& lv = table[key];
-      lv.name = key;
-      lv.n += 1.0;
-      lv.e += t;
+      Level* lv;
+      if (feature[i] == NA_STRING) {
+        lv = &na_level;
+      } else {
+        const std::string key = Rcpp::as<std::string>(feature[i]);
+        lv = &table[key];
+        lv->name = key;
+      }
+      lv->n += 1.0;
+      lv->e += t;
       tot_e += t;
     }
     const double tot_n = static_cast<double>(len);
@@ -98,20 +120,22 @@ Rcpp::List optimal_binning_categorical_orbe(
       throw std::invalid_argument("Target must contain both values 0 and 1.");
     }
 
-    // ---- Order by posterior-mean rate; ties by count, then by name --------
+    // ---- Order by observed event rate -------------------------------------
     double a, b;
     orbe::prior_parameters(tot_e / tot_n, prior_strength, a, b);
     std::vector<Level> levels;
-    levels.reserve(table.size());
-    for (auto& kv : table) {
-      kv.second.rate = (a + kv.second.e) / (a + b + kv.second.n);
-      levels.push_back(kv.second);
+    levels.reserve(table.size() + 1);
+    for (const auto& kv : table) levels.push_back(kv.second);
+    if (na_level.n > 0.0) {
+      if (table.count("NA") > 0) {
+        Rcpp::warning("The feature has missing values and a category named \"NA\". They "
+                      "are fitted as separate categories, but both are labeled \"NA\", so "
+                      "applying the bins scores missing rows with the WoE of the first bin "
+                      "labeled \"NA\". Recode the category \"NA\" before fitting.");
+      }
+      levels.push_back(na_level);
     }
-    std::sort(levels.begin(), levels.end(), [](const Level& x, const Level& y) {
-      if (x.rate != y.rate) return x.rate < y.rate;
-      if (x.n != y.n) return x.n < y.n;
-      return x.name < y.name;
-    });
+    std::sort(levels.begin(), levels.end(), rate_less);
     const size_t n_levels = levels.size();
 
     // A separator inside a category name makes the bin labels ambiguous
@@ -159,22 +183,25 @@ Rcpp::List optimal_binning_categorical_orbe(
 
     const int kmax = std::min(max_bins, u);
 
-    // ---- Fit: groups in strictly increasing posterior WoE -----------------
+    // ---- Fit: contiguous groups in the rate order, no shape constraint ----
+    // Any grouping can be listed in increasing WoE, so a shape constraint
+    // would only exclude groupings.
     const double n_min = orbe::min_bin_rows(bin_cutoff, tot_n);
-    const std::vector<orbe::Shape> shapes = {orbe::Shape::Ascending};
+    const std::vector<orbe::Shape> shapes = {orbe::Shape::None};
     const orbe::Fit fit = orbe::fit(cum_n, cum_e, min_bins, max_bins, n_min, a, b,
                                     shapes, false, bin_penalty,
                                     criterion == "predictive", se_rule);
     const size_t k = fit.ends.size();
 
-    // ---- Output -----------------------------------------------------------
-    std::vector<double> bin_n(k), bin_e(k);
-    Rcpp::CharacterVector labels(k);
+    // ---- Groups, then sorted by posterior WoE (stable on ties) ------------
+    std::vector<double> grp_n(k), grp_e(k), grp_logit(k);
+    std::vector<std::string> grp_label(k);
     int lo = 0;
     for (size_t i = 0; i < k; ++i) {
       const int hi = fit.ends[i];
-      bin_n[i] = cum_n[static_cast<size_t>(hi)] - cum_n[static_cast<size_t>(lo)];
-      bin_e[i] = cum_e[static_cast<size_t>(hi)] - cum_e[static_cast<size_t>(lo)];
+      grp_n[i] = cum_n[static_cast<size_t>(hi)] - cum_n[static_cast<size_t>(lo)];
+      grp_e[i] = cum_e[static_cast<size_t>(hi)] - cum_e[static_cast<size_t>(lo)];
+      grp_logit[i] = orbe::posterior_logit(grp_n[i], grp_e[i], a, b);
       const size_t from = lo == 0 ? 0 : atom_end[static_cast<size_t>(lo) - 1];
       const size_t to = atom_end[static_cast<size_t>(hi) - 1];
       std::string label;
@@ -182,10 +209,28 @@ Rcpp::List optimal_binning_categorical_orbe(
         if (l > from) label += bin_separator;
         label += levels[l].name;
       }
-      labels[i] = label;
+      grp_label[i] = label;
       lo = hi;
     }
+    std::vector<size_t> perm(k);
+    for (size_t i = 0; i < k; ++i) perm[i] = i;
+    std::stable_sort(perm.begin(), perm.end(), [&](size_t x, size_t y) {
+      return grp_logit[x] < grp_logit[y];
+    });
+
+    // ---- Output -----------------------------------------------------------
+    std::vector<double> bin_n(k), bin_e(k), post_a(k), post_b(k);
+    Rcpp::CharacterVector labels(k);
+    for (size_t i = 0; i < k; ++i) {
+      bin_n[i] = grp_n[perm[i]];
+      bin_e[i] = grp_e[perm[i]];
+      labels[i] = grp_label[perm[i]];
+      post_a[i] = a + bin_e[i];
+      post_b[i] = b + (bin_n[i] - bin_e[i]);
+    }
     const orbe::BinSummary s = orbe::summarize(bin_n, bin_e, a, b, credible_level);
+    // Posterior probability that the group rates follow the reported order
+    const double order_prob = orbe::order_probability(post_a, post_b, orbe::Shape::Ascending);
 
     Rcpp::NumericVector ids(k);
     Rcpp::IntegerVector count(k), count_pos(k), count_neg(k);
@@ -213,7 +258,7 @@ Rcpp::List optimal_binning_categorical_orbe(
       Rcpp::Named("log_score") = fit.log_score,
       Rcpp::Named("log_score_by_bins") = Rcpp::wrap(fit.score_by_k),
       Rcpp::Named("criterion") = criterion,
-      Rcpp::Named("order_probability") = fit.order_probability,
+      Rcpp::Named("order_probability") = order_prob,
       Rcpp::Named("converged") = true,
       Rcpp::Named("iterations") = kmax
     );

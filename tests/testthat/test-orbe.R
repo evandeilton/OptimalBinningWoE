@@ -61,6 +61,39 @@ is_peak <- function(r) {
   all(d != 0) && !is.unsorted(-d)
 }
 
+# Categories in the order the categorical engine searches (observed event
+# rate, then count, then name byte-wise), with their counts; the groups have
+# no constraint on their logits
+orbe_cat_order <- function(f, y, ab) {
+  n <- as.numeric(table(f))
+  e <- as.numeric(tapply(y, f, sum))
+  ord <- order(e / n, n, names(table(f)), method = "radix")
+  list(n = n[ord], e = e[ord], names = names(table(f))[ord], ok = function(r) TRUE)
+}
+
+# Best score over all set partitions of the categories (restricted growth
+# strings), with the groups of the best one
+orbe_set_partitions <- function(n, e, ab, f = orbe_f) {
+  m <- length(n)
+  best <- -Inf
+  arg <- NULL
+  lab <- rep(1L, m)
+  repeat {
+    val <- sum(f(as.numeric(tapply(n, lab, sum)), as.numeric(tapply(e, lab, sum)), ab))
+    if (val > best) {
+      best <- val
+      arg <- lab
+    }
+    # Next restricted growth string
+    i <- m
+    while (i > 1 && lab[i] > max(lab[seq_len(i - 1)])) i <- i - 1
+    if (i == 1) break
+    lab[i] <- lab[i] + 1L
+    if (i < m) lab[(i + 1):m] <- 1L
+  }
+  list(best = best, groups = split(seq_len(m), arg))
+}
+
 # ------------------------------------------------------------------------------
 # Numerical: exactness
 # ------------------------------------------------------------------------------
@@ -174,7 +207,7 @@ test_that("numerical orbe returns a valid, monotone fit", {
   expect_true(all(fit$count >= ceiling(0.05 * length(data$feature))))
   expect_true(all(fit$woe_lower < fit$woe & fit$woe < fit$woe_upper))
   expect_true(all(fit$woe_se > 0))
-  expect_true(fit$total_iv_corrected <= fit$total_iv)
+  expect_true(fit$total_iv_corrected >= 0)
   expect_true(fit$order_probability > 0 && fit$order_probability <= 1)
   expect_equal(fit$total_iv, sum(fit$iv))
 })
@@ -339,11 +372,9 @@ test_that("categorical orbe matches exhaustive search over the rate order", {
     f <- sample(lev, 500, replace = TRUE, prob = c(rep(0.14, 6), 0.08, 0.08))
     y <- rbinom(500, 1, plogis(-1.5 + rnorm(8)[match(f, lev)]))
     ab <- orbe_prior(mean(y))
-    n <- as.numeric(table(f))
-    e <- as.numeric(tapply(y, f, sum))
-    ord <- order((ab[1] + e) / (sum(ab) + n), n, names(table(f)))
+    o <- orbe_cat_order(f, y, ab)
     n_min <- ceiling(0.05 * 500)
-    ref <- orbe_brute(n[ord], e[ord], ab, n_min, 6, strictly_increasing)
+    ref <- orbe_brute(o$n, o$e, ab, n_min, 6, o$ok)
 
     ref_score <- ref$best
 
@@ -352,13 +383,70 @@ test_that("categorical orbe matches exhaustive search over the rate order", {
     expect_equal(fit$log_score_by_bins[ok], ref_score[ok], tolerance = 1e-9)
     k <- which.max(ref_score)
     expect_equal(length(fit$bin), k)
-    expect_equal(as.numeric(fit$count), ref$part[[k]])
-    # Labels follow the rate order
-    expect_identical(
-      unlist(strsplit(fit$bin, "%;%", fixed = TRUE)),
-      names(table(f))[ord]
-    )
+    expect_equal(sort(as.numeric(fit$count)), sort(ref$part[[k]]))
+    # Groups in increasing WoE; categories within a group in the rate order
+    expect_true(all(diff(fit$woe) > 0))
+    members <- strsplit(fit$bin, "%;%", fixed = TRUE)
+    expect_setequal(unlist(members), o$names)
+    for (m in members) expect_identical(m, o$names[sort(match(m, o$names))])
   }
+})
+
+test_that("categorical orbe finds the best set partition under the evidence", {
+  # Contiguous in the observed-rate order but not in the posterior-mean order
+  n <- c(1, 15, 3, 15)
+  e <- c(0, 2, 1, 3)
+  f <- rep(c("c1", "c2", "c3", "c4"), n)
+  y <- unlist(lapply(seq_along(n), function(i) rep(1:0, c(e[i], n[i] - e[i]))))
+  ab <- orbe_prior(mean(y), 1)
+  ref <- orbe_set_partitions(n, e, ab)
+  expect_equal(unname(ref$groups), list(1L, 2:4))
+  fit <- ob_categorical_orbe(f, y,
+    min_bins = 1, max_bins = 4, bin_cutoff = 0,
+    prior_strength = 1, criterion = "evidence"
+  )
+  expect_equal(fit$log_score, ref$best, tolerance = 1e-10)
+  expect_setequal(fit$bin, c("c1", "c2%;%c4%;%c3"))
+
+  # Random instances: the engine attains the set-partition optimum
+  for (seed in 1:15) {
+    set.seed(seed)
+    m <- 6
+    n <- sample(c(1:12, 30), m, replace = TRUE)
+    e <- rbinom(m, n, plogis(rnorm(m, -1, 1)))
+    if (sum(e) == 0 || sum(e) == sum(n)) next
+    f <- rep(paste0("k", seq_len(m)), n)
+    y <- unlist(lapply(seq_len(m), function(i) rep(1:0, c(e[i], n[i] - e[i]))))
+    for (s in c(0.5, 1, 3)) {
+      ref <- orbe_set_partitions(n, e, orbe_prior(mean(y), s))
+      fit <- ob_categorical_orbe(f, y,
+        min_bins = 1, max_bins = m, bin_cutoff = 0,
+        prior_strength = s, criterion = "evidence"
+      )
+      expect_equal(fit$log_score, ref$best, tolerance = 1e-9, info = paste(seed, s))
+    }
+  }
+})
+
+test_that("categorical orbe keeps missing values apart from a category \"NA\"", {
+  f <- c(rep("NA", 60), rep(NA, 60), rep("b", 80))
+  y <- c(rep(0:1, c(57, 3)), rep(0:1, c(15, 45)), rep(0:1, c(40, 40)))
+  expect_warning(
+    fit <- ob_categorical_orbe(f, y, min_bins = 1, bin_cutoff = 0, se_rule = 0),
+    "missing values and a category named"
+  )
+  # Two separate categories, labeled "NA", in different groups
+  expect_equal(length(fit$bin), 3)
+  expect_equal(sum(unlist(strsplit(fit$bin, "%;%", fixed = TRUE)) == "NA"), 2)
+  expect_equal(as.integer(fit$count_pos), c(3L, 40L, 45L))
+
+  # Only missing values: no warning, a category labeled "NA"
+  f2 <- c(rep("a", 60), rep(NA, 60), rep("b", 80))
+  expect_no_warning(fit2 <- ob_categorical_orbe(f2, y, min_bins = 1, bin_cutoff = 0, se_rule = 0))
+  expect_true("NA" %in% unlist(strsplit(fit2$bin, "%;%", fixed = TRUE)))
+  applied <- ob_apply_woe_cat(fit2, f2)
+  expect_true(all(is.finite(applied$woe)))
+  expect_equal(unique(applied$woe[is.na(f2)]), fit2$woe[grepl("NA", fit2$bin, fixed = TRUE)])
 })
 
 test_that("categorical orbe returns a valid fit ordered by WoE", {
@@ -570,8 +658,9 @@ test_that("orbe matches exhaustive search with the predictive criterion", {
     fit_a <- ob_numerical_orbe(d$x, d$y, min_bins = 1, max_bins = 6, monotonic_trend = "ascending")
     k <- length(fit_a$bin)
     expect_equal(as.numeric(fit_a$count), ref_a$part[[k]])
-    bf <- if (k > 1) log(fit_a$order_probability) + lfactorial(k) else 0
-    expect_equal(fit_a$log_score, ref_a$best[k] + bf, tolerance = 1e-8)
+    # The predictive score has no order factor: it is the additive score
+    expect_equal(fit_a$log_score, ref_a$best[k], tolerance = 1e-9)
+    expect_equal(k, which.max(ref_a$best))
   }
 
   # Categorical: same engine over the rate order
@@ -580,14 +669,12 @@ test_that("orbe matches exhaustive search with the predictive criterion", {
   f <- sample(lev, 400, replace = TRUE)
   y <- rbinom(400, 1, plogis(-1 + rnorm(7)[match(f, lev)]))
   ab <- orbe_prior(mean(y))
-  n <- as.numeric(table(f))
-  e <- as.numeric(tapply(y, f, sum))
-  ord <- order((ab[1] + e) / (sum(ab) + n), n, names(table(f)))
-  ref <- orbe_brute(n[ord], e[ord], ab, 20, 6, strictly_increasing, orbe_f_loo)
+  o <- orbe_cat_order(f, y, ab)
+  ref <- orbe_brute(o$n, o$e, ab, 20, 6, o$ok, orbe_f_loo)
   fit <- ob_categorical_orbe(f, y, min_bins = 1, max_bins = 6, se_rule = 0)
   ok <- is.finite(ref$best)
   expect_equal(fit$log_score_by_bins[ok], ref$best[ok], tolerance = 1e-9)
-  expect_equal(as.numeric(fit$count), ref$part[[which.max(ref$best)]])
+  expect_equal(sort(as.numeric(fit$count)), sort(ref$part[[which.max(ref$best)]]))
 })
 
 test_that("orbe validates the criterion and the evidence is more parsimonious", {
@@ -619,13 +706,14 @@ orbe_row_scores <- function(n, e, bn, ab) {
   list(ev = log((ab[1] + ge - 1) / den), ne = log((ab[2] + gn - ge - 1) / den))
 }
 
-# Bin count selected by the rule, from the exhaustive search `ref`
+# Bin count selected by the one-standard-error rule from the exhaustive search
+# `ref`: the fewest bins whose score is within se_rule standard errors of the
+# best score.
 orbe_se_select <- function(n, e, ab, ref, se_rule) {
   k_best <- which.max(ref$best)
   s_best <- orbe_row_scores(n, e, ref$part[[k_best]], ab)
   w <- c(e, n - e)
-  for (k in rev(seq_along(ref$best))) {
-    if (k <= k_best) break
+  for (k in seq_len(k_best - 1)) {
     if (!is.finite(ref$best[k])) next
     s_k <- orbe_row_scores(n, e, ref$part[[k]], ab)
     d <- c(s_k$ev - s_best$ev, s_k$ne - s_best$ne)
@@ -636,7 +724,7 @@ orbe_se_select <- function(n, e, ab, ref, se_rule) {
   k_best
 }
 
-test_that("se_rule selects the finest grouping within the tolerance", {
+test_that("se_rule selects the coarsest grouping within the tolerance", {
   moved <- 0L
   for (seed in 61:72) {
     set.seed(seed)
@@ -644,20 +732,16 @@ test_that("se_rule selects the finest grouping within the tolerance", {
     f <- sample(lev, 600, replace = TRUE)
     y <- rbinom(600, 1, plogis(-1.2 + rnorm(8, 0, 0.5)[match(f, lev)]))
     ab <- orbe_prior(mean(y))
-    n <- as.numeric(table(f))
-    e <- as.numeric(tapply(y, f, sum))
-    ord <- order((ab[1] + e) / (sum(ab) + n), n, names(table(f)))
-    n <- n[ord]
-    e <- e[ord]
-    ref <- orbe_brute(n, e, ab, 30, 7, strictly_increasing, orbe_f_loo)
+    o <- orbe_cat_order(f, y, ab)
+    ref <- orbe_brute(o$n, o$e, ab, 30, 7, o$ok, orbe_f_loo)
     for (rule in c(0, 0.5, 1, 2)) {
-      k <- orbe_se_select(n, e, ab, ref, rule)
+      k <- orbe_se_select(o$n, o$e, ab, ref, rule)
       fit <- ob_categorical_orbe(f, y, min_bins = 1, max_bins = 7, se_rule = rule)
       expect_equal(length(fit$bin), k)
-      expect_equal(as.numeric(fit$count), ref$part[[k]])
+      expect_equal(sort(as.numeric(fit$count)), sort(ref$part[[k]]))
       expect_equal(fit$log_score, ref$best[k], tolerance = 1e-9)
       expect_true(all(diff(fit$woe) > 0))
-      if (rule == 1 && k > which.max(ref$best)) moved <- moved + 1L
+      if (rule == 1 && k < which.max(ref$best)) moved <- moved + 1L
     }
   }
   # The rule changes the selection in part of the cases
@@ -675,17 +759,21 @@ test_that("se_rule defaults, limits and scope", {
   expect_identical(ob_categorical_orbe(f, y), ob_categorical_orbe(f, y, se_rule = 1))
   expect_identical(ob_numerical_orbe(x, y), ob_numerical_orbe(x, y, se_rule = 0))
 
-  # The number of bins does not decrease with the tolerance
+  # The number of bins does not increase with the tolerance
   k <- vapply(c(0, 0.5, 1, 2, 1e6), function(r) {
     length(ob_categorical_orbe(f, y, min_bins = 1, se_rule = r)$bin)
   }, 0L)
-  expect_false(is.unsorted(k))
+  expect_false(is.unsorted(rev(k)))
+  expect_equal(k[5], 1L)
   kn <- vapply(c(0, 1, 1e6), function(r) {
     fit <- ob_numerical_orbe(x, y, min_bins = 1, se_rule = r)
-    expect_true(all(diff(fit$woe) > 0) || all(diff(fit$woe) < 0))
+    expect_true(length(fit$bin) == 1 || all(diff(fit$woe) > 0) || all(diff(fit$woe) < 0))
     length(fit$bin)
   }, 0L)
-  expect_false(is.unsorted(kn))
+  expect_false(is.unsorted(rev(kn)))
+
+  # min_bins bounds the rule from below
+  expect_gte(length(ob_categorical_orbe(f, y, min_bins = 2, se_rule = 1e6)$bin), 2)
 
   # The scores by bin count do not depend on the rule
   expect_equal(
@@ -706,17 +794,149 @@ test_that("se_rule defaults, limits and scope", {
 
 test_that("se_rule searches both directions under monotonic_trend = \"auto\"", {
   set.seed(5)
-  x <- sample(1:6, 400, replace = TRUE)
-  y <- rbinom(400, 1, plogis(-1 - 0.1 * x))
-  best <- ob_numerical_orbe(x, y, min_bins = 1)
-  expect_equal(length(best$bin), 1)
+  x <- sample(1:8, 1500, replace = TRUE)
+  y <- rbinom(1500, 1, plogis(-1 - 0.12 * x))
+  best <- ob_numerical_orbe(x, y, min_bins = 1, bin_cutoff = 0.02)
+  k_best <- length(best$bin)
+  expect_gt(k_best, 2)
+  expect_equal(best$monotonic_trend, "descending")
 
-  # A single bin has no direction: the rule may select either one
-  fit <- ob_numerical_orbe(x, y, min_bins = 1, se_rule = 1)
+  # The rule returns fewer bins; the scores are those of the selected direction
+  fit <- ob_numerical_orbe(x, y, min_bins = 1, bin_cutoff = 0.02, se_rule = 1)
   k <- length(fit$bin)
-  expect_gt(k, 1)
-  expect_equal(fit$monotonic_trend, "descending")
-  expect_true(all(diff(fit$woe) < 0))
+  expect_lt(k, k_best)
   expect_equal(fit$log_score, fit$log_score_by_bins[k])
-  expect_equal(sum(fit$count), 400)
+  expect_equal(sum(fit$count), 1500)
+  if (k > 1) {
+    expect_equal(fit$monotonic_trend, "descending")
+    expect_true(all(diff(fit$woe) < 0))
+  }
+})
+
+# ------------------------------------------------------------------------------
+# Scores, intervals and IV
+# ------------------------------------------------------------------------------
+
+test_that("the order factor enters the evidence only", {
+  for (seed in 91:94) {
+    d <- orbe_small(seed)
+    n <- as.numeric(table(d$x))
+    e <- as.numeric(tapply(d$y, d$x, sum))
+    ab <- orbe_prior(mean(d$y))
+    n_min <- ceiling(0.05 * length(d$x))
+    asc <- orbe_brute(n, e, ab, n_min, 6, strictly_increasing, orbe_f_loo)$best
+    desc <- orbe_brute(n, e, ab, n_min, 6, strictly_decreasing, orbe_f_loo)$best
+    fit <- ob_numerical_orbe(d$x, d$y, min_bins = 1, max_bins = 6)
+    k <- length(fit$bin)
+    expect_equal(fit$log_score, max(asc, desc), tolerance = 1e-9)
+    by_dir <- if (fit$monotonic_trend == "descending") desc else asc
+    ok <- is.finite(by_dir)
+    expect_equal(fit$log_score_by_bins[ok], by_dir[ok], tolerance = 1e-9)
+
+    # Evidence: additive score plus the log Bayes factor of the order (auto)
+    fe <- ob_numerical_orbe(d$x, d$y, min_bins = 1, max_bins = 6, criterion = "evidence")
+    ke <- length(fe$bin)
+    ref <- orbe_brute(n, e, ab, n_min, 6,
+      if (fe$monotonic_trend == "descending") strictly_decreasing else strictly_increasing
+    )$best
+    bf <- if (ke > 1) log(fe$order_probability) + lfactorial(ke) - log(2) else 0
+    expect_equal(fe$log_score, ref[ke] + bf, tolerance = 1e-8)
+  }
+})
+
+test_that("a single bin reports no trend", {
+  set.seed(95)
+  x <- rnorm(2000)
+  y <- rbinom(2000, 1, 0.2)
+  for (trend in c("auto", "ascending", "peak")) {
+    fit <- ob_numerical_orbe(x, y,
+      min_bins = 1, criterion = "evidence", bin_penalty = 5,
+      monotonic_trend = trend
+    )
+    expect_equal(length(fit$bin), 1)
+    expect_equal(fit$monotonic_trend, "none")
+    expect_equal(fit$order_probability, 1)
+  }
+})
+
+test_that("credible limits bracket the WoE for a very weak prior", {
+  # Pure bins with prior_strength = 0.001: Beta shapes near 0.001
+  x <- rep(1:4, each = 50)
+  y <- c(rep(0L, 50), rep(0:1, c(40, 10)), rep(0:1, c(15, 35)), rep(1L, 50))
+  for (s in c(0.001, 0.01, 1)) {
+    fit <- ob_numerical_orbe(x, y,
+      min_bins = 4, max_bins = 4, bin_cutoff = 0,
+      monotonic_trend = "ascending", prior_strength = s
+    )
+    expect_equal(length(fit$bin), 4)
+    expect_true(all(is.finite(c(fit$woe, fit$woe_lower, fit$woe_upper))))
+    expect_true(all(fit$woe_lower <= fit$woe & fit$woe <= fit$woe_upper), info = s)
+
+    # Reference: log x - log(1 - x) for the quantile x of Beta(A, B), with
+    # 1 - x from the upper tail of Beta(B, A); an underflowed quantile comes
+    # from the expansion F(x) = x^A / (A B(A, B)) near zero
+    ab <- orbe_prior(mean(y), s)
+    A <- ab[1] + fit$count_pos
+    B <- ab[2] + fit$count_neg
+    asym <- function(p, A, B) (log(p) + log(A) + lbeta(A, B)) / A
+    logit_q <- function(p) {
+      x <- qbeta(p, A, B)
+      r <- qbeta(p, B, A, lower.tail = FALSE)
+      ifelse(x > 1e-200, log(x), asym(p, A, B)) -
+        ifelse(r > 1e-200, log(r), asym(1 - p, B, A))
+    }
+    l0 <- qlogis(mean(y))
+    expect_equal(fit$woe_lower, logit_q(0.025) - l0, tolerance = 1e-8)
+    expect_equal(fit$woe_upper, logit_q(0.975) - l0, tolerance = 1e-8)
+  }
+})
+
+test_that("mirror bins have symmetric WoE and limits for a tiny prior", {
+  # pi0 = 0.5, so a = b = 1e-4 and the two pure bins mirror each other
+  x <- rep(1:2, each = 6000)
+  y <- rep(0:1, each = 6000)
+  fit <- ob_numerical_orbe(x, y,
+    min_bins = 2, max_bins = 2, bin_cutoff = 0,
+    monotonic_trend = "none", prior_strength = 1e-4
+  )
+  expect_equal(fit$woe[2], -fit$woe[1], tolerance = 1e-9)
+  expect_equal(fit$woe_upper[2], -fit$woe_lower[1], tolerance = 1e-9)
+  expect_equal(fit$woe_lower[2], -fit$woe_upper[1], tolerance = 1e-9)
+  expect_true(all(fit$woe_lower <= fit$woe & fit$woe <= fit$woe_upper))
+})
+
+test_that("total_iv_corrected is the plug-in IV minus its second-order bias", {
+  plug_in <- function(e, ne) {
+    add <- if (any(e == 0 | ne == 0)) 0.5 else 0
+    k <- length(e)
+    p <- (e + add) / (sum(e) + add * k)
+    q <- (ne + add) / (sum(ne) + add * k)
+    bias <- sum((1 - p) * (1 + q / p)) / (2 * sum(e)) +
+      sum((1 - q) * (1 + p / q)) / (2 * sum(ne))
+    max(0, sum((p - q) * log(p / q)) - bias)
+  }
+  set.seed(96)
+  x <- rnorm(1500)
+  y <- rbinom(1500, 1, plogis(-1.5 + 0.7 * x))
+  fit <- ob_numerical_orbe(x, y)
+  expect_equal(fit$total_iv_corrected, plug_in(fit$count_pos, fit$count_neg), tolerance = 1e-12)
+
+  # Pure bins: normalized Jeffreys shares keep the estimate finite
+  xp <- rep(1:4, each = 50)
+  yp <- c(rep(0L, 50), rep(0:1, c(40, 10)), rep(0:1, c(15, 35)), rep(1L, 50))
+  fp <- ob_numerical_orbe(xp, yp, min_bins = 4, bin_cutoff = 0, monotonic_trend = "ascending")
+  expect_true(is.finite(fp$total_iv_corrected))
+  expect_equal(fp$total_iv_corrected, plug_in(fp$count_pos, fp$count_neg), tolerance = 1e-12)
+
+  # No relationship and fixed bins: the correction removes most of the bias
+  sim <- replicate(200, {
+    xx <- rep(1:5, each = 200)
+    yy <- rbinom(1000, 1, 0.2)
+    f <- ob_numerical_orbe(xx, yy, min_bins = 5, max_bins = 5, bin_cutoff = 0, monotonic_trend = "none")
+    ne <- f$count_neg
+    e <- f$count_pos
+    c(raw = sum((e / sum(e) - ne / sum(ne)) * log((e / sum(e)) / (ne / sum(ne)))),
+      corr = f$total_iv_corrected)
+  })
+  expect_lt(mean(sim["corr", ]), 0.5 * mean(sim["raw", ]))
 })

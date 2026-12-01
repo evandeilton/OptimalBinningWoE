@@ -4,20 +4,31 @@
 
 *   **`ob_numerical_orbe()` and `ob_categorical_orbe()`**: Order-Restricted
     Bayesian Evidence binning, available in `obwoe()` and `step_obwoe()` as
-    `algorithm = "orbe"`. The bins and their number maximize a Bayesian
-    score of a constant event rate per bin, by exact dynamic programming:
-    the leave-one-out predictive probability (`criterion = "predictive"`,
-    the default) or the marginal likelihood (`criterion = "evidence"`, fewer
-    bins). The WoE shape (`"auto"`, `"ascending"`, `"descending"`, `"peak"`,
-    `"valley"` or `"none"`) and the minimum bin size are constraints of the
-    search, so `max_bins` is a limit and not a target. The fit reports
-    posterior-mean WoE, finite in bins without events, with standard
-    deviations and credible intervals, and an IV corrected for sampling
-    bias. With the predictive criterion, `se_rule` returns the partition with
-    the most bins among those within `se_rule` standard errors of the best
-    score; the default is 1 for categorical features, which keeps categories
-    apart unless merging them is clearly supported, and 0 for numerical
-    features.
+    `algorithm = "orbe"`. Bins are scored by a Beta-Binomial score of a constant
+    event rate per bin: the leave-one-out predictive probability
+    (`criterion = "predictive"`, the default, which behaves like AIC and tends
+    to use more bins) or the marginal likelihood (`criterion = "evidence"`,
+    which charges more per bin in large samples and, for a feature with a fixed
+    set of distinct values, recovers the bins of constant event rate with
+    probability tending to one; conditions in `?ob_numerical_orbe`). For each
+    number of bins, a dynamic program maximizes the score exactly, with the WoE
+    shape (`"auto"`, `"ascending"`, `"descending"`, `"peak"`, `"valley"` or
+    `"none"`) and the minimum bin size as constraints. With the evidence, the
+    Bayes factor of the shape is added to the best partition of each size.
+    Categories are searched in order of their observed event rate; with the
+    evidence, `bin_cutoff = 0`, `min_bins = 1` and at most `max_n_prebins`
+    categories the best of all groupings of the categories is found (the
+    defaults do not meet these conditions). `max_bins` is an upper limit; on a
+    continuous feature in a large sample either criterion can reach it, and
+    `bin_penalty` gives fewer bins. The fit reports posterior-mean WoE, finite
+    in bins without events, with standard deviations and credible intervals, and
+    the plug-in IV corrected for its second-order bias with the bins held fixed
+    (the bias from choosing the bins is not removed). `se_rule` returns the
+    partition with the fewest bins within `se_rule` standard errors of the best
+    predictive score; the default is 1 for categorical features and 0 for
+    numerical features. `prior_strength` is in pseudo-events of the minority
+    class, so the prior is worth `prior_strength / min(pi0, 1 - pi0)` rows and
+    is strong for rare events.
 
 # OptimalBinningWoE 1.15.0
 

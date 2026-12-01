@@ -16,10 +16,12 @@
  * The feature is reduced to an ordered sequence of atoms (distinct values or
  * categories). A partition of the atoms into contiguous bins is scored by the
  * sum over its bins of a Beta-Binomial log score (leave-one-out predictive
- * or marginal likelihood), minus an optional penalty per additional bin. The engine maximizes that score exactly
- * by dynamic programming, with the minimum bin size, the number of bins and
- * the shape of the posterior WoE (monotone or unimodal) as constraints of the
- * recursion.
+ * or marginal likelihood), minus an optional penalty per additional bin. The
+ * dynamic program maximizes this additive score exactly for every bin count,
+ * with the minimum bin size, the number of bins and the shape of the
+ * posterior WoE (monotone or unimodal) as constraints of the recursion. The
+ * Bayes factor of the order restriction, used with the evidence only, is
+ * added afterwards to the best partition of each size.
  */
 
 namespace OptimalBinning {
@@ -51,7 +53,7 @@ inline void prior_parameters(double pi0, double strength, double& a, double& b) 
 // Log marginal likelihood of the 0/1 sequence of a bin with n rows and e
 // events; c0 = lgamma(a + b) - lgamma(a) - lgamma(b).
 inline double bin_log_evidence(double n, double e, double a, double b, double c0) {
-  return R::lgammafn(a + e) + R::lgammafn(b + n - e) - R::lgammafn(a + b + n) + c0;
+  return R::lgammafn(a + e) + R::lgammafn(b + (n - e)) - R::lgammafn(a + b + n) + c0;
 }
 
 // Leave-one-out log predictive score of a bin: every row is predicted from
@@ -60,13 +62,48 @@ inline double bin_log_predictive(double n, double e, double a, double b) {
   const double den = a + b + n - 1.0;
   double s = 0.0;
   if (e > 0.0) s += e * std::log((a + e - 1.0) / den);
-  if (n - e > 0.0) s += (n - e) * std::log((b + n - e - 1.0) / den);
+  if (n - e > 0.0) s += (n - e) * std::log((b + (n - e - 1.0)) / den);
   return s;
+}
+
+/**
+ * log x and log(1 - x) for the lower p-quantile x of Beta(A, B), accurate when
+ * x is near 0 or 1. Near zero F(x) = x^A / (A B(A, B)) (1 + O(B x)), so
+ * log x = (log p + log A + lbeta(A, B)) / A once B x is negligible; near one
+ * the same expansion applies to 1 - x ~ Beta(B, A) at probability 1 - p.
+ */
+inline void qbeta_log(double p, double A, double B, double& log_x, double& log_1mx) {
+  // Use the expansion when its relative error |1 - shape| x is below 1e-12
+  auto small = [](double lx, double other) {
+    return lx < std::log(1e-12) - std::log(std::max(1.0, std::fabs(1.0 - other)));
+  };
+  const double la = (std::log(p) + std::log(A) + R::lbeta(A, B)) / A;
+  if (small(la, B)) {
+    log_x = la;
+    log_1mx = std::log1p(-std::exp(la));
+    return;
+  }
+  const double lc = (std::log1p(-p) + std::log(B) + R::lbeta(A, B)) / B;
+  if (small(lc, A)) {
+    log_1mx = lc;
+    log_x = std::log1p(-std::exp(lc));
+    return;
+  }
+  const double x = R::qbeta(p, A, B, 1, 0);
+  if (x <= 0.5) {
+    log_x = std::log(x);
+    log_1mx = std::log1p(-x);
+  } else {
+    // 1 - x from the upper tail of Beta(B, A), without rounding x to 1
+    const double r = R::qbeta(p, B, A, 0, 0);
+    log_1mx = std::log(r);
+    log_x = std::log1p(-r);
+  }
 }
 
 // Posterior mean of logit(theta) for a bin: digamma(A) - digamma(B).
 inline double posterior_logit(double n, double e, double a, double b) {
-  return R::digamma(a + e) - R::digamma(b + n - e);
+  return R::digamma(a + e) - R::digamma(b + (n - e));
 }
 
 // ---------------------------------------------------------------------------
@@ -105,7 +142,9 @@ inline double order_probability(std::vector<double> A, std::vector<double> B, Sh
   grid.push_back(1.0);
   for (size_t i = 0; i < k; ++i) {
     for (int l = 0; l < per_bin; ++l) {
-      const double q = R::qbeta((l + 0.5) / per_bin, A[i], B[i], 1, 0);
+      double lq, l1q;
+      qbeta_log((l + 0.5) / per_bin, A[i], B[i], lq, l1q);
+      const double q = std::exp(lq);
       if (q > 0.0 && q < 1.0) grid.push_back(q);
     }
   }
@@ -394,7 +433,7 @@ inline double predictive_se(const std::vector<double>& cum_n, const std::vector<
       const double e = cum_e[static_cast<size_t>(hi)] - cum_e[static_cast<size_t>(lo)];
       const double den = a + b + n - 1.0;
       const double l1 = e > 0.0 ? std::log((a + e - 1.0) / den) : 0.0;
-      const double l0 = n - e > 0.0 ? std::log((b + n - e - 1.0) / den) : 0.0;
+      const double l0 = n - e > 0.0 ? std::log((b + (n - e - 1.0)) / den) : 0.0;
       for (int t = lo; t < hi; ++t) {
         ev[static_cast<size_t>(t)] = l1;
         ne[static_cast<size_t>(t)] = l0;
@@ -406,29 +445,37 @@ inline double predictive_se(const std::vector<double>& cum_n, const std::vector<
   row_scores(ends_x, ev_x, ne_x);
   row_scores(ends_y, ev_y, ne_y);
 
-  double sum = 0.0, sum_sq = 0.0;
-  for (size_t t = 0; t < u; ++t) {
-    const double n = cum_n[t + 1] - cum_n[t], e = cum_e[t + 1] - cum_e[t];
-    const double d1 = ev_x[t] - ev_y[t], d0 = ne_x[t] - ne_y[t];
-    sum += e * d1 + (n - e) * d0;
-    sum_sq += e * d1 * d1 + (n - e) * d0 * d0;
-  }
   const double tot = cum_n[u];
   if (tot < 2.0) return 0.0;
-  const double var = std::max(0.0, (sum_sq - sum * sum / tot) / (tot - 1.0));
-  return std::sqrt(tot * var);
+  // Two passes over the rows (weighted by atom counts): mean, then squared
+  // deviations, which avoids the cancellation of sum_sq - sum^2 / N.
+  double sum = 0.0;
+  for (size_t t = 0; t < u; ++t) {
+    const double n = cum_n[t + 1] - cum_n[t], e = cum_e[t + 1] - cum_e[t];
+    sum += e * (ev_x[t] - ev_y[t]) + (n - e) * (ne_x[t] - ne_y[t]);
+  }
+  const double mean = sum / tot;
+  double ss = 0.0;
+  for (size_t t = 0; t < u; ++t) {
+    const double n = cum_n[t + 1] - cum_n[t], e = cum_e[t + 1] - cum_e[t];
+    const double d1 = ev_x[t] - ev_y[t] - mean, d0 = ne_x[t] - ne_y[t] - mean;
+    ss += e * d1 * d1 + (n - e) * d0 * d0;
+  }
+  return std::sqrt(tot * ss / (tot - 1.0));
 }
 
 /**
  * @param cum_n,cum_e prefix sums of rows and events over the atoms (size u + 1)
  * @param n_min minimum number of rows in a bin
  * @param shapes candidate shapes; with two (auto) the direction is unknown
- * @param order_factor add the Bayes factor of the order restriction
+ * @param order_factor add the Bayes factor of the order restriction; used only
+ *   with the evidence, where it is a ratio of marginal likelihoods
  * @param bin_penalty cost of each bin beyond the first, in log-score units
  *   (0 makes every partition equally likely)
  * @param predictive score bins by leave-one-out prediction, else by evidence
- * @param se_rule with the predictive score, prefer the partition with the most
- *   bins whose score is within se_rule standard errors of the best (0 = best)
+ * @param se_rule with the predictive score, return the partition with the
+ *   fewest bins whose score is within se_rule standard errors of the best
+ *   (one-standard-error rule; 0 = best)
  */
 inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_e,
                int min_bins, int max_bins, double n_min, double a, double b,
@@ -454,6 +501,8 @@ inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_
   }
 
   const bool unknown_direction = shapes.size() > 1;
+  // The order factor is a log Bayes factor: it belongs to the evidence only
+  const bool add_order_factor = order_factor && !predictive;
   Fit best;
   bool have = false, best_in_range = false;
   int best_k = 0;
@@ -487,11 +536,11 @@ inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_
           const double n = cum_n[static_cast<size_t>(hi)] - cum_n[static_cast<size_t>(lo)];
           const double e = cum_e[static_cast<size_t>(hi)] - cum_e[static_cast<size_t>(lo)];
           A[t] = a + e;
-          B[t] = b + n - e;
+          B[t] = b + (n - e);
           lo = hi;
         }
         prob = order_probability(A, B, shape);
-        if (order_factor) {
+        if (add_order_factor) {
           // Posterior over prior mass of the order cone: 1/k! for one
           // direction, 2/k! for either, 2^(k-1)/k! for a unimodal order.
           double log_prior_mass = -R::lgammafn(k + 1.0);
@@ -527,12 +576,13 @@ inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_
     all_ends.push_back(dp.ends);
   }
 
-  // Finest partition statistically indistinguishable from the best one
+  // Coarsest partition statistically indistinguishable from the best one
+  // (one-standard-error rule): scan the in-range bin counts upward.
   if (have && best_in_range && predictive && se_rule > 0.0) {
     const std::vector<int> ref_ends = best.ends;
     const double ref_total = best.log_score;
     bool found = false;
-    for (int k = kmax; k > best_k && !found; --k) {
+    for (int k = std::max(min_bins, 1); k < best_k && !found; ++k) {
       const size_t ks = static_cast<size_t>(k);
       // Shapes with a partition of k bins, by decreasing score
       std::vector<size_t> order;
@@ -556,6 +606,11 @@ inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_
         }
       }
     }
+  }
+  // A single bin has no shape
+  if (best.ends.size() == 1) {
+    best.shape = Shape::None;
+    best.order_probability = 1.0;
   }
   return best;
 }
@@ -588,10 +643,11 @@ struct BinSummary {
   double total_iv_corrected = 0.0;
 };
 
+
 /**
  * Posterior-mean WoE digamma(A) - digamma(B) - logit(pi0), its posterior
- * standard deviation, an equal-tailed credible interval, and the IV with its
- * first-order plug-in bias removed.
+ * standard deviation, an equal-tailed credible interval, and the plug-in IV
+ * of the bins with its second-order sampling bias removed (bins held fixed).
  */
 inline BinSummary summarize(const std::vector<double>& n, const std::vector<double>& e,
                             double a, double b, double level) {
@@ -602,32 +658,43 @@ inline BinSummary summarize(const std::vector<double>& n, const std::vector<doub
   const double logit0 = std::log(tot_e) - std::log(tot_ne);
   const double tail = 0.5 * (1.0 - level);
 
-  // Keeps the logit of an extreme quantile finite
-  auto logit = [](double p) {
-    p = std::min(std::max(p, 1e-300), 1.0 - 1e-16);
-    return std::log(p) - std::log1p(-p);
-  };
-
   BinSummary s;
   s.woe.resize(k); s.woe_se.resize(k); s.woe_lower.resize(k);
   s.woe_upper.resize(k); s.iv.resize(k); s.event_rate.resize(k);
-  double bias = 0.0;
+  bool pure = false;
   for (size_t i = 0; i < k; ++i) {
-    const double A = a + e[i], B = b + n[i] - e[i];
+    const double A = a + e[i], B = b + (n[i] - e[i]);
     s.woe[i] = R::digamma(A) - R::digamma(B) - logit0;
     s.woe_se[i] = std::sqrt(R::trigamma(A) + R::trigamma(B));
-    s.woe_lower[i] = logit(R::qbeta(tail, A, B, 1, 0)) - logit0;
-    s.woe_upper[i] = logit(R::qbeta(1.0 - tail, A, B, 1, 0)) - logit0;
+    // Logits of the Beta quantiles from log x and log(1 - x), so neither
+    // limit is clamped when a quantile is within rounding of 0 or 1
+    double lx, l1x;
+    qbeta_log(tail, A, B, lx, l1x);
+    s.woe_lower[i] = lx - l1x - logit0;
+    qbeta_log(1.0 - tail, A, B, lx, l1x);
+    s.woe_upper[i] = lx - l1x - logit0;
     s.event_rate[i] = n[i] > 0.0 ? e[i] / n[i] : 0.0;
     const double p = e[i] / tot_e, q = (n[i] - e[i]) / tot_ne;
     s.iv[i] = (p - q) * s.woe[i];
     s.total_iv += s.iv[i];
-    // Smoothed shares keep the bias terms finite in pure bins
-    const double ps = A / (tot_e + k * a), qs = B / (tot_ne + k * b);
-    bias += (1.0 - ps) * (1.0 + qs / ps) / (2.0 * tot_e) +
-            (1.0 - qs) * (1.0 + ps / qs) / (2.0 * tot_ne);
+    if (e[i] == 0.0 || n[i] - e[i] == 0.0) pure = true;
   }
-  s.total_iv_corrected = std::max(0.0, s.total_iv - bias);
+
+  // Plug-in IV sum (p - q) log(p / q) of the bins and its second-order bias
+  // sum (1 - p)(1 + q / p) / (2E) + (1 - q)(1 + p / q) / (2(N - E)), with the
+  // bins fixed. A bin without events or non-events makes the plug-in
+  // infinite, so then every count gets 1/2 added (normalized Jeffreys shares).
+  const double add = pure ? 0.5 : 0.0;
+  const double den_e = tot_e + add * k, den_ne = tot_ne + add * k;
+  double raw = 0.0, bias = 0.0;
+  for (size_t i = 0; i < k; ++i) {
+    const double p = (e[i] + add) / den_e, q = (n[i] - e[i] + add) / den_ne;
+    raw += (p - q) * (std::log(p) - std::log(q));
+    bias += (1.0 - p) * (1.0 + q / p) / (2.0 * tot_e) +
+            (1.0 - q) * (1.0 + p / q) / (2.0 * tot_ne);
+  }
+  // The true IV is non-negative, so the estimate is floored at zero
+  s.total_iv_corrected = std::max(0.0, raw - bias);
   return s;
 }
 
