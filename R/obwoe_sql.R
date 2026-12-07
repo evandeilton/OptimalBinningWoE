@@ -476,11 +476,14 @@
 #' transformation can be applied directly inside a database, with no round
 #' trip through R. Every optimised bin becomes one \code{WHEN} branch of a
 #' \code{CASE} expression, reproducing the interval and category assignments
-#' of \code{\link{obwoe_apply}} exactly.
+#' of \code{\link{obwoe_apply}} exactly. For a scorecard from
+#' \code{\link{obwoe_scorecard}} it returns the scoring SQL instead: the
+#' integer points of every model variable and their sum, the score.
 #'
 #' @param obj An object of class \code{"obwoe"} from \code{\link{obwoe}}, a
-#'   prepped \code{\link{step_obwoe}} step, or a prepped \pkg{recipes} recipe
-#'   containing one.
+#'   prepped \code{\link{step_obwoe}} step, a prepped \pkg{recipes} recipe
+#'   containing one, or an \code{"obwoe_scorecard"} from
+#'   \code{\link{obwoe_scorecard}} (see "Scorecards" in Details).
 #' @param table Character string naming the source table. May be qualified
 #'   (\code{"schema.table"}); each part is quoted independently. Required for
 #'   every \code{style} except \code{"case"}.
@@ -511,7 +514,7 @@
 #'   \code{"hive"}, \code{"databricks"}, \code{"bigquery"},
 #'   \code{"snowflake"}, \code{"redshift"}, \code{"duckdb"}, \code{"sqlite"}.
 #' @param view_name Character string naming the view or CTE. Defaults to
-#'   \code{"woe_transform"}.
+#'   \code{"woe_transform"}, or \code{"scorecard_points"} for a scorecard.
 #' @param keep_columns Character vector of extra columns to carry through
 #'   unchanged (identifiers, the target, partition keys). Default \code{NULL}.
 #' @param suffix_woe,suffix_bin Character strings appended to the feature name
@@ -579,6 +582,34 @@
 #'   strip the class, or \code{cat()} to display it.
 #'
 #' @details
+#' \subsection{Scorecards}{
+#'
+#' For an \code{"obwoe_scorecard"} the statement selects one column
+#' \code{<variable>_points} per model variable, holding the integer points of
+#' the row's bin from \code{obj$points}, and their sum in the column
+#' \code{score}, computed in an outer \code{SELECT} over a subquery aliased
+#' \code{t}. The score equals \code{predict(obj, type = "card")} row by row;
+#' it differs from the unrounded \code{predict(obj, type = "score")} by at
+#' most half a point per variable. Bins, cut points, special codes and the
+#' missing-value and \code{"(other)"} bins follow the rules described below
+#' for the WoE transform; a value in no fitted bin scores the variable's
+#' \code{attr(obj$points, "points_na")}, the points of the scorecard's
+#' \code{na_woe}, as \code{predict()} does. The text is the one
+#' \code{\link{obwoe_report}} writes to its \code{11_SQL_Points} sheet.
+#'
+#' \code{table}, \code{style}, \code{dialect}, \code{view_name},
+#' \code{keep_columns}, \code{explicit_bounds}, \code{quote_identifiers},
+#' \code{indent}, \code{comment}, \code{trim_categories} and \code{file}
+#' apply as for a binning; \code{style = "case"} returns the per-variable
+#' points expressions, whose sum is the score. The other arguments
+#' (\code{features}, \code{output}, \code{suffix_woe}, \code{suffix_bin},
+#' \code{na_value}, \code{unseen_value}, \code{null_to_na_bin},
+#' \code{na_categories}, \code{digits}, \code{class_index},
+#' \code{bin_separator}) do not apply and are an error when supplied: the
+#' score uses every model variable, the points are integers, and the
+#' fallbacks and separator are read from the scorecard.
+#' }
+#'
 #' \subsection{Interval semantics}{
 #'
 #' Numerical bins are half-open on the right, the convention used throughout
@@ -723,6 +754,13 @@
 #'
 #' # Bare CASE expressions for embedding in an existing query
 #' obwoe_sql(model, style = "case")
+#'
+#' # Scoring SQL of a scorecard: points per variable and the total score
+#' sc <- obwoe_scorecard(df,
+#'   target = "target", seed = 1,
+#'   screening = list(iv_min = 0, require_monotonic = "none")
+#' )
+#' obwoe_sql(sc, table = "credit.applications", keep_columns = "target")
 #' }
 #'
 #' @export
@@ -753,10 +791,69 @@ obwoe_sql <- function(obj,
                       bin_separator = "%;%",
                       trim_categories = FALSE,
                       file = NULL) {
+  # Arguments a scorecard's points SQL does not use, flagged before
+  # match.arg() assigns to any of them.
+  unused <- c(
+    features = !missing(features), output = !missing(output),
+    suffix_woe = !missing(suffix_woe), suffix_bin = !missing(suffix_bin),
+    na_value = !missing(na_value), unseen_value = !missing(unseen_value),
+    null_to_na_bin = !missing(null_to_na_bin),
+    na_categories = !missing(na_categories), digits = !missing(digits),
+    class_index = !missing(class_index),
+    bin_separator = !missing(bin_separator)
+  )
   output <- match.arg(output)
   style <- match.arg(style)
   dialect <- match.arg(dialect)
   quote_identifiers <- match.arg(quote_identifiers)
+
+  # A scorecard gets its points SQL: every model variable, with the bins,
+  # points and fallbacks stored in the scorecard.
+  if (inherits(obj, "obwoe_scorecard")) {
+    if (any(unused)) {
+      stop(sprintf(
+        paste0(
+          "Argument(s) not used for an 'obwoe_scorecard': %s. Its SQL scores ",
+          "every model variable with the bins, points and fallbacks stored in ",
+          "the scorecard."
+        ),
+        paste(names(unused)[unused], collapse = ", ")
+      ), call. = FALSE)
+    }
+    if (is.null(obj$points)) {
+      stop("This scorecard has no points table, so it has no points SQL.",
+        call. = FALSE
+      )
+    }
+    if (!is.character(table) || length(table) != 1L || is.na(table)) {
+      stop("'table' must be a single character string.")
+    }
+    if (missing(view_name)) view_name <- "scorecard_points"
+    if (!is.character(view_name) || length(view_name) != 1L || is.na(view_name)) {
+      stop("'view_name' must be a single character string.")
+    }
+    if (!is.null(keep_columns) && !is.character(keep_columns)) {
+      stop("'keep_columns' must be NULL or a character vector.")
+    }
+    if (!is.logical(explicit_bounds) || length(explicit_bounds) != 1L ||
+      is.na(explicit_bounds)) {
+      stop("'explicit_bounds' must be a single logical value.")
+    }
+    if (!is.logical(trim_categories) || length(trim_categories) != 1L ||
+      is.na(trim_categories)) {
+      stop("'trim_categories' must be a single logical value.")
+    }
+    sql <- .ob_points_sql(obj,
+      table = table, dialect = dialect, keep_columns = keep_columns,
+      quote = quote_identifiers,
+      indent = strrep(" ", max(0L, as.integer(indent))),
+      explicit_bounds = explicit_bounds, trim_categories = trim_categories,
+      comment = comment, style = style, view_name = view_name
+    )
+    class(sql) <- c("obwoe_sql", "character")
+    if (!is.null(file)) writeLines(as.character(sql), file)
+    return(sql)
+  }
 
   # ------------------------------------------------------------------------ #
   # 1. Validation

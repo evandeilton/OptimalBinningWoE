@@ -33,8 +33,9 @@ obwoe_sql(
 }
 \arguments{
 \item{obj}{An object of class \code{"obwoe"} from \code{\link{obwoe}}, a
-prepped \code{\link{step_obwoe}} step, or a prepped \pkg{recipes} recipe
-containing one.}
+prepped \code{\link{step_obwoe}} step, a prepped \pkg{recipes} recipe
+containing one, or an \code{"obwoe_scorecard"} from
+\code{\link{obwoe_scorecard}} (see "Scorecards" in Details).}
 
 \item{table}{Character string naming the source table. May be qualified
 (\code{"schema.table"}); each part is quoted independently. Required for
@@ -71,7 +72,7 @@ the natural place to feed the output of \code{\link{obwoe_select}}, e.g.
 \code{"snowflake"}, \code{"redshift"}, \code{"duckdb"}, \code{"sqlite"}.}
 
 \item{view_name}{Character string naming the view or CTE. Defaults to
-\code{"woe_transform"}.}
+\code{"woe_transform"}, or \code{"scorecard_points"} for a scorecard.}
 
 \item{keep_columns}{Character vector of extra columns to carry through
 unchanged (identifiers, the target, partition keys). Default \code{NULL}.}
@@ -159,9 +160,39 @@ Translates a fitted binning into executable SQL so the Weight of Evidence
 transformation can be applied directly inside a database, with no round
 trip through R. Every optimised bin becomes one \code{WHEN} branch of a
 \code{CASE} expression, reproducing the interval and category assignments
-of \code{\link{obwoe_apply}} exactly.
+of \code{\link{obwoe_apply}} exactly. For a scorecard from
+\code{\link{obwoe_scorecard}} it returns the scoring SQL instead: the
+integer points of every model variable and their sum, the score.
 }
 \details{
+\subsection{Scorecards}{
+
+For an \code{"obwoe_scorecard"} the statement selects one column
+\code{<variable>_points} per model variable, holding the integer points of
+the row's bin from \code{obj$points}, and their sum in the column
+\code{score}, computed in an outer \code{SELECT} over a subquery aliased
+\code{t}. The score equals \code{predict(obj, type = "card")} row by row;
+it differs from the unrounded \code{predict(obj, type = "score")} by at
+most half a point per variable. Bins, cut points, special codes and the
+missing-value and \code{"(other)"} bins follow the rules described below
+for the WoE transform; a value in no fitted bin scores the variable's
+\code{attr(obj$points, "points_na")}, the points of the scorecard's
+\code{na_woe}, as \code{predict()} does. The text is the one
+\code{\link{obwoe_report}} writes to its \code{11_SQL_Points} sheet.
+
+\code{table}, \code{style}, \code{dialect}, \code{view_name},
+\code{keep_columns}, \code{explicit_bounds}, \code{quote_identifiers},
+\code{indent}, \code{comment}, \code{trim_categories} and \code{file}
+apply as for a binning; \code{style = "case"} returns the per-variable
+points expressions, whose sum is the score. The other arguments
+(\code{features}, \code{output}, \code{suffix_woe}, \code{suffix_bin},
+\code{na_value}, \code{unseen_value}, \code{null_to_na_bin},
+\code{na_categories}, \code{digits}, \code{class_index},
+\code{bin_separator}) do not apply and are an error when supplied: the
+score uses every model variable, the points are integers, and the
+fallbacks and separator are read from the scorecard.
+}
+
 \subsection{Interval semantics}{
 
 Numerical bins are half-open on the right, the convention used throughout
@@ -290,6 +321,13 @@ obwoe_sql(model,
 
 # Bare CASE expressions for embedding in an existing query
 obwoe_sql(model, style = "case")
+
+# Scoring SQL of a scorecard: points per variable and the total score
+sc <- obwoe_scorecard(df,
+  target = "target", seed = 1,
+  screening = list(iv_min = 0, require_monotonic = "none")
+)
+obwoe_sql(sc, table = "credit.applications", keep_columns = "target")
 }
 
 }

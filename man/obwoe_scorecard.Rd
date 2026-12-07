@@ -162,7 +162,9 @@ everyone, because a bin whose value depended on who was being scored would
 not be a scorecard. Rounding \eqn{k} terms moves the total by at most
 \eqn{k/2} points against the unrounded model score; that drift is measured
 and reported rather than hidden, and the card — the sum of the integers — is
-the deployed definition.
+the deployed definition. \code{obwoe_sql(sc)} returns the SQL that
+computes it in a database: the points of each variable and their sum, equal
+to \code{predict(sc, type = "card")} row by row.
 }
 
 \subsection{Engines}{
@@ -224,6 +226,7 @@ Press}.
 \code{\link{obwoe_report}} to write the workbook,
 \code{\link{predict.obwoe_scorecard}} to score new data,
 \code{\link{obwoe_select}} for the screening rules,
-\code{\link{obwoe_sql}} for the deployment SQL,
+\code{\link{obwoe_sql}} for the deployment SQL (the points SQL of a
+scorecard, or the WoE transform of its binning),
 \code{\link{obwoe_scale}} and \code{\link{obwoe_psi}}.
 }
