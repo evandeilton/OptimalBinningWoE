@@ -806,10 +806,16 @@ test_that("obwoe_algorithm returns valid dials parameter", {
   param <- obwoe_algorithm()
 
   expect_s3_class(param, "qual_param")
-  expect_true(length(param$values) == 29L)
+  expect_true(length(param$values) == 28L)
   expect_true("auto" %in% param$values)
   expect_true("jedi" %in% param$values)
   expect_false("jedi_mwoe" %in% param$values)
+  expect_false("oslp" %in% param$values)
+  # Default binary set is the full id set minus jedi_mwoe and oslp, in order
+  expect_identical(
+    param$values,
+    setdiff(.valid_algorithms(), c("jedi_mwoe", "oslp"))
+  )
 })
 
 test_that("obwoe_algorithm accepts custom values", {
@@ -818,6 +824,29 @@ test_that("obwoe_algorithm accepts custom values", {
   param <- obwoe_algorithm(values = c("jedi", "mob", "dp"))
 
   expect_equal(param$values, c("jedi", "mob", "dp"))
+})
+
+test_that("obwoe_algorithm keeps oslp valid when passed explicitly", {
+  skip_if_not_installed("dials")
+  skip_if_not_installed("recipes")
+
+  param <- obwoe_algorithm(values = c("oslp", "mrblp"))
+  expect_identical(param$values, c("oslp", "mrblp"))
+
+  # A step with oslp preps and gives the same WoE as obwoe() with oslp
+  set.seed(11)
+  df <- data.frame(x = rnorm(400), y = rbinom(400, 1, 0.3))
+  df$x <- df$x + df$y
+  rec <- recipes::prep(
+    step_obwoe(recipes::recipe(y ~ x, data = df), x,
+      outcome = "y", algorithm = "oslp", min_bins = 3L, max_bins = 5L
+    ),
+    training = df
+  )
+  baked <- recipes::bake(rec, new_data = df)
+  fit <- obwoe(df, "y", "x", algorithm = "oslp", min_bins = 3L, max_bins = 5L)
+  expect_gte(length(fit$results$x$woe), 3L)
+  expect_equal(baked$x, obwoe_apply(df, fit)$x_woe, tolerance = 1e-12)
 })
 
 test_that("obwoe_min_bins returns valid dials parameter", {

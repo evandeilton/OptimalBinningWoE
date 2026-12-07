@@ -14,7 +14,8 @@ parameter space. If \code{NULL} (default), the set is chosen by
 \item{outcome_type}{Outcome the step is tuned for, used only when
 \code{values} is \code{NULL}: \code{"binary"} (default) gives
 \code{"auto"} and every algorithm id except \code{"jedi_mwoe"}, which
-requires three or more classes; \code{"multinomial"} gives \code{"auto"}
+requires three or more classes, and \code{"oslp"} (see Details);
+\code{"multinomial"} gives \code{"auto"}
 and the ids that support a multinomial target (\code{"jedi_mwoe"}).
 \code{\link{step_obwoe}} supports binary outcomes only, so the
 multinomial set is for tuning \code{\link{obwoe}} fits outside a
@@ -44,11 +45,17 @@ The algorithms are organized into three groups:
 \code{"gmb"}, \code{"ivb"}, \code{"mba"}, \code{"milp"}, \code{"sab"},
 \code{"sblp"}, \code{"swb"}
 
+The default binary set leaves out \code{"oslp"}: it is a greedy merging
+heuristic close to \code{"mrblp"} whose pre-binning at quantiles of the
+distinct values can give bins of very unequal size (see
+\code{\link{ob_numerical_oslp}}). It stays valid when passed in
+\code{values}.
+
 When tuning with mixed feature types, consider restricting \code{values}
 to universal algorithms only.
 }
 \examples{
-# Default: every algorithm for a binary outcome
+# Default set for a binary outcome
 obwoe_algorithm()
 
 # Multinomial outcome
