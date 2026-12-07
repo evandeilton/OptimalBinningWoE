@@ -294,7 +294,8 @@
 #'
 #' @return A named list; each element holds \code{type}, \code{bin},
 #'   \code{woe}, \code{iv}, \code{total_iv}, \code{cutpoints},
-#'   \code{is_na_bin}, \code{other_label} and \code{error}.
+#'   \code{is_na_bin}, \code{is_special_bin}, \code{special_value},
+#'   \code{other_label} and \code{error}.
 #'
 #' @keywords internal
 .ob_sql_spec <- function(obj) {
@@ -309,6 +310,8 @@
         total_iv = .ob_total_iv(r, siv),
         cutpoints = r$cutpoints,
         is_na_bin = r$is_na_bin,
+        is_special_bin = r$is_special_bin,
+        special_value = r$special_value,
         other_label = r$other_label,
         error = if (!is.null(r$error)) as.character(r$error)[1L] else NULL
       )
@@ -338,7 +341,8 @@
       list(
         type = r$type, bin = r$bin, woe = r$woe, iv = r$iv,
         total_iv = .ob_total_iv(r), cutpoints = r$cutpoints,
-        is_na_bin = r$is_na_bin,
+        is_na_bin = r$is_na_bin, is_special_bin = r$is_special_bin,
+        special_value = r$special_value,
         other_label = r$other_label, error = NULL
       )
     })
@@ -359,7 +363,8 @@
 #' @param feature Feature name (unquoted).
 #' @param col Quoted column reference used inside the predicates.
 #' @param d Dialect list.
-#' @param values Character vector of THEN literals, one per bin.
+#' @param values Character vector of THEN literals, one per bin (numerical:
+#'   one per interval, in order).
 #' @param else_value Character scalar used by the ELSE branch.
 #' @param null_value Character scalar returned when the column is NULL.
 #' @param explicit_bounds Logical; emit fully qualified interval predicates.
@@ -367,13 +372,18 @@
 #' @param bin_separator Separator inside merged categorical bin labels.
 #' @param trim_categories Logical; strip surrounding whitespace from category
 #'   names after splitting a merged bin label.
+#' @param special_values Numeric codes of the special-value bins of a
+#'   numerical feature.
+#' @param special_then Character THEN literals of those bins.
 #'
 #' @return A character scalar holding the CASE expression.
 #'
 #' @keywords internal
 .ob_sql_case <- function(spec, feature, col, d, values, else_value, null_value,
                          explicit_bounds, indent, bin_separator,
-                         trim_categories = FALSE) {
+                         trim_categories = FALSE,
+                         special_values = numeric(0),
+                         special_then = character(0)) {
   # A categorical result that flags its missing-value bin treats the level
   # "NA" as missing, so that level gets the value of NULL. The column is cast
   # to text: a numeric column would otherwise convert 'NA' to a number.
@@ -390,6 +400,13 @@
   }
 
   if (identical(spec$type, "numerical")) {
+    # Special codes, by exact equality, before any interval.
+    if (length(special_values) > 0L) {
+      lines <- c(lines, sprintf(
+        "%sWHEN %s = %s THEN %s", indent, col,
+        .ob_sql_num(special_values, d = d), special_then
+      ))
+    }
     cp <- spec$cutpoints
     cp <- if (is.null(cp)) numeric(0) else sort(unique(as.numeric(cp)))
     k <- length(values)
@@ -630,6 +647,18 @@
 #' \code{unseen_value} when there is none.
 #' }
 #'
+#' \subsection{Special values}{
+#'
+#' A numerical feature fitted with \code{control.obwoe(special_values = )}
+#' has one bin per special code present in the training data. Each becomes a
+#' \code{WHEN <col> = <value>} branch placed after the \code{IS NULL} branch
+#' and before the interval branches, so a row equal to a code is scored with
+#' its bin even when the code lies inside an interval or equals a cut point,
+#' as \code{\link{obwoe_apply}} scores it. The code is written as a numeric
+#' literal that reads back as the identical double (with the suffix
+#' \code{e0} for DuckDB, see "Numeric literals"), whatever \code{digits}.
+#' }
+#'
 #' \subsection{Escaping}{
 #'
 #' Bin labels are the original category strings joined by
@@ -856,12 +885,14 @@ obwoe_sql <- function(obj,
     woe <- as.numeric(woe)
 
     # Numerical features must have a cut-point vector consistent with the bins,
-    # not counting a trailing missing-value bin (see .ob_numeric_na_bin()),
-    # which the IS NULL branch serves instead of an interval.
+    # not counting the missing-value bin, which the IS NULL branch serves, and
+    # the special-value bins, which equality branches serve.
     num_na_idx <- NA_integer_
+    lay <- NULL
     if (identical(spec$type, "numerical")) {
-      num_na_idx <- .ob_numeric_na_bin(bins, spec$cutpoints)
-      k_int <- if (is.na(num_na_idx)) k else k - 1L
+      lay <- .ob_numeric_layout(spec)
+      num_na_idx <- lay$na
+      k_int <- length(lay$interval)
       cp <- spec$cutpoints
       cp <- if (is.null(cp)) numeric(0) else sort(unique(as.numeric(cp)))
       if (length(cp) + 1L != k_int) {
@@ -921,16 +952,21 @@ obwoe_sql <- function(obj,
         }
       }
       case_vals <- vals
-      if (!is.na(num_na_idx)) {
-        case_vals <- vals[-num_na_idx]
-        if (null_to_na_bin) null_val <- vals[num_na_idx]
+      sp_vals <- numeric(0)
+      sp_then <- character(0)
+      if (!is.null(lay)) {
+        case_vals <- vals[lay$interval]
+        sp_vals <- lay$special_value
+        sp_then <- vals[lay$special]
+        if (!is.na(num_na_idx) && null_to_na_bin) null_val <- vals[num_na_idx]
       }
 
       .ob_sql_case(
         spec = spec, feature = feat, col = col, d = d,
         values = case_vals, else_value = else_val, null_value = null_val,
         explicit_bounds = explicit_bounds, indent = indent_str,
-        bin_separator = bin_separator, trim_categories = trim_categories
+        bin_separator = bin_separator, trim_categories = trim_categories,
+        special_values = sp_vals, special_then = sp_then
       )
     }
 

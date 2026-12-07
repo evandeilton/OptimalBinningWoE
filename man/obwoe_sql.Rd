@@ -230,6 +230,18 @@ and returns the value of the bin holding the pooled rare levels, or
 \code{unseen_value} when there is none.
 }
 
+\subsection{Special values}{
+
+A numerical feature fitted with \code{control.obwoe(special_values = )}
+has one bin per special code present in the training data. Each becomes a
+\code{WHEN <col> = <value>} branch placed after the \code{IS NULL} branch
+and before the interval branches, so a row equal to a code is scored with
+its bin even when the code lies inside an interval or equals a cut point,
+as \code{\link{obwoe_apply}} scores it. The code is written as a numeric
+literal that reads back as the identical double (with the suffix
+\code{e0} for DuckDB, see "Numeric literals"), whatever \code{digits}.
+}
+
 \subsection{Escaping}{
 
 Bin labels are the original category strings joined by

@@ -499,6 +499,23 @@ data.frame(bin = inc$bin, count = inc$count, events = inc$count_pos,
 obwoe_apply(data.frame(Income = c(NA, 120)), fit_na)
 ```
 
+A numerical code with a meaning of its own, such as `Assets = 0` (no
+assets), can be declared a special value with
+`control.obwoe(special_values = )`. Rows holding the code are set aside like
+missing values, so the cut points come from the other rows, and the code gets
+a bin of its own, labeled `special:0`, placed before the `NA` bin and never
+merged. Scoring routes the code to that bin:
+
+```{r special-bin, eval = requireNamespace("modeldata", quietly = TRUE)}
+fit_sp <- obwoe(credit_data, target = "bad", feature = "Assets",
+                control = control.obwoe(special_values = list(Assets = 0)))
+ast <- fit_sp$results$Assets
+data.frame(bin = ast$bin, count = ast$count, events = ast$count_pos,
+           woe = round(ast$woe, 4), is_special_bin = ast$is_special_bin)
+
+obwoe_apply(data.frame(Assets = c(0, NA, 3000)), fit_sp)
+```
+
 # Where to go next
 
 - [An Industrial Scorecard Pipeline](industrial-pipeline.html) — a wide base,

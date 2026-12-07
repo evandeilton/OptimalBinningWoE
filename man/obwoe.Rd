@@ -115,8 +115,9 @@ An S3 object of class \code{"obwoe"} containing:
       \item{\code{bin}}{Character vector of bin labels: intervals
         \code{"(-Inf;7]"}, \code{"(7;10]"}, ..., \code{"(39;+Inf]"} for a
         numerical feature, the categories of the bin joined by
-        \code{bin_separator} for a categorical one, and \code{"NA"} for
-        the missing-value bin}
+        \code{bin_separator} for a categorical one,
+        \code{"special:<value>"} for a special-value bin, and \code{"NA"}
+        for the missing-value bin}
       \item{\code{woe}}{Numeric vector of Weight of Evidence per bin (see
         "Weight of evidence and information value" in Details); a bins x
         classes matrix for a multinomial target}
@@ -133,7 +134,8 @@ An S3 object of class \code{"obwoe"} containing:
         matrices of counts and within-bin class shares (multinomial
         target)}
       \item{\code{woe_engine}, \code{iv_engine}}{WoE and IV per bin as
-        the engine computed them, \code{NA} in the missing-value bin. For
+        the engine computed them, \code{NA} in the special-value and
+        missing-value bins. For
         categorical \code{dmiv}, \code{woe_engine} is the engine's log odds
         (\code{bin_method = "woe1"}; see "Weight of evidence and
         information value" in Details)}
@@ -141,9 +143,14 @@ An S3 object of class \code{"obwoe"} containing:
         \code{total_iv} when it reports one, otherwise the sum of
         \code{iv_engine}}
       \item{\code{cutpoints}}{Numeric vector of bin boundaries (numerical
-        only); the missing-value bin has no cut point}
+        only); the special-value and missing-value bins have no cut
+        point}
       \item{\code{is_na_bin}}{Logical vector, \code{TRUE} only for the
-        missing-value bin (see "Missing values" in Details)}
+        missing-value bin (see "Missing and special values" in Details)}
+      \item{\code{is_special_bin}}{Logical vector, \code{TRUE} only for
+        the special-value bins}
+      \item{\code{special_value}}{Numeric vector, the special code of each
+        special-value bin and \code{NA} for the other bins}
       \item{\code{pooled_levels}}{Character vector of the levels pooled
         into \code{other_label} (categorical only; empty when none)}
       \item{\code{other_label}}{Label of the pooled level, usually
@@ -151,7 +158,8 @@ An S3 object of class \code{"obwoe"} containing:
         (categorical only)}
       \item{\code{below_cutoff}}{Logical vector, \code{TRUE} for the
         bins holding less than \code{bin_cutoff} of the rows (always
-        \code{FALSE} for the missing-value bin; see "Binning constraints"
+        \code{FALSE} for the special-value and missing-value bins; see
+        "Binning constraints"
         in Details)}
       \item{\code{n_post_merges}}{Number of bins merged after the search
         by \code{control.obwoe(enforce_constraints = TRUE)}; \code{0}
@@ -162,15 +170,16 @@ An S3 object of class \code{"obwoe"} containing:
     Other per-bin fields of an engine (for example \code{woe_se},
     \code{woe_lower} and \code{woe_upper} of \code{orbe}, or
     \code{divergence} of \code{dmiv}) are kept as the engine returned
-    them, with \code{NA} for the missing-value bin.
+    them, with \code{NA} for the special-value and missing-value bins.
   }
   \item{\code{summary}}{Data frame with one row per feature containing:
     \code{feature} (name), \code{type} (numerical/categorical),
-    \code{algorithm} (used), \code{n_bins} (count, the missing-value bin
-    included), \code{total_iv} (sum of \code{iv}), \code{converged},
+    \code{algorithm} (used), \code{n_bins} (count, the special-value and
+    missing-value bins included), \code{total_iv} (sum of \code{iv}), \code{converged},
     \code{iterations}, \code{error} (logical flag), \code{n_obs} (rows),
     \code{n_na} (missing values), \code{na_pct} (share of missing
-    values, \code{n_na / n_obs}), \code{total_iv_engine}, and the
+    values, \code{n_na / n_obs}), \code{n_special} (rows holding a
+    special value), \code{total_iv_engine}, and the
     constraint diagnostics \code{min_bin_count}, \code{min_bin_pct},
     \code{n_bins_below_cutoff}, \code{n_empty_cells}, \code{monotonic},
     \code{n_monotonic_violations}, \code{n_equal_adjacent},
@@ -230,7 +239,7 @@ Every algorithm searches the partition with its own criterion, but the
 reported WoE and IV follow one convention, computed after the search from
 the final bins and the data. With \eqn{b_j} events and \eqn{g_j}
 non-events in bin \eqn{j = 1, \dots, J} (\eqn{J} counts the
-missing-value bin when there is one), \eqn{B = \sum_j b_j},
+special-value bins and the missing-value bin when there are any), \eqn{B = \sum_j b_j},
 \eqn{G = \sum_j g_j} and the smoothing constant
 \eqn{a} = \code{control.obwoe(woe_smoothing = 0.5)}:
 
@@ -336,7 +345,7 @@ When \code{algorithm = "auto"}, the function selects:
 }
 }
 
-\subsection{Missing values}{
+\subsection{Missing and special values}{
 
 Missing values never reach the binning engine. \code{NA} and \code{NaN},
 and for categorical features also the level \code{"NA"} (with a warning
@@ -354,6 +363,28 @@ missing; a \code{NaN} stored in a database column is not \code{NULL}
 convert it to \code{NULL} before scoring. A feature without missing values
 at fit time has no such bin; missing values met at scoring time then get
 \code{na_woe}, with a warning.
+
+Special values are codes of a numerical feature that carry a meaning of
+their own (for example \code{-1} for "not applicable"), declared with
+\code{control.obwoe(special_values = )}: one numeric vector for every
+numerical feature, or a named list by feature. Rows whose value equals a
+declared code (exact equality of doubles) are set aside like missing
+values, so the engine and its cut points see only the other rows. Each
+code present in the data gets one bin, labeled \code{"special:<value>"}
+(the code with the fewest significant digits, 15 to 17, that read back as
+the identical double),
+flagged by \code{is_special_bin} and holding the code in
+\code{special_value}. The special-value bins follow the interval bins in
+increasing order of their codes and come before the missing-value bin;
+they are never merged, take part in \eqn{J}, \eqn{B} and \eqn{G} of the
+WoE and IV, and are left out of the size and monotonicity checks. At
+scoring time a value equal to the code of a special-value bin goes to that
+bin before any interval is tried, in \code{obwoe_apply()},
+\code{step_obwoe()}, \code{obwoe_scorecard()} and \code{obwoe_sql()}
+(\code{WHEN col = <value>} branches after the \code{IS NULL} branch). A
+declared code absent from the training data gets no bin, and at scoring
+time it falls in its interval like any other value. Special values do not
+apply to categorical features.
 }
 
 \subsection{Rare levels and sample size}{
@@ -374,17 +405,18 @@ than \code{max(50, n / 20)} levels.
 
 After fitting, each feature is checked against the requested bin range,
 \code{bin_cutoff} and \code{monotonic_trend}. Sizes are shares of the
-non-missing rows of the feature, the population the engine binned; the
-missing-value bin is left out of every check below except
+rows the engine binned (neither missing nor special); the special-value
+and missing-value bins are left out of every check below except
 \code{n_empty_cells}. Event rates
 \eqn{b_j / n_j} are compared as exact fractions, and bins without rows are
 skipped in the rate checks. The summary reports:
 \itemize{
   \item \code{min_bin_count}, \code{min_bin_pct}: rows of the smallest
-    bin, and their share of the non-missing rows;
+    bin, and their share of the rows the engine binned;
   \item \code{n_bins_below_cutoff}: bins holding less than
     \code{bin_cutoff} of the rows (flagged per bin in \code{below_cutoff});
-  \item \code{n_empty_cells}: bins, the missing-value bin included,
+  \item \code{n_empty_cells}: bins, the special-value and missing-value
+    bins included,
     without events or without non-events (for a multinomial target, bins
     where some class has no rows);
   \item \code{monotonic}: \code{TRUE} when the event rate is weakly

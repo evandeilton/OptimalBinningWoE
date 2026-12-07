@@ -112,13 +112,20 @@
     # or ""; numerical: a trailing "NA" bin). The neutral points were
     # returned before, so the deployed SQL and predict(type = "card")
     # disagreed on every missing value of such a variable.
+    sp_vals <- numeric(0)
+    sp_then <- character(0)
     if (identical(spec$type, "numerical")) {
-      num_na <- .ob_numeric_na_bin(tbl$bin, spec$cutpoints)
-      if (!is.na(num_na)) {
-        null_value <- values[num_na]
-        values <- values[-num_na]
-        k <- k - 1L
-      }
+      # Intervals, special codes and the missing-value bin, from the flags
+      # when the binning stores them.
+      lay <- .ob_numeric_layout(list(
+        bin = tbl$bin, cutpoints = spec$cutpoints, is_na_bin = spec$is_na_bin,
+        is_special_bin = spec$is_special_bin, special_value = spec$special_value
+      ))
+      if (!is.na(lay$na)) null_value <- values[lay$na]
+      sp_vals <- lay$special_value
+      sp_then <- values[lay$special]
+      values <- values[lay$interval]
+      k <- length(values)
     } else {
       sp <- .ob_special_bins(spec, bin_sep)
       if (sp$flagged) {
@@ -165,7 +172,8 @@
       # split its bin labels on the wrong string, silently corrupting the
       # categorical mapping in the deployed scorecard.
       bin_separator = bin_sep,
-      trim_categories = FALSE
+      trim_categories = FALSE,
+      special_values = sp_vals, special_then = sp_then
     )
     ok_final <- c(ok_final, feat)
     exprs <- c(exprs, expr)

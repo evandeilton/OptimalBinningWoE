@@ -65,7 +65,9 @@ observations to bins and maps them to their corresponding WoE values.
 \strong{Numerical Features}:
 Observations are assigned to bins based on cutpoints stored in the
 \code{obwoe} object, with intervals \eqn{(a_i, a_{i+1}]} where
-\eqn{a_0 = -\infty} and \eqn{a_k = +\infty}.
+\eqn{a_0 = -\infty} and \eqn{a_k = +\infty}. A value equal to the code
+of a special-value bin (see \code{special_values} in
+\code{\link{control.obwoe}}) is assigned to that bin instead.
 
 \strong{Categorical Features}:
 Categories are matched directly to bin labels. A category in no bin

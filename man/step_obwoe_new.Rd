@@ -123,7 +123,9 @@ missing-value bin. Default is 0, which represents neutral evidence
 \code{\link{control.obwoe}}. These provide fine-grained control over
 algorithm behavior such as convergence thresholds and maximum pre-bins.
 Parameters specified directly in \code{step_obwoe()} (e.g.,
-\code{bin_cutoff}) take precedence over values in this list.}
+\code{bin_cutoff}) take precedence over values in this list. A
+\code{special_values} list names selected numerical variables; naming
+another variable is an error at \code{prep()}.}
 
 \item{binning_results}{Internal storage for fitted binning models after
 \code{prep()}. Do not set manually.}

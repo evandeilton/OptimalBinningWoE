@@ -15,12 +15,14 @@ control.obwoe(
   woe_smoothing = 0.5,
   min_level_count = 20L,
   enforce_constraints = FALSE,
+  special_values = NULL,
   ...
 )
 }
 \arguments{
 \item{bin_cutoff}{Numeric value in \eqn{(0, 1)} specifying the minimum
-proportion of the non-missing observations that a bin should contain.
+proportion of the observations the engine bins (neither missing nor
+special) that a bin should contain.
 Engines aim for it in their own ways and some return smaller bins;
 \code{\link{obwoe}} reports such bins (see "Binning constraints" there)
 and merges them when \code{enforce_constraints = TRUE}. Serves as a
@@ -76,8 +78,8 @@ engines and the values they honor is in the "Monotonic trend" section of
 
 \item{woe_smoothing}{Single finite number \eqn{a \ge 0}. Smoothing
 constant of the reported WoE and IV. With \eqn{b_j} events and
-\eqn{g_j} non-events in bin \eqn{j} of \eqn{J} (the missing-value bin
-included), \eqn{B = \sum b_j} and \eqn{G = \sum g_j},
+\eqn{g_j} non-events in bin \eqn{j} of \eqn{J} (the special-value and
+missing-value bins included), \eqn{B = \sum b_j} and \eqn{G = \sum g_j},
 \eqn{p_j = (b_j + a)/(B + aJ)}, \eqn{q_j = (g_j + a)/(G + aJ)},
 \eqn{WoE_j = \ln(p_j/q_j)} and \eqn{IV_j = (p_j - q_j) WoE_j}. The
 value 0 gives the unsmoothed definition: a bin without events or
@@ -96,15 +98,15 @@ levels unseen at fit time to the bin that holds \code{"(other)"}.
 Default is 20.}
 
 \item{enforce_constraints}{Single logical. If \code{TRUE}, after the
-engine returns, the smallest non-missing bin holding less than
-\code{bin_cutoff} of the non-missing rows (the first one on ties) is
-merged into
-the bin with the closest event rate: one of its two neighbors for a
+engine returns, the smallest engine bin holding less than
+\code{bin_cutoff} of the rows the engine binned (the first one on ties)
+is merged into the bin with the closest event rate: one of its two neighbors for a
 numerical feature, any other bin for a categorical one. Ties go to the
 smaller bin, then to the earlier one; for a multinomial target the
 distance is the total variation distance between the class shares. This
 repeats until no bin is below the cutoff or \code{min_bins} bins remain.
-The missing-value bin is never merged. A merge drops the cut point
+The special-value and missing-value bins are never merged. A merge
+drops the cut point
 between the two bins (numerical) or joins their level sets
 (categorical); labels, counts, WoE and IV are then recomputed, the
 engine's per-bin values (\code{woe_engine}, \code{iv_engine} and the
@@ -112,6 +114,20 @@ other engine fields) are \code{NA} for merged bins, \code{total_iv_engine}
 keeps the engine's total, and the number of merges is reported as
 \code{n_post_merges}. \code{FALSE} (default) keeps the engine's
 partition.}
+
+\item{special_values}{Special codes of numerical features, such as
+\code{-1} for "not applicable" or \code{999999} for "not informed".
+\code{NULL} (default) declares none; a numeric vector declares the same
+codes for every numerical feature; a named list of numeric vectors
+declares codes per feature (features not named get none); a named
+vector is an error. Codes must be finite, not missing and distinct; the names of a list must be features
+of the \code{obwoe()} call, and naming a categorical feature is an
+error (a numeric vector is not applied to categorical features). Rows
+whose value equals a code (exact equality of doubles) are set aside
+before the engine runs, like missing values, and each code present in
+the data gets a bin of its own, labeled \code{"special:<value>"}, that
+is never merged. See "Missing and special values" in
+\code{\link{obwoe}}.}
 
 \item{...}{Not used. Any argument not listed above is an error; arguments
 of a specific engine go through \code{obwoe(algorithm_args = list(...))}.}

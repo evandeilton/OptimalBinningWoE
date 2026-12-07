@@ -147,10 +147,11 @@ A tibble (class \code{"tbl_df"}, which inherits from
     \code{bin_id}, \code{bin} \tab Bin position and label \cr
     \code{bin_lower}, \code{bin_upper} \tab Interval bounds of a numerical
       bin, on the half-open convention \eqn{(lower, upper]}; \code{NA} for
-      the missing-value bin \cr
+      the missing-value and special-value bins \cr
     \code{n_categories}, \code{categories} \tab Categories merged into a
       categorical bin \cr
     \code{is_na_bin} \tab \code{TRUE} for the missing-value bin \cr
+    \code{is_special_bin} \tab \code{TRUE} for a special-value bin \cr
     \code{woe_model} \tab The fitted WoE, the value applied by
       \code{\link{obwoe_apply}} (equal to \code{woe}) \cr
     \code{ks_bin} \tab Cumulative KS \emph{at} this bin (the gains-table
@@ -219,8 +220,9 @@ which stays finite even when a bin holds a single class; the ordering of
 the WoE actually applied by the algorithm is reported separately in
 \code{woe_monotonic}.
 
-The missing-value bin (\code{is_na_bin}) has no place in the bin order
-and is left out of the monotonicity checks.
+The missing-value bin (\code{is_na_bin}) and the special-value bins
+(\code{is_special_bin}) have no place in the bin order and are left out of
+the monotonicity checks.
 
 For numerical variables the bin sequence is intrinsic (ordered intervals),
 making monotonicity a genuine constraint. For nominal categorical variables

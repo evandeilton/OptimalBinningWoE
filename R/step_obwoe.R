@@ -177,7 +177,9 @@
 #'   \code{\link{control.obwoe}}. These provide fine-grained control over
 #'   algorithm behavior such as convergence thresholds and maximum pre-bins.
 #'   Parameters specified directly in \code{step_obwoe()} (e.g.,
-#'   \code{bin_cutoff}) take precedence over values in this list.
+#'   \code{bin_cutoff}) take precedence over values in this list. A
+#'   \code{special_values} list names selected numerical variables; naming
+#'   another variable is an error at \code{prep()}.
 #' @param monotonic_trend Character string passed to
 #'   \code{\link{control.obwoe}(monotonic_trend = )}: \code{"engine"}
 #'   (default), \code{"auto"}, \code{"ascending"}, \code{"descending"},
@@ -248,7 +250,8 @@
 #'
 #' \itemize{
 #'   \item \strong{Numerical variables}: Values are assigned to bins based on
-#'     the learned cutpoints using interval notation.
+#'     the learned cutpoints using interval notation. A value equal to the
+#'     code of a special-value bin goes to that bin instead.
 #'   \item \strong{Categorical variables}: Categories are matched to their
 #'     corresponding bins. Levels pooled at \code{prep()} (see
 #'     \code{min_level_count} in \code{\link{control.obwoe}}) and categories
@@ -743,6 +746,10 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
   step_args <- .ob_check_engine_options(
     step_args, resolved_algorithm, sel_types, final_control$monotonic_trend
   )
+  # Special codes per selected variable; each variable is binned with its own.
+  step_specials <- .ob_feature_specials(
+    .ob_control_value(final_control, "special_values"), col_names, sel_types
+  )
 
   # Identify algorithm constraints for type checking
   num_only <- .numerical_only_algorithms()
@@ -806,6 +813,11 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
       next
     }
 
+    feat_control <- final_control
+    feat_control["special_values"] <- list(
+      if (length(step_specials[[col]]) > 0L) step_specials[[col]]
+    )
+
     # Call obwoe for this feature
     res <- tryCatch(
       {
@@ -818,7 +830,7 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
           algorithm = resolved_algorithm,
           min_bins = x$min_bins,
           max_bins = x$max_bins,
-          control = final_control,
+          control = feat_control,
           event_level = event_level,
           algorithm_args = step_args
         )))
@@ -846,6 +858,8 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
       total_iv = res$summary$total_iv[1L],
       converged = if (!is.null(feat_res$converged)) feat_res$converged else NA,
       is_na_bin = feat_res$is_na_bin,
+      is_special_bin = feat_res$is_special_bin,
+      special_value = feat_res$special_value,
       pooled_levels = feat_res$pooled_levels,
       other_label = feat_res$other_label,
       bin_separator = final_control$bin_separator
@@ -1203,6 +1217,8 @@ print.step_obwoe <- function(x, width = max(20L, options()$width - 30L), ...) {
 #'     total IV. For a multinomial outcome \code{woe} and \code{iv} are
 #'     matrix columns with one column per class.}
 #'   \item{is_na_bin}{Logical. \code{TRUE} for the missing-value bin.}
+#'   \item{is_special_bin}{Logical. \code{TRUE} for a special-value bin (see
+#'     \code{special_values} in \code{\link{control.obwoe}}).}
 #'   \item{event_level}{Character. Label of the outcome value treated as the
 #'     event (\code{"1"} for a numeric 0/1 outcome); \code{NA} for a
 #'     multinomial outcome, for an untrained step and for steps prepped
@@ -1230,6 +1246,7 @@ tidy.step_obwoe <- function(x, ...) {
           woe = numeric(0L),
           iv = numeric(0L),
           is_na_bin = logical(0L),
+          is_special_bin = logical(0L),
           event_level = character(0L),
           id = character(0L)
         )
@@ -1252,6 +1269,7 @@ tidy.step_obwoe <- function(x, ...) {
         # bins x classes matrix for a multinomial outcome, like woe
         iv = if (is.matrix(res$iv) && nrow(res$iv) == n_bins) res$iv else rb$iv,
         is_na_bin = rb$is_na_bin,
+        is_special_bin = rb$is_special_bin,
         event_level = rep(event, n_bins),
         id = rep(x$id, n_bins)
       )
@@ -1267,6 +1285,7 @@ tidy.step_obwoe <- function(x, ...) {
       woe = NA_real_,
       iv = NA_real_,
       is_na_bin = NA,
+      is_special_bin = NA,
       event_level = NA_character_,
       id = x$id
     )

@@ -198,15 +198,12 @@ obwoe_score <- function(link, scaling, round = FALSE) {
     lower <- rep(NA_real_, length(woe))
     upper <- rep(NA_real_, length(woe))
     if (identical(res$type, "numerical") && !is.null(cp) && length(cp) > 0L) {
-      na_bin <- .ob_numeric_na_bin(res$bin, cp)
+      # The missing-value and special-value bins have no interval.
+      iv_bins <- .ob_numeric_layout(res)$interval
       cp <- sort(unique(as.numeric(cp)))
-      if (length(cp) + 1L == length(woe)) {
-        lower <- c(-Inf, cp)
-        upper <- c(cp, Inf)
-      } else if (!is.na(na_bin)) {
-        # a trailing missing-value bin has no interval
-        lower <- c(-Inf, cp, NA_real_)
-        upper <- c(cp, Inf, NA_real_)
+      if (length(cp) + 1L == length(iv_bins)) {
+        lower[iv_bins] <- c(-Inf, cp)
+        upper[iv_bins] <- c(cp, Inf)
       }
     }
 

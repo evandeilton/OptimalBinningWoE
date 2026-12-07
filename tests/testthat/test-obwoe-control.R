@@ -47,7 +47,7 @@ test_that("control.obwoe() rejects unknown arguments", {
     "foo_bar"
   )
   expect_error(
-    control.obwoe(0.05, 20, 1e-6, 1000, "%;%", FALSE, "engine", 0.5, 20L, FALSE, 99),
+    control.obwoe(0.05, 20, 1e-6, 1000, "%;%", FALSE, "engine", 0.5, 20L, FALSE, NULL, 99),
     "<unnamed>"
   )
 })
@@ -81,7 +81,8 @@ test_that("control.obwoe() defaults and stored values", {
     c(
       "bin_cutoff", "max_n_prebins", "convergence_threshold",
       "max_iterations", "bin_separator", "verbose", "monotonic_trend",
-      "woe_smoothing", "min_level_count", "enforce_constraints"
+      "woe_smoothing", "min_level_count", "enforce_constraints",
+      "special_values"
     )
   )
   expect_identical(ct$bin_cutoff, 0.05)
@@ -94,6 +95,7 @@ test_that("control.obwoe() defaults and stored values", {
   expect_identical(ct$woe_smoothing, 0.5)
   expect_identical(ct$min_level_count, 20L)
   expect_identical(ct$enforce_constraints, FALSE)
+  expect_null(ct$special_values)
 
   ct2 <- control.obwoe(
     max_n_prebins = 30, max_iterations = 50, min_level_count = 0,

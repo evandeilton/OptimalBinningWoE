@@ -97,8 +97,9 @@
 #'       \item{\code{bin}}{Character vector of bin labels: intervals
 #'         \code{"(-Inf;7]"}, \code{"(7;10]"}, ..., \code{"(39;+Inf]"} for a
 #'         numerical feature, the categories of the bin joined by
-#'         \code{bin_separator} for a categorical one, and \code{"NA"} for
-#'         the missing-value bin}
+#'         \code{bin_separator} for a categorical one,
+#'         \code{"special:<value>"} for a special-value bin, and \code{"NA"}
+#'         for the missing-value bin}
 #'       \item{\code{woe}}{Numeric vector of Weight of Evidence per bin (see
 #'         "Weight of evidence and information value" in Details); a bins x
 #'         classes matrix for a multinomial target}
@@ -115,7 +116,8 @@
 #'         matrices of counts and within-bin class shares (multinomial
 #'         target)}
 #'       \item{\code{woe_engine}, \code{iv_engine}}{WoE and IV per bin as
-#'         the engine computed them, \code{NA} in the missing-value bin. For
+#'         the engine computed them, \code{NA} in the special-value and
+#'         missing-value bins. For
 #'         categorical \code{dmiv}, \code{woe_engine} is the engine's log odds
 #'         (\code{bin_method = "woe1"}; see "Weight of evidence and
 #'         information value" in Details)}
@@ -123,9 +125,14 @@
 #'         \code{total_iv} when it reports one, otherwise the sum of
 #'         \code{iv_engine}}
 #'       \item{\code{cutpoints}}{Numeric vector of bin boundaries (numerical
-#'         only); the missing-value bin has no cut point}
+#'         only); the special-value and missing-value bins have no cut
+#'         point}
 #'       \item{\code{is_na_bin}}{Logical vector, \code{TRUE} only for the
-#'         missing-value bin (see "Missing values" in Details)}
+#'         missing-value bin (see "Missing and special values" in Details)}
+#'       \item{\code{is_special_bin}}{Logical vector, \code{TRUE} only for
+#'         the special-value bins}
+#'       \item{\code{special_value}}{Numeric vector, the special code of each
+#'         special-value bin and \code{NA} for the other bins}
 #'       \item{\code{pooled_levels}}{Character vector of the levels pooled
 #'         into \code{other_label} (categorical only; empty when none)}
 #'       \item{\code{other_label}}{Label of the pooled level, usually
@@ -133,7 +140,8 @@
 #'         (categorical only)}
 #'       \item{\code{below_cutoff}}{Logical vector, \code{TRUE} for the
 #'         bins holding less than \code{bin_cutoff} of the rows (always
-#'         \code{FALSE} for the missing-value bin; see "Binning constraints"
+#'         \code{FALSE} for the special-value and missing-value bins; see
+#'         "Binning constraints"
 #'         in Details)}
 #'       \item{\code{n_post_merges}}{Number of bins merged after the search
 #'         by \code{control.obwoe(enforce_constraints = TRUE)}; \code{0}
@@ -144,15 +152,16 @@
 #'     Other per-bin fields of an engine (for example \code{woe_se},
 #'     \code{woe_lower} and \code{woe_upper} of \code{orbe}, or
 #'     \code{divergence} of \code{dmiv}) are kept as the engine returned
-#'     them, with \code{NA} for the missing-value bin.
+#'     them, with \code{NA} for the special-value and missing-value bins.
 #'   }
 #'   \item{\code{summary}}{Data frame with one row per feature containing:
 #'     \code{feature} (name), \code{type} (numerical/categorical),
-#'     \code{algorithm} (used), \code{n_bins} (count, the missing-value bin
-#'     included), \code{total_iv} (sum of \code{iv}), \code{converged},
+#'     \code{algorithm} (used), \code{n_bins} (count, the special-value and
+#'     missing-value bins included), \code{total_iv} (sum of \code{iv}), \code{converged},
 #'     \code{iterations}, \code{error} (logical flag), \code{n_obs} (rows),
 #'     \code{n_na} (missing values), \code{na_pct} (share of missing
-#'     values, \code{n_na / n_obs}), \code{total_iv_engine}, and the
+#'     values, \code{n_na / n_obs}), \code{n_special} (rows holding a
+#'     special value), \code{total_iv_engine}, and the
 #'     constraint diagnostics \code{min_bin_count}, \code{min_bin_pct},
 #'     \code{n_bins_below_cutoff}, \code{n_empty_cells}, \code{monotonic},
 #'     \code{n_monotonic_violations}, \code{n_equal_adjacent},
@@ -204,7 +213,7 @@
 #' reported WoE and IV follow one convention, computed after the search from
 #' the final bins and the data. With \eqn{b_j} events and \eqn{g_j}
 #' non-events in bin \eqn{j = 1, \dots, J} (\eqn{J} counts the
-#' missing-value bin when there is one), \eqn{B = \sum_j b_j},
+#' special-value bins and the missing-value bin when there are any), \eqn{B = \sum_j b_j},
 #' \eqn{G = \sum_j g_j} and the smoothing constant
 #' \eqn{a} = \code{control.obwoe(woe_smoothing = 0.5)}:
 #'
@@ -310,7 +319,7 @@
 #' }
 #' }
 #'
-#' \subsection{Missing values}{
+#' \subsection{Missing and special values}{
 #'
 #' Missing values never reach the binning engine. \code{NA} and \code{NaN},
 #' and for categorical features also the level \code{"NA"} (with a warning
@@ -328,6 +337,28 @@
 #' convert it to \code{NULL} before scoring. A feature without missing values
 #' at fit time has no such bin; missing values met at scoring time then get
 #' \code{na_woe}, with a warning.
+#'
+#' Special values are codes of a numerical feature that carry a meaning of
+#' their own (for example \code{-1} for "not applicable"), declared with
+#' \code{control.obwoe(special_values = )}: one numeric vector for every
+#' numerical feature, or a named list by feature. Rows whose value equals a
+#' declared code (exact equality of doubles) are set aside like missing
+#' values, so the engine and its cut points see only the other rows. Each
+#' code present in the data gets one bin, labeled \code{"special:<value>"}
+#' (the code with the fewest significant digits, 15 to 17, that read back as
+#' the identical double),
+#' flagged by \code{is_special_bin} and holding the code in
+#' \code{special_value}. The special-value bins follow the interval bins in
+#' increasing order of their codes and come before the missing-value bin;
+#' they are never merged, take part in \eqn{J}, \eqn{B} and \eqn{G} of the
+#' WoE and IV, and are left out of the size and monotonicity checks. At
+#' scoring time a value equal to the code of a special-value bin goes to that
+#' bin before any interval is tried, in \code{obwoe_apply()},
+#' \code{step_obwoe()}, \code{obwoe_scorecard()} and \code{obwoe_sql()}
+#' (\code{WHEN col = <value>} branches after the \code{IS NULL} branch). A
+#' declared code absent from the training data gets no bin, and at scoring
+#' time it falls in its interval like any other value. Special values do not
+#' apply to categorical features.
 #' }
 #'
 #' \subsection{Rare levels and sample size}{
@@ -348,17 +379,18 @@
 #'
 #' After fitting, each feature is checked against the requested bin range,
 #' \code{bin_cutoff} and \code{monotonic_trend}. Sizes are shares of the
-#' non-missing rows of the feature, the population the engine binned; the
-#' missing-value bin is left out of every check below except
+#' rows the engine binned (neither missing nor special); the special-value
+#' and missing-value bins are left out of every check below except
 #' \code{n_empty_cells}. Event rates
 #' \eqn{b_j / n_j} are compared as exact fractions, and bins without rows are
 #' skipped in the rate checks. The summary reports:
 #' \itemize{
 #'   \item \code{min_bin_count}, \code{min_bin_pct}: rows of the smallest
-#'     bin, and their share of the non-missing rows;
+#'     bin, and their share of the rows the engine binned;
 #'   \item \code{n_bins_below_cutoff}: bins holding less than
 #'     \code{bin_cutoff} of the rows (flagged per bin in \code{below_cutoff});
-#'   \item \code{n_empty_cells}: bins, the missing-value bin included,
+#'   \item \code{n_empty_cells}: bins, the special-value and missing-value
+#'     bins included,
 #'     without events or without non-events (for a multinomial target, bins
 #'     where some class has no rows);
 #'   \item \code{monotonic}: \code{TRUE} when the event rate is weakly
@@ -724,6 +756,9 @@ obwoe <- function(data,
   algorithm_args <- .ob_check_engine_options(
     algorithm_args, algorithm, feat_types, control$monotonic_trend
   )
+  specials <- .ob_feature_specials(
+    .ob_control_value(control, "special_values"), feature, feat_types
+  )
 
   # Process each feature
   results <- list()
@@ -745,6 +780,7 @@ obwoe <- function(data,
     n_obs = integer(),
     n_na = integer(),
     na_pct = numeric(),
+    n_special = integer(),
     total_iv_engine = numeric(),
     min_bin_count = integer(),
     min_bin_pct = numeric(),
@@ -790,9 +826,13 @@ obwoe <- function(data,
     col <- feature[feat_i]
     feat_type <- feat_types[feat_i]
 
-    # Missing values (and the literal level "NA") never reach the engine;
-    # rare levels of a categorical feature are pooled before it does.
-    prep <- .ob_prepare_feature(data[[col]], feat_type, min_level_count)
+    # Missing values (and the literal level "NA") and special codes never
+    # reach the engine; rare levels of a categorical feature are pooled
+    # before it does.
+    prep <- .ob_prepare_feature(
+      data[[col]], feat_type, min_level_count, specials[[col]]
+    )
+    n_special <- sum(prep$special$id > 0L)
     if (prep$literal_na) {
       .ob_warn(sprintf(
         "Feature '%s': the level \"NA\" is treated as a missing value.", col
@@ -802,12 +842,16 @@ obwoe <- function(data,
       prep$n_levels > max(50, n_rows / 20)) {
       many_levels[col] <- prep$n_levels
     }
-    y_obs <- target_vec[!prep$miss]
+    y_obs <- target_vec[prep$regular]
     n_distinct <- length(unique(prep$x))
 
     # Route to appropriate function
     result <- if (length(prep$x) == 0L) {
-      list(error = "all values missing")
+      list(error = if (n_special > 0L) {
+        "all values missing or special"
+      } else {
+        "all values missing"
+      })
     } else if (feat_type == "categorical" && n_distinct < 2L && single_ok) {
       # Cause: one level in the data, or one level left after pooling.
       single_bin[col] <- if (prep$n_levels < 2L) "data" else "pooled"
@@ -841,11 +885,11 @@ obwoe <- function(data,
       } else {
         rep(NA_character_, n_rows)
       }
-      x_all[!prep$miss] <- prep$x
+      x_all[prep$regular] <- prep$x
       engine_res <- result
       result <- .ob_finalize_bins(
         result, x_all, target_vec, feat_type, control,
-        algorithm = algorithm, n_classes = k_classes
+        algorithm = algorithm, n_classes = k_classes, special = prep$special
       )
       # Bins below bin_cutoff merged after the search, when requested.
       n_merges <- 0L
@@ -857,7 +901,8 @@ obwoe <- function(data,
         if (n_merges > 0L) {
           result <- .ob_finalize_bins(
             mg$result, x_all, target_vec, feat_type, control,
-            algorithm = algorithm, n_classes = k_classes
+            algorithm = algorithm, n_classes = k_classes,
+            special = prep$special
           )
         }
       }
@@ -899,6 +944,7 @@ obwoe <- function(data,
       n_obs = n_rows,
       n_na = n_na,
       na_pct = if (n_rows > 0L) n_na / n_rows else NA_real_,
+      n_special = n_special,
       total_iv_engine = if (!has_error) result$total_iv_engine else NA_real_,
       min_bin_count = diag$min_bin_count,
       min_bin_pct = diag$min_bin_pct,
@@ -1245,7 +1291,9 @@ obwoe <- function(data,
 #'
 #' @return A list with \code{id}, \code{bin}, \code{count},
 #'   \code{count_pos}, \code{count_neg}, \code{woe}, \code{iv},
-#'   \code{is_na_bin} (one per bin, in stored order) and \code{total_iv}.
+#'   \code{is_na_bin}, \code{is_special_bin} (\code{FALSE} when not
+#'   stored), \code{special_value} (\code{NA} outside special-value bins;
+#'   all one per bin, in stored order) and \code{total_iv}.
 #' @keywords internal
 #' @noRd
 .ob_reported_bins <- function(res, summary_iv = NULL) {
@@ -1263,6 +1311,10 @@ obwoe <- function(data,
   } else {
     flag <- bins == "NA"
   }
+  sp <- res$is_special_bin
+  sp <- if (length(sp) == k) as.logical(sp) else rep(FALSE, k)
+  sv <- res$special_value
+  sv <- if (length(sv) == k) as.numeric(sv) else rep(NA_real_, k)
   list(
     id = if (length(res$id) == k) as.numeric(res$id) else as.numeric(seq_len(k)),
     bin = bins,
@@ -1272,6 +1324,8 @@ obwoe <- function(data,
     woe = per_bin(res$woe),
     iv = iv,
     is_na_bin = flag,
+    is_special_bin = sp,
+    special_value = sv,
     total_iv = .ob_total_iv(res, summary_iv)
   )
 }
@@ -1307,27 +1361,40 @@ obwoe <- function(data,
 #' @param feat_type \code{"numerical"} or \code{"categorical"}.
 #' @param min_level_count Levels of a categorical feature with fewer
 #'   non-missing rows than this are pooled; \code{0} disables pooling.
+#' @param special Sorted special codes of a numerical feature.
 #'
 #' @details
 #' \code{NA} and \code{NaN} are missing. For a categorical feature the
 #' literal level \code{"NA"} is missing as well, so that it cannot be grouped
 #' with other levels. Pooled levels are replaced by one label,
 #' \code{"(other)"}, or \code{"(other).1"}, \code{"(other).2"}, ... when a
-#' real level already has that label.
+#' real level already has that label. Numerical values equal to a special
+#' code are set aside like missing values.
 #'
-#' @return A list with \code{x} (non-missing values, character for a
-#'   categorical feature), \code{miss} (logical, one per row),
+#' @return A list with \code{x} (values passed to the engine, character for
+#'   a categorical feature), \code{miss} (logical, one per row),
+#'   \code{regular} (logical, one per row: the rows in \code{x}),
+#'   \code{special} (a list with the codes \code{values} and, per row, the
+#'   index \code{id} of the code it equals, \code{0} for none),
 #'   \code{literal_na} (was the level \code{"NA"} present?), \code{n_levels}
 #'   (distinct non-missing levels before pooling), \code{pooled_levels} and
 #'   \code{other_label} (\code{NA} when nothing was pooled).
 #' @keywords internal
 #' @noRd
-.ob_prepare_feature <- function(x, feat_type, min_level_count = 0L) {
+.ob_prepare_feature <- function(x, feat_type, min_level_count = 0L,
+                                special = numeric(0)) {
   if (feat_type == "numerical") {
     x <- as.numeric(x)
     miss <- is.na(x)
+    special <- as.numeric(special)
+    # Exact equality on the double; NA and NaN match no code.
+    sid <- if (length(special) > 0L) match(x, special, nomatch = 0L) else integer(length(x))
+    sid[miss] <- 0L
+    regular <- !miss & sid == 0L
     return(list(
-      x = x[!miss], miss = miss, literal_na = FALSE, n_levels = NA_integer_,
+      x = x[regular], miss = miss, regular = regular,
+      special = list(values = special, id = sid),
+      literal_na = FALSE, n_levels = NA_integer_,
       pooled_levels = character(0), other_label = NA_character_
     ))
   }
@@ -1348,7 +1415,9 @@ obwoe <- function(data,
     xs[xs %in% pooled] <- other
   }
   list(
-    x = xs, miss = miss, literal_na = any(literal), n_levels = length(lev),
+    x = xs, miss = miss, regular = !miss,
+    special = list(values = numeric(0), id = integer(length(xc))),
+    literal_na = any(literal), n_levels = length(lev),
     pooled_levels = pooled, other_label = other
   )
 }
@@ -1451,9 +1520,17 @@ obwoe <- function(data,
 #' @keywords internal
 #' @noRd
 .ob_interval_labels <- function(cutpoints) {
-  # Penalty 10: fixed notation unless it is more than 10 characters wider.
+  s <- .ob_format_numbers(cutpoints)
+  sprintf("(%s;%s]", c("-Inf", s), c(s, "+Inf"))
+}
+
+
+# Numbers of bin labels: 15 significant digits, raised to 17 when two
+# distinct values would print alike; fixed notation unless it is more than
+# 10 characters wider than scientific.
+.ob_format_numbers <- function(v) {
   fmt <- function(d) {
-    vapply(cutpoints, format, character(1),
+    vapply(v, format, character(1),
       digits = d, drop0trailing = TRUE, trim = TRUE, scientific = 10L
     )
   }
@@ -1462,7 +1539,32 @@ obwoe <- function(data,
     s <- fmt(d)
     if (!anyDuplicated(s)) break
   }
-  sprintf("(%s;%s]", c("-Inf", s), c(s, "+Inf"))
+  s
+}
+
+
+# Each number with the fewest significant digits (15 to 17) that read back
+# as the identical double, so that the text identifies the value exactly.
+.ob_format_exact <- function(v) {
+  out <- character(length(v))
+  for (i in seq_along(v)) {
+    for (d in 15:17) {
+      out[i] <- format(v[i],
+        digits = d, drop0trailing = TRUE, trim = TRUE, scientific = 10L
+      )
+      if (identical(as.numeric(out[i]), v[i])) break
+    }
+  }
+  out
+}
+
+
+# Labels of the special-value bins, "special:<value>", exact for each code.
+.ob_special_labels <- function(values) {
+  if (length(values) == 0L) {
+    return(character(0))
+  }
+  paste0("special:", .ob_format_exact(as.numeric(values)))
 }
 
 
@@ -1494,6 +1596,10 @@ obwoe <- function(data,
 #' @param algorithm Algorithm id, used in error messages.
 #' @param n_classes Number of target classes; three or more give bins x
 #'   classes matrices.
+#' @param special Special codes of a numerical feature: a list with the
+#'   sorted codes \code{values} and, per row, the index \code{id} of the code
+#'   the row equals (\code{0} for none), as \code{.ob_prepare_feature()}
+#'   returns it. Rows of special values are \code{NA} in \code{x}.
 #'
 #' @details
 #' The partition is read from the engine output and never changed:
@@ -1501,27 +1607,34 @@ obwoe <- function(data,
 #' \code{cutpoints}, categorical bins the level sets of the labels split by
 #' \code{bin_separator}. A result whose bins do not match its cut points, or
 #' whose labels do not partition the training levels, is an internal error.
-#' Counts are recounted from \code{x} and \code{y}; a missing-value bin
-#' labeled \code{"NA"} is appended last when \code{x} has missing values.
+#' Counts are recounted from \code{x} and \code{y}; one bin per special
+#' code present in the rows, labeled \code{"special:<value>"} in increasing
+#' order of value, follows the engine's bins, and a missing-value bin labeled
+#' \code{"NA"} is appended last when \code{x} has missing values.
 #' WoE and IV follow the reporting convention (\code{.ob_woe_iv()}) over all
 #' \eqn{J} bins, one class against the rest for a multinomial target, and
 #' \code{total_iv} is their sum (over bins and classes). The engine's own
 #' values are kept as \code{woe_engine}, \code{iv_engine} and
 #' \code{total_iv_engine}; the engine fields of
 #' \code{.ob_engine_bin_fields()} pass through with \code{NA} for the
-#' missing-value bin.
+#' special-value and missing-value bins.
 #'
 #' @return The finalized result.
 #' @keywords internal
 #' @noRd
 .ob_finalize_bins <- function(result, x, y, feat_type, control,
-                              algorithm = "", n_classes = 2L) {
+                              algorithm = "", n_classes = 2L, special = NULL) {
   a <- .ob_control_value(control, "woe_smoothing")
   sep <- .ob_control_value(control, "bin_separator")
   multi <- n_classes > 2L
-  miss <- is.na(x)
-  xo <- x[!miss]
-  yo <- y[!miss]
+  sid <- if (is.null(special)) integer(length(x)) else as.integer(special$id)
+  # Special codes present in the rows, in increasing order of value.
+  sp_present <- which(tabulate(sid, length(special$values)) > 0L)
+  sp_values <- as.numeric(special$values)[sp_present]
+  S <- length(sp_present)
+  miss <- is.na(x) & sid == 0L
+  regular <- !is.na(x)
+  xo <- x[regular]
   J0 <- length(result$bin)
 
   # Partition of the non-missing rows, as scoring will apply it.
@@ -1564,16 +1677,25 @@ obwoe <- function(data,
     idx <- owner[match(xo, keys)]
   }
 
-  # Recount every bin, then the missing-value bin, from the raw rows.
+  # Recount every bin, then the special-value and missing-value bins, from
+  # the raw rows.
   has_na <- any(miss)
-  J <- J0 + has_na
+  J <- J0 + S + has_na
   bin_of <- integer(length(x))
-  bin_of[!miss] <- idx
+  bin_of[regular] <- idx
+  if (S > 0L) {
+    is_sp <- sid > 0L
+    bin_of[is_sp] <- J0 + match(sid[is_sp], sp_present)
+  }
   bin_of[miss] <- J
   count <- tabulate(bin_of, J)
 
-  pad <- function(v) if (has_na) c(v, NA) else v
-  pad_rows <- function(m) if (has_na) rbind(m, NA) else m
+  # Engine fields have no value in the bins the engine did not see.
+  n_extra <- S + has_na
+  pad <- function(v) c(v, rep(NA, n_extra))
+  pad_rows <- function(m) {
+    if (n_extra == 0L) m else rbind(m, matrix(NA, n_extra, ncol(m)))
+  }
 
   # Engine values, kept beside the reported ones (NA in the missing-value
   # bin); the engine total is its scalar total_iv, else the sum of its IV.
@@ -1604,7 +1726,7 @@ obwoe <- function(data,
 
   out <- result
   out$id <- seq_len(J)
-  out$bin <- c(labels, if (has_na) "NA")
+  out$bin <- c(labels, .ob_special_labels(sp_values), if (has_na) "NA")
   out$count <- count
   if (multi) {
     cc <- vapply(seq_len(n_classes), function(k) {
@@ -1646,7 +1768,19 @@ obwoe <- function(data,
       out[[f]] <- pad(v)
     }
   }
-  out$is_na_bin <- c(rep(FALSE, J0), if (has_na) TRUE)
+  out$is_na_bin <- c(rep(FALSE, J0 + S), if (has_na) TRUE)
+  out$is_special_bin <- c(rep(FALSE, J0), rep(TRUE, S), if (has_na) FALSE)
+  out$special_value <- c(rep(NA_real_, J0), sp_values, if (has_na) NA_real_)
+  out
+}
+
+
+# Bins outside the engine's partition: the missing-value bin and the
+# special-value bins (results without is_special_bin have none).
+.ob_set_aside_bins <- function(res) {
+  out <- as.logical(res$is_na_bin)
+  sp <- res$is_special_bin
+  if (length(sp) == length(out)) out <- out | as.logical(sp)
   out
 }
 
@@ -1686,11 +1820,12 @@ obwoe <- function(data,
 #' @param n_classes Number of target classes.
 #'
 #' @details
-#' Bin sizes are shares of the non-missing rows of the feature, the rows the
-#' engine binned; the size checks skip the missing-value bin. Event rates are compared as
+#' Bin sizes are shares of the rows the engine binned (neither missing nor
+#' special); the size checks skip the missing-value and special-value bins.
+#' Event rates are compared as
 #' exact fractions \eqn{b_j / n_j}. \code{monotonic},
 #' \code{n_monotonic_violations} and the trend check apply to numerical
-#' features with a binary target and use the non-empty, non-missing bins in
+#' features with a binary target and use the non-empty engine bins in
 #' cut order. A violation is an adjacent step against the overall direction,
 #' the direction from the first to the last of those bins (ascending when
 #' their rates are equal). \code{n_equal_adjacent} counts adjacent bins with
@@ -1699,7 +1834,8 @@ obwoe <- function(data,
 #' distinct rates).
 #'
 #' @return A list with \code{below_cutoff} (logical, one per bin, always
-#'   \code{FALSE} for the missing-value bin), \code{trend_met} (\code{NA}
+#'   \code{FALSE} for the missing-value and special-value bins),
+#'   \code{trend_met} (\code{NA}
 #'   when no trend is checked) and \code{summary}, a list of the summary
 #'   columns.
 #' @keywords internal
@@ -1710,9 +1846,9 @@ obwoe <- function(data,
   trend <- .ob_control_value(control, "monotonic_trend")
   multi <- n_classes > 2L
   count <- as.numeric(res$count)
-  in_order <- !as.logical(res$is_na_bin)
+  in_order <- !.ob_set_aside_bins(res)
   cnt <- count[in_order]
-  # Sizes are shares of the non-missing rows, the population the engine binned.
+  # Sizes are shares of the rows the engine binned.
   n <- sum(cnt)
   below <- in_order & count / n < cutoff
   n_bins <- sum(in_order)
@@ -1789,17 +1925,19 @@ obwoe <- function(data,
 #' @param fin Its finalized result.
 #' @param feat_type \code{"numerical"} or \code{"categorical"}.
 #' @param control A \code{control.obwoe()} object.
-#' @param min_bins Smallest number of non-missing bins to keep.
+#' @param min_bins Smallest number of engine bins to keep.
 #' @param n_classes Number of target classes.
 #'
 #' @details
-#' While more than \code{min_bins} non-missing bins remain and one holds less
-#' than \code{bin_cutoff} of the non-missing rows, the smallest such bin (the first one
+#' While more than \code{min_bins} engine bins remain and one holds less
+#' than \code{bin_cutoff} of the rows the engine binned, the smallest such
+#' bin (the first one
 #' on ties) is merged into the bin whose class shares are closest (total
 #' variation distance, which is the absolute difference of event rates for a
 #' binary target): one of its two neighbors for a numerical feature, any
-#' other non-missing bin for a categorical one. Ties go to the smaller bin,
-#' then to the earlier one. The missing-value bin is never merged. Merging
+#' other engine bin for a categorical one. Ties go to the smaller bin,
+#' then to the earlier one. The missing-value and special-value bins are
+#' never merged. Merging
 #' drops the cut point between the two bins, or joins the two level sets.
 #' Engine per-bin values of merged bins become \code{NA}; the engine total
 #' IV is kept.
@@ -1812,9 +1950,9 @@ obwoe <- function(data,
                                  n_classes = 2L) {
   cutoff <- .ob_control_value(control, "bin_cutoff")
   sep <- .ob_control_value(control, "bin_separator")
-  keep <- which(!as.logical(fin$is_na_bin))
+  keep <- which(!.ob_set_aside_bins(fin))
   J0 <- length(keep)
-  # Share of the non-missing rows, as in .ob_constraint_check().
+  # Share of the rows the engine binned, as in .ob_constraint_check().
   n <- sum(fin$count[keep])
   cc <- if (n_classes > 2L) {
     as.matrix(fin$class_counts)[keep, , drop = FALSE]
@@ -2003,7 +2141,7 @@ obwoe <- function(data,
 }
 
 
-#' Missing-value bin and pooled-level bin of a fitted feature
+#' Missing-value, special-value and pooled-level bins of a fitted feature
 #'
 #' @param res One feature of an \code{obwoe} object, or a stored
 #'   \code{step_obwoe} result.
@@ -2011,22 +2149,32 @@ obwoe <- function(data,
 #'
 #' @details
 #' Results that carry \code{is_na_bin} are "flagged": their missing-value bin
-#' is the one it marks, and their pooled-level bin is the bin whose
-#' categories include \code{other_label}. Results without the field use the
-#' label-based rules of the scoring functions.
+#' is the one it marks, their special-value bins those \code{is_special_bin}
+#' marks (none when the field is absent), and their pooled-level bin is the
+#' bin whose categories include \code{other_label}. Results without
+#' \code{is_na_bin} use the label-based rules of the scoring functions and
+#' have no special-value bins.
 #'
 #' @return A list with \code{flagged} (logical), \code{na} and \code{other}
-#'   (bin indices, \code{NA} when absent).
+#'   (bin indices, \code{NA} when absent), \code{special} (bin indices) and
+#'   \code{special_value} (their codes).
 #' @keywords internal
 #' @noRd
 .ob_special_bins <- function(res, sep) {
   flag <- res$is_na_bin
-  if (is.null(flag) || length(flag) != length(res$bin)) {
-    return(list(flagged = FALSE, na = NA_integer_, other = NA_integer_))
+  k <- length(res$bin)
+  if (is.null(flag) || length(flag) != k) {
+    return(list(
+      flagged = FALSE, na = NA_integer_, other = NA_integer_,
+      special = integer(0), special_value = numeric(0)
+    ))
   }
   flag <- as.logical(flag)
   na <- which(flag)
   na <- if (length(na) > 0L) na[1L] else NA_integer_
+  sp <- res$is_special_bin
+  sp <- if (length(sp) == k) which(as.logical(sp)) else integer(0)
+  sv <- if (length(sp) > 0L) as.numeric(res$special_value)[sp] else numeric(0)
   other <- NA_integer_
   lab <- res$other_label
   if (identical(res$type, "categorical") && length(lab) == 1L && !is.na(lab)) {
@@ -2034,7 +2182,33 @@ obwoe <- function(data,
     hit <- which(!flag & vapply(parts, function(p) lab %in% p, logical(1)))
     if (length(hit) > 0L) other <- hit[1L]
   }
-  list(flagged = TRUE, na = na, other = other)
+  list(flagged = TRUE, na = na, other = other, special = sp, special_value = sv)
+}
+
+
+#' Interval, special-value and missing-value bins of a numerical result
+#'
+#' @param res One numerical feature of an \code{obwoe} object, a stored
+#'   \code{step_obwoe} result, or an \code{obwoe_sql()} specification.
+#'
+#' @details
+#' Flagged results (see \code{.ob_special_bins()}) read the flags; other
+#' results have no special-value bins, and their missing-value bin is a
+#' trailing bin found by \code{.ob_numeric_na_bin()}.
+#'
+#' @return A list with \code{interval} (indices of the bins of the
+#'   intervals of \code{cutpoints}, in order), \code{special},
+#'   \code{special_value} and \code{na} (index or \code{NA}).
+#' @keywords internal
+#' @noRd
+.ob_numeric_layout <- function(res) {
+  k <- length(res$bin)
+  sp <- .ob_special_bins(res, "%;%")
+  na <- if (sp$flagged) sp$na else .ob_numeric_na_bin(res$bin, res$cutpoints)
+  list(
+    interval = setdiff(seq_len(k), c(sp$special, na)),
+    special = sp$special, special_value = sp$special_value, na = na
+  )
 }
 
 
@@ -2048,8 +2222,9 @@ obwoe <- function(data,
 #'   pooled-level bin.
 #'
 #' @details
-#' Numerical values map to the intervals \code{(lower, upper]} of the cut
-#' points. Categorical values map to the bin listing them; a category in no
+#' Numerical values equal to the code of a special-value bin map to that bin;
+#' the others map to the intervals \code{(lower, upper]} of the cut points.
+#' Categorical values map to the bin listing them; a category in no
 #' bin (pooled at fit time or unseen) maps to the pooled-level bin. Missing
 #' values, and the categorical level \code{"NA"}, map to the missing-value
 #' bin.
@@ -2068,12 +2243,16 @@ obwoe <- function(data,
   if (identical(res$type, "numerical")) {
     v <- if (is.factor(vals)) as.numeric(as.character(vals)) else as.numeric(vals)
     miss <- is.na(v)
+    keep <- setdiff(keep, sp$special)
     cp <- res$cutpoints
     cp <- if (is.null(cp)) numeric(0) else sort(unique(as.numeric(cp)))
     if (length(cp) + 1L != length(keep)) {
       return(NULL)
     }
     idx <- keep[.ob_interval_index(v, cp)]
+    # Exact equality with a special code comes before the intervals.
+    hit <- match(v, sp$special_value)
+    idx[!is.na(hit)] <- sp$special[hit[!is.na(hit)]]
     unseen <- rep(FALSE, length(v))
   } else {
     x <- enc2utf8(as.character(vals))
@@ -2530,7 +2709,8 @@ obwoe <- function(data,
 #' and optimization limits.
 #'
 #' @param bin_cutoff Numeric value in \eqn{(0, 1)} specifying the minimum
-#'   proportion of the non-missing observations that a bin should contain.
+#'   proportion of the observations the engine bins (neither missing nor
+#'   special) that a bin should contain.
 #'   Engines aim for it in their own ways and some return smaller bins;
 #'   \code{\link{obwoe}} reports such bins (see "Binning constraints" there)
 #'   and merges them when \code{enforce_constraints = TRUE}. Serves as a
@@ -2586,8 +2766,8 @@ obwoe <- function(data,
 #'
 #' @param woe_smoothing Single finite number \eqn{a \ge 0}. Smoothing
 #'   constant of the reported WoE and IV. With \eqn{b_j} events and
-#'   \eqn{g_j} non-events in bin \eqn{j} of \eqn{J} (the missing-value bin
-#'   included), \eqn{B = \sum b_j} and \eqn{G = \sum g_j},
+#'   \eqn{g_j} non-events in bin \eqn{j} of \eqn{J} (the special-value and
+#'   missing-value bins included), \eqn{B = \sum b_j} and \eqn{G = \sum g_j},
 #'   \eqn{p_j = (b_j + a)/(B + aJ)}, \eqn{q_j = (g_j + a)/(G + aJ)},
 #'   \eqn{WoE_j = \ln(p_j/q_j)} and \eqn{IV_j = (p_j - q_j) WoE_j}. The
 #'   value 0 gives the unsmoothed definition: a bin without events or
@@ -2606,15 +2786,15 @@ obwoe <- function(data,
 #'   Default is 20.
 #'
 #' @param enforce_constraints Single logical. If \code{TRUE}, after the
-#'   engine returns, the smallest non-missing bin holding less than
-#'   \code{bin_cutoff} of the non-missing rows (the first one on ties) is
-#'   merged into
-#'   the bin with the closest event rate: one of its two neighbors for a
+#'   engine returns, the smallest engine bin holding less than
+#'   \code{bin_cutoff} of the rows the engine binned (the first one on ties)
+#'   is merged into the bin with the closest event rate: one of its two neighbors for a
 #'   numerical feature, any other bin for a categorical one. Ties go to the
 #'   smaller bin, then to the earlier one; for a multinomial target the
 #'   distance is the total variation distance between the class shares. This
 #'   repeats until no bin is below the cutoff or \code{min_bins} bins remain.
-#'   The missing-value bin is never merged. A merge drops the cut point
+#'   The special-value and missing-value bins are never merged. A merge
+#'   drops the cut point
 #'   between the two bins (numerical) or joins their level sets
 #'   (categorical); labels, counts, WoE and IV are then recomputed, the
 #'   engine's per-bin values (\code{woe_engine}, \code{iv_engine} and the
@@ -2622,6 +2802,20 @@ obwoe <- function(data,
 #'   keeps the engine's total, and the number of merges is reported as
 #'   \code{n_post_merges}. \code{FALSE} (default) keeps the engine's
 #'   partition.
+#'
+#' @param special_values Special codes of numerical features, such as
+#'   \code{-1} for "not applicable" or \code{999999} for "not informed".
+#'   \code{NULL} (default) declares none; a numeric vector declares the same
+#'   codes for every numerical feature; a named list of numeric vectors
+#'   declares codes per feature (features not named get none); a named
+#'   vector is an error. Codes must be finite, not missing and distinct; the names of a list must be features
+#'   of the \code{obwoe()} call, and naming a categorical feature is an
+#'   error (a numeric vector is not applied to categorical features). Rows
+#'   whose value equals a code (exact equality of doubles) are set aside
+#'   before the engine runs, like missing values, and each code present in
+#'   the data gets a bin of its own, labeled \code{"special:<value>"}, that
+#'   is never merged. See "Missing and special values" in
+#'   \code{\link{obwoe}}.
 #'
 #' @param ... Not used. Any argument not listed above is an error; arguments
 #'   of a specific engine go through \code{obwoe(algorithm_args = list(...))}.
@@ -2736,6 +2930,7 @@ control.obwoe <- function(bin_cutoff = 0.05,
                           woe_smoothing = 0.5,
                           min_level_count = 20L,
                           enforce_constraints = FALSE,
+                          special_values = NULL,
                           ...) {
   # `...` exists only to name unknown arguments in the error message. Names
   # are read from the call itself so that partial names (e.g. `bin_cut`) are
@@ -2791,6 +2986,7 @@ control.obwoe <- function(bin_cutoff = 0.05,
     min = 0
   )
   .ob_check_flag(enforce_constraints, "enforce_constraints")
+  special_values <- .ob_check_special_values(special_values)
 
   ctrl <- list(
     bin_cutoff = as.numeric(bin_cutoff),
@@ -2802,7 +2998,8 @@ control.obwoe <- function(bin_cutoff = 0.05,
     monotonic_trend = monotonic_trend,
     woe_smoothing = as.numeric(woe_smoothing),
     min_level_count = min_level_count,
-    enforce_constraints = enforce_constraints
+    enforce_constraints = enforce_constraints,
+    special_values = special_values
   )
 
   class(ctrl) <- "obwoe_control"
@@ -2827,6 +3024,87 @@ control.obwoe <- function(bin_cutoff = 0.05,
     )
   }
   as.integer(x)
+}
+
+# Special codes: NULL, a numeric vector, or a named list of numeric vectors.
+# Each vector is returned as distinct finite doubles in increasing order.
+.ob_check_special_values <- function(x) {
+  if (is.null(x)) {
+    return(NULL)
+  }
+  check_codes <- function(v, where) {
+    if (is.null(v)) {
+      return(numeric(0))
+    }
+    if (!is.numeric(v) || is.factor(v) || is.list(v)) {
+      stop(sprintf("'special_values'%s must be numeric.", where), call. = FALSE)
+    }
+    v <- as.numeric(v)
+    if (anyNA(v) || !all(is.finite(v))) {
+      stop(sprintf(
+        "'special_values'%s must be finite numbers (no NA, NaN or Inf).", where
+      ), call. = FALSE)
+    }
+    if (anyDuplicated(v)) {
+      stop(sprintf("'special_values'%s must not repeat a value.", where),
+        call. = FALSE
+      )
+    }
+    sort(v)
+  }
+  if (is.list(x)) {
+    nm <- names(x)
+    if (length(x) > 0L &&
+      (is.null(nm) || anyNA(nm) || any(!nzchar(nm)))) {
+      stop("A 'special_values' list must name every element by feature.",
+        call. = FALSE
+      )
+    }
+    if (anyDuplicated(nm)) {
+      stop("A 'special_values' list must name each feature once.", call. = FALSE)
+    }
+    out <- lapply(nm, function(f) check_codes(x[[f]], sprintf("[['%s']]", f)))
+    names(out) <- nm
+    return(out)
+  }
+  # Names on a vector would be dropped; per-feature codes need a list.
+  if (!is.null(names(x))) {
+    stop(paste(
+      "A named 'special_values' vector is ambiguous: use list(<feature> = <codes>)",
+      "for per-feature codes, or an unnamed vector for every numerical feature."
+    ), call. = FALSE)
+  }
+  check_codes(x, "")
+}
+
+# Special codes of each feature of an obwoe() call: a named list with one
+# numeric vector per feature (empty for none).
+.ob_feature_specials <- function(special_values, features, feat_types) {
+  out <- stats::setNames(rep(list(numeric(0)), length(features)), features)
+  if (is.null(special_values)) {
+    return(out)
+  }
+  num <- features[feat_types == "numerical"]
+  if (!is.list(special_values)) {
+    out[num] <- list(as.numeric(special_values))
+    return(out)
+  }
+  unknown <- setdiff(names(special_values), features)
+  if (length(unknown) > 0L) {
+    stop(sprintf(
+      "'special_values' names feature(s) not binned in this call: %s.",
+      paste(unknown, collapse = ", ")
+    ), call. = FALSE)
+  }
+  cat_named <- intersect(names(special_values), features[feat_types != "numerical"])
+  if (length(cat_named) > 0L) {
+    stop(sprintf(
+      "'special_values' apply to numerical features only; categorical: %s.",
+      paste(cat_named, collapse = ", ")
+    ), call. = FALSE)
+  }
+  out[names(special_values)] <- lapply(special_values, as.numeric)
+  out
 }
 
 # Single TRUE or FALSE.
@@ -3427,10 +3705,10 @@ plot.obwoe <- function(x, type = c("iv", "woe", "bins"),
       )
       legend("topright", legend = cls, fill = pal, border = NA, bty = "n", cex = 0.7)
     } else {
-      # Colors by WoE sign; the missing-value bin is gray.
+      # Colors by WoE sign; the missing-value and special-value bins are gray.
       colors <- ifelse(woe >= 0, "#4CAF50", "#F44336")
       if (length(res$is_na_bin) == length(woe)) {
-        colors[as.logical(res$is_na_bin)] <- "gray60"
+        colors[.ob_set_aside_bins(res)] <- "gray60"
       }
       barplot(woe,
         names.arg = bins,
@@ -3585,7 +3863,9 @@ plot.obwoe <- function(x, type = c("iv", "woe", "bins"),
 #' \strong{Numerical Features}:
 #' Observations are assigned to bins based on cutpoints stored in the
 #' \code{obwoe} object, with intervals \eqn{(a_i, a_{i+1}]} where
-#' \eqn{a_0 = -\infty} and \eqn{a_k = +\infty}.
+#' \eqn{a_0 = -\infty} and \eqn{a_k = +\infty}. A value equal to the code
+#' of a special-value bin (see \code{special_values} in
+#' \code{\link{control.obwoe}}) is assigned to that bin instead.
 #'
 #' \strong{Categorical Features}:
 #' Categories are matched directly to bin labels. A category in no bin
@@ -4089,6 +4369,7 @@ obwoe_apply <- function(data,
 #'   \code{pos_count} \tab \eqn{n_{i,1}} \tab Event count (Bad, target=1) \cr
 #'   \code{neg_count} \tab \eqn{n_{i,0}} \tab Non-event count (Good, target=0) \cr
 #'   \code{is_na_bin} \tab - \tab \code{TRUE} for the missing-value bin \cr
+#'   \code{is_special_bin} \tab - \tab \code{TRUE} for a special-value bin \cr
 #'   \code{pos_rate} \tab \eqn{n_{i,1} / n_i} \tab Event rate (Bad rate) in bin \cr
 #'   \code{neg_rate} \tab \eqn{n_{i,0} / n_i} \tab Non-event rate (Good rate) \cr
 #'   \code{pos_pct} \tab \eqn{n_{i,1} / N_1} \tab Distribution of events \cr
@@ -4335,7 +4616,7 @@ obwoe_gains <- function(obj,
     rb <- .ob_reported_bins(res, summ_iv)
     gt <- .build_gains_table(rb$bin, rb$count, rb$count_pos, rb$count_neg,
       rb$woe, sort_by, rb$id,
-      iv = rb$iv, is_na_bin = rb$is_na_bin
+      iv = rb$iv, is_na_bin = rb$is_na_bin, is_special_bin = rb$is_special_bin
     )
     total_iv <- rb$total_iv
     rank_score <- NULL
@@ -4472,13 +4753,15 @@ obwoe_gains <- function(obj,
     # Create id vector for data.frame case (sequential ordering)
     id <- seq_along(bins)
 
-    # A "<feature>_bin" column labels the missing-value bin "NA".
+    # A "<feature>_bin" column labels the missing-value bin "NA" and the
+    # special-value bins "special:<value>".
     bin_col <- identical(group_col, paste0(feature, "_bin"))
     na_group <- if (bin_col) {
       as.character(bins) == "NA"
     } else {
       rep(FALSE, length(bins))
     }
+    sp_group <- bin_col & startsWith(as.character(bins), "special:")
 
     # Score that ranks the groups for AUC and KS: for bin labels the deployed
     # "<feature>_woe" of the bin (else the in-sample WoE from the counts), the
@@ -4508,7 +4791,7 @@ obwoe_gains <- function(obj,
 
     # Pass aggregated vectors to builder
     gt <- .build_gains_table(bins, counts, pos_counts, neg_counts, woe, sort_by, id,
-      iv = wi$iv, is_na_bin = na_group
+      iv = wi$iv, is_na_bin = na_group, is_special_bin = sp_group
     )
     total_iv <- sum(wi$iv)
   } else {
@@ -4547,7 +4830,8 @@ obwoe_gains <- function(obj,
 
 #' @keywords internal
 .build_gains_table <- function(bins, counts, pos_counts, neg_counts, woe, sort_by, id,
-                               iv = NULL, is_na_bin = rep(FALSE, length(bins))) {
+                               iv = NULL, is_na_bin = rep(FALSE, length(bins)),
+                               is_special_bin = rep(FALSE, length(bins))) {
   # 1. Create Temporary Data Frame for Safe Sorting
   # ---------------------------------------------#
   df <- data.frame(
@@ -4558,6 +4842,7 @@ obwoe_gains <- function(obj,
     neg_count = neg_counts,
     woe = woe,
     is_na_bin = as.logical(is_na_bin),
+    is_special_bin = as.logical(is_special_bin),
     stringsAsFactors = FALSE # Avoid converting bins to factors prematurely
   )
   # Fitted per-bin IV, sorted with its bin; NULL computes it from 'woe'.

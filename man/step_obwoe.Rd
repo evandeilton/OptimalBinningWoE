@@ -140,7 +140,9 @@ levels. Default is 0.}
 \code{\link{control.obwoe}}. These provide fine-grained control over
 algorithm behavior such as convergence thresholds and maximum pre-bins.
 Parameters specified directly in \code{step_obwoe()} (e.g.,
-\code{bin_cutoff}) take precedence over values in this list.}
+\code{bin_cutoff}) take precedence over values in this list. A
+\code{special_values} list names selected numerical variables; naming
+another variable is an error at \code{prep()}.}
 
 \item{monotonic_trend}{Character string passed to
 \code{\link{control.obwoe}(monotonic_trend = )}: \code{"engine"}
@@ -225,7 +227,8 @@ During \code{bake()}, observations are mapped to bins learned during
 
 \itemize{
   \item \strong{Numerical variables}: Values are assigned to bins based on
-    the learned cutpoints using interval notation.
+    the learned cutpoints using interval notation. A value equal to the
+    code of a special-value bin goes to that bin instead.
   \item \strong{Categorical variables}: Categories are matched to their
     corresponding bins. Levels pooled at \code{prep()} (see
     \code{min_level_count} in \code{\link{control.obwoe}}) and categories

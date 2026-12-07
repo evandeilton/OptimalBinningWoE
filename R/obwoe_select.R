@@ -355,6 +355,7 @@
   woe <- rb$woe[ord]
   iv <- rb$iv[ord]
   is_na_bin <- rb$is_na_bin[ord]
+  is_special_bin <- rb$is_special_bin[ord]
   id <- rb$id[ord]
 
   n_obs <- sum(cnt)
@@ -381,9 +382,9 @@
 
   # Discrimination of the deployed score, the reported WoE (NA bin included).
   disc <- .ob_auc_ks_binned(pos, neg, woe)
-  # The missing-value bin has no place in the order of the bins, so the
-  # monotonicity checks skip it.
-  in_order <- !is_na_bin
+  # The missing-value and special-value bins have no place in the order of
+  # the bins, so the monotonicity checks skip them.
+  in_order <- !is_na_bin & !is_special_bin
   mono_rate <- .ob_monotonicity(pos_rate[in_order])
   mono_woe <- .ob_monotonicity(woe[in_order])
 
@@ -433,12 +434,12 @@
   cats <- rep(NA_character_, k)
 
   if (identical(base_row$type, "numerical")) {
-    # The missing-value bin has no interval.
+    # The missing-value and special-value bins have no interval.
     cp <- res$cutpoints
     cp <- if (is.null(cp)) numeric(0) else sort(unique(as.numeric(cp)))
-    if (length(cp) + 1L == sum(!is_na_bin)) {
-      lower[!is_na_bin] <- c(-Inf, cp)
-      upper[!is_na_bin] <- c(cp, Inf)
+    if (length(cp) + 1L == sum(in_order)) {
+      lower[in_order] <- c(-Inf, cp)
+      upper[in_order] <- c(cp, Inf)
     }
   } else {
     # Categories are reported exactly as the algorithm merged them; no
@@ -471,6 +472,7 @@
       n_categories = n_cat,
       categories = cats,
       is_na_bin = is_na_bin,
+      is_special_bin = is_special_bin,
       woe_model = woe
     ),
     gains
@@ -603,10 +605,11 @@
 #'     \code{bin_id}, \code{bin} \tab Bin position and label \cr
 #'     \code{bin_lower}, \code{bin_upper} \tab Interval bounds of a numerical
 #'       bin, on the half-open convention \eqn{(lower, upper]}; \code{NA} for
-#'       the missing-value bin \cr
+#'       the missing-value and special-value bins \cr
 #'     \code{n_categories}, \code{categories} \tab Categories merged into a
 #'       categorical bin \cr
 #'     \code{is_na_bin} \tab \code{TRUE} for the missing-value bin \cr
+#'     \code{is_special_bin} \tab \code{TRUE} for a special-value bin \cr
 #'     \code{woe_model} \tab The fitted WoE, the value applied by
 #'       \code{\link{obwoe_apply}} (equal to \code{woe}) \cr
 #'     \code{ks_bin} \tab Cumulative KS \emph{at} this bin (the gains-table
@@ -665,8 +668,9 @@
 #' the WoE actually applied by the algorithm is reported separately in
 #' \code{woe_monotonic}.
 #'
-#' The missing-value bin (\code{is_na_bin}) has no place in the bin order
-#' and is left out of the monotonicity checks.
+#' The missing-value bin (\code{is_na_bin}) and the special-value bins
+#' (\code{is_special_bin}) have no place in the bin order and are left out of
+#' the monotonicity checks.
 #'
 #' For numerical variables the bin sequence is intrinsic (ordered intervals),
 #' making monotonicity a genuine constraint. For nominal categorical variables

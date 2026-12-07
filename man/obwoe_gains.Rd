@@ -148,6 +148,7 @@ model should show monotonically increasing event rates as risk score increases.
   \code{pos_count} \tab \eqn{n_{i,1}} \tab Event count (Bad, target=1) \cr
   \code{neg_count} \tab \eqn{n_{i,0}} \tab Non-event count (Good, target=0) \cr
   \code{is_na_bin} \tab - \tab \code{TRUE} for the missing-value bin \cr
+  \code{is_special_bin} \tab - \tab \code{TRUE} for a special-value bin \cr
   \code{pos_rate} \tab \eqn{n_{i,1} / n_i} \tab Event rate (Bad rate) in bin \cr
   \code{neg_rate} \tab \eqn{n_{i,0} / n_i} \tab Non-event rate (Good rate) \cr
   \code{pos_pct} \tab \eqn{n_{i,1} / N_1} \tab Distribution of events \cr
