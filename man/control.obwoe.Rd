@@ -20,10 +20,12 @@ control.obwoe(
 }
 \arguments{
 \item{bin_cutoff}{Numeric value in \eqn{(0, 1)} specifying the minimum
-proportion of total observations that a bin must contain. Bins with
-fewer observations are merged with adjacent bins. Serves as a regularization
-mechanism to prevent overfitting and ensure statistical stability of
-WoE estimates. Recommended range: 0.02 to 0.10 for numerical features. For
+proportion of the non-missing observations that a bin should contain.
+Engines aim for it in their own ways and some return smaller bins;
+\code{\link{obwoe}} reports such bins (see "Binning constraints" there)
+and merges them when \code{enforce_constraints = TRUE}. Serves as a
+regularization mechanism to prevent overfitting and ensure statistical
+stability of WoE estimates. Recommended range: 0.02 to 0.10 for numerical features. For
 categorical features with many levels the default can cost predictive
 power: compare lower values on held-out data (see Details).
 Default is 0.05 (5\%).}
@@ -95,12 +97,21 @@ Default is 20.}
 
 \item{enforce_constraints}{Single logical. If \code{TRUE}, after the
 engine returns, the smallest non-missing bin holding less than
-\code{bin_cutoff} of the rows is merged into its neighbor (numerical
-features) or into the bin with the closest event rate (categorical
-features), repeatedly, until no bin is below the cutoff or
-\code{min_bins} bins remain; counts, WoE and IV are then recomputed and
-the number of merges is reported as \code{n_post_merges}. \code{FALSE}
-(default) keeps the engine's partition.}
+\code{bin_cutoff} of the non-missing rows (the first one on ties) is
+merged into
+the bin with the closest event rate: one of its two neighbors for a
+numerical feature, any other bin for a categorical one. Ties go to the
+smaller bin, then to the earlier one; for a multinomial target the
+distance is the total variation distance between the class shares. This
+repeats until no bin is below the cutoff or \code{min_bins} bins remain.
+The missing-value bin is never merged. A merge drops the cut point
+between the two bins (numerical) or joins their level sets
+(categorical); labels, counts, WoE and IV are then recomputed, the
+engine's per-bin values (\code{woe_engine}, \code{iv_engine} and the
+other engine fields) are \code{NA} for merged bins, \code{total_iv_engine}
+keeps the engine's total, and the number of merges is reported as
+\code{n_post_merges}. \code{FALSE} (default) keeps the engine's
+partition.}
 
 \item{...}{Not used. Any argument not listed above is an error; arguments
 of a specific engine go through \code{obwoe(algorithm_args = list(...))}.}

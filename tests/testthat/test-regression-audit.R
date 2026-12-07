@@ -623,7 +623,11 @@ test_that("obwoe() rejects a binary-only algorithm against a multinomial target"
   n <- 500
   df <- data.frame(x = rnorm(n), y = sample(0:2, n, replace = TRUE))
 
-  res <- obwoe(df, target = "y", feature = "x", algorithm = "mob")
+  expect_warning(
+    res <- obwoe(df, target = "y", feature = "x", algorithm = "mob"),
+    "Binning failed for 1 feature\\(s\\): x \\(Algorithm 'mob' does not support a multinomial target\\)\\.",
+    class = "obwoe_binning_failed"
+  )
   expect_true(res$summary$error)
   expect_match(res$results$x$error, "does not support a multinomial target")
 

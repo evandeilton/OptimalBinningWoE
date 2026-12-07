@@ -329,16 +329,28 @@ test_that("multinomial fits: clear gains error, working summary, print and plots
   expect_no_error(plot(m, type = "bins", feature = "x"))
 })
 
-test_that("tidy() carries the multinomial IV matrix", {
+test_that("step_obwoe() stops on a multinomial outcome; obwoe() keeps the IV matrix", {
   set.seed(1)
   n <- 600
-  d <- data.frame(x = rnorm(n))
+  d <- data.frame(x = rnorm(n), v = sample(c("a", "b", "c"), n, TRUE))
   d$y <- factor(as.integer(cut(d$x + rnorm(n), c(-Inf, -0.5, 0.5, Inf))) - 1L)
-  rec <- step_obwoe(recipes::recipe(y ~ x, data = d), x, outcome = "y", max_bins = 7L)
-  td <- generics::tidy(recipes::prep(rec), number = 1)
-  m <- obwoe(d, "y", "x", max_bins = 7L)
-  expect_identical(dim(td$iv), dim(m$results$x$iv))
-  expect_equal(sum(td$iv), m$results$x$total_iv, tolerance = 1e-12)
+  skip_if_not_installed("recipes")
+  # One numerical and one categorical predictor.
+  for (f in c("x", "v")) {
+    rec <- step_obwoe(recipes::recipe(d[c(f, "y")], y ~ .),
+      recipes::all_predictors(),
+      outcome = "y", max_bins = 7L
+    )
+    expect_error(
+      recipes::prep(rec, training = d[c(f, "y")]),
+      "supports binary outcomes; 'y' has 3 classes",
+      info = f
+    )
+  }
+  m <- quiet_constraints(obwoe(d, "y", "x", max_bins = 7L))
+  r <- m$results$x
+  expect_identical(dim(r$iv), c(length(r$bin), 3L))
+  expect_equal(sum(r$iv), r$total_iv, tolerance = 1e-12)
 })
 
 test_that("an undefined IV is labeled Undefined and counted in printed summaries", {
@@ -537,7 +549,7 @@ test_that("_bin and _woe groupings reproduce the fitted metrics", {
   skip_if_no_german()
   gc <- met_german()
   for (a in c("cm", "jedi", "mob")) {
-    m <- obwoe(gc, "bad", c("duration", "purpose"), algorithm = a)
+    m <- quiet_constraints(obwoe(gc, "bad", c("duration", "purpose"), algorithm = a))
     ap <- obwoe_apply(gc, m)
     for (f in c("duration", "purpose")) {
       lab <- paste(a, f)

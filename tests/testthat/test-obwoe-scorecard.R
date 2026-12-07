@@ -111,10 +111,10 @@ test_that("the binning sees the training rows only", {
   # Reconstruct the split the pipeline used and refit the binning on it.
   set.seed(99)
   idx <- OptimalBinningWoE:::.ob_train_index(df, 0.7, df$target)
-  on_train <- obwoe(df[idx$train, , drop = FALSE],
+  on_train <- quiet_constraints(obwoe(df[idx$train, , drop = FALSE],
     target = "target", feature = sc$candidates
-  )
-  on_full <- obwoe(df, target = "target", feature = sc$candidates)
+  ))
+  on_full <- quiet_constraints(obwoe(df, target = "target", feature = sc$candidates))
 
   cuts <- function(o, f) o$results[[f]]$cutpoints
   f <- sc$final[[1L]]
@@ -351,7 +351,7 @@ test_that("an unavailable engine fails loudly and never substitutes silently", {
   df <- german_credit()
 
   expect_error(
-    obwoe_scorecard(df, target = "target", engine = "lightgbm"),
+    quiet_constraints(obwoe_scorecard(df, target = "target", engine = "lightgbm")),
     "must be one of"
   )
   expect_error(OptimalBinningWoE:::.ob_engine_get("nosuchengine"), "must be one of")
@@ -459,7 +459,9 @@ test_that("an empty shortlist errors with the screening reason", {
   df <- german_credit()
 
   expect_error(
-    obwoe_scorecard(df, target = "target", screening = list(iv_min = 99, iv_max = 100)),
+    quiet_constraints(obwoe_scorecard(df,
+      target = "target", screening = list(iv_min = 99, iv_max = 100)
+    )),
     "rejected every candidate"
   )
 })

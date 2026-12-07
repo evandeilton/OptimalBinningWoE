@@ -1,6 +1,10 @@
 # Rare categorical levels are pooled into "(other)" before the engine runs;
 # sample-size and cardinality warnings.
 
+# The fits below are not about bin sizes: obwoe() runs without the
+# binning-constraints warning, every other warning stays visible.
+obwoe <- function(...) quiet_constraints(OptimalBinningWoE::obwoe(...))
+
 # Categorical algorithms for a binary target.
 pool_algorithms <- function() {
   al <- obwoe_algorithms()
@@ -155,12 +159,12 @@ test_that("step_obwoe bake maps pooled and unseen levels like obwoe_apply", {
   skip_if_not_installed("recipes")
   lc <- pool_lc()
   lc$addr_state <- as.character(lc$addr_state)
-  rec <- recipes::prep(
+  rec <- quiet_constraints(recipes::prep(
     step_obwoe(recipes::recipe(bad ~ addr_state, data = lc), addr_state,
       outcome = "bad", algorithm = "jedi", max_bins = 7
     ),
     training = lc
-  )
+  ))
   fit <- obwoe(lc, "bad", "addr_state", algorithm = "jedi", max_bins = 7)
   nd <- data.frame(addr_state = c("VT", "SD", "WY", "DC", "ZZ", "CA"), bad = 0L)
   baked <- recipes::bake(rec, new_data = nd)
@@ -292,5 +296,12 @@ test_that("step_obwoe prep raises each sample warning once", {
     "Fewer than two distinct non-missing levels remain after pooling levels",
     "with fewer than 20 rows; reported with a single bin: c, e."
   ))
-  expect_length(out$warnings, 2L)
+  unmet <- grep("binning constraints", out$warnings, value = TRUE)
+  expect_identical(unmet, paste(
+    "4 feature(s) do not meet the binning constraints (see summary columns",
+    "min_bin_pct, n_bins_below_cutoff, monotonic, constraints_met;",
+    "control.obwoe(enforce_constraints = TRUE) merges bins below",
+    "bin_cutoff): a, b, c, e."
+  ))
+  expect_length(out$warnings, 3L)
 })

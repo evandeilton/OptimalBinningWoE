@@ -483,7 +483,7 @@ test_that("multinomial WoE and IV are one-vs-rest per class", {
 test_that("consumers read the new labels and values", {
   skip_if_no_german()
   gc <- rep_german()
-  fit <- obwoe(gc, "bad", c("duration", "purpose"))
+  fit <- quiet_constraints(obwoe(gc, "bad", c("duration", "purpose")))
   r <- fit$results$duration
   out <- obwoe_apply(gc, fit)
   expect_true(all(out$duration_bin %in% r$bin))

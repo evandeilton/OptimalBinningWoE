@@ -7,6 +7,10 @@
 # category, the IV computed here must equal that published value exactly.
 # ===========================================================================#
 
+# The fits below are not about bin sizes: obwoe() runs without the
+# binning-constraints warning, every other warning stays visible.
+obwoe <- function(...) quiet_constraints(OptimalBinningWoE::obwoe(...))
+
 test_that("every candidate variable appears in the output", {
   skip_if_no_german()
   df <- german_credit()
@@ -450,13 +454,30 @@ test_that("the criteria used are attached to the result", {
 })
 
 
-test_that("a data.table is returned when the package is available", {
+test_that("a tibble is returned with and without data.table", {
   skip_if_not_installed("data.table")
   skip_if_no_german()
   df <- german_credit()
   model <- obwoe(df, target = "target", feature = c("duration", "age"))
-  expect_s3_class(obwoe_select(model), "data.table")
-  expect_s3_class(obwoe_select(model, detail = "full"), "data.table")
+  loadNamespace("data.table")
+  with_dt <- obwoe_select(model)
+  expect_true(inherits(with_dt, "tbl_df"))
+  expect_false(inherits(with_dt, "data.table"))
+  expect_true(inherits(obwoe_select(model, detail = "full"), "tbl_df"))
+  local_mocked_bindings(
+    .ob_has_dt = function() FALSE,
+    .package = "OptimalBinningWoE"
+  )
+  without_dt <- obwoe_select(model)
+  expect_true(inherits(without_dt, "tbl_df"))
+  expect_true(inherits(obwoe_select(model, detail = "full"), "tbl_df"))
+  # Same content either way, and the selection criteria travel along.
+  expect_identical(as.data.frame(without_dt), as.data.frame(with_dt))
+  expect_identical(attr(with_dt, "obwoe_criteria")$n_features, 2L)
+  expect_identical(
+    with_dt$total_iv,
+    model$summary$total_iv[match(with_dt$feature, model$summary$feature)]
+  )
 })
 
 
@@ -535,7 +556,7 @@ test_that("the base-R fallback produces identical content without data.table", {
   slow_full <- obwoe_select(model, detail = "full")
 
   expect_false(inherits(slow_summary, "data.table"))
-  expect_s3_class(slow_summary, "data.frame")
+  expect_true(inherits(slow_summary, "tbl_df"))
 
   expect_equal(
     as.data.frame(slow_summary), as.data.frame(fast_summary),

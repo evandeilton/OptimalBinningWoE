@@ -1,5 +1,9 @@
 # control.obwoe() validation, monotonic_trend and algorithm_args.
 
+# The fits below are not about bin sizes: obwoe() runs without the
+# binning-constraints warning, every other warning stays visible.
+obwoe <- function(...) quiet_constraints(OptimalBinningWoE::obwoe(...))
+
 # U-shaped event rate: no monotone partition describes it.
 u_shaped <- function() {
   set.seed(11)

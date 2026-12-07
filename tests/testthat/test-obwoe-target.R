@@ -114,7 +114,7 @@ test_that("a factor target announces its event level once per call", {
   expect_message(obwoe(cd, "Status", "Seniority"), "event level is 'good'")
 
   msgs <- event_messages(
-    obwoe(cd, "Status", c("Seniority", "Age", "Home"))
+    quiet_constraints(obwoe(cd, "Status", c("Seniority", "Age", "Home")))
   )
   expect_identical(
     msgs,
@@ -337,13 +337,15 @@ test_that("step_obwoe() honors event_level and records it in tidy()", {
     event_level = "first", max_bins = 7
   )
   # No event message during prep().
-  msgs <- event_messages(prepped <- recipes::prep(rec, training = dat))
+  msgs <- event_messages(
+    prepped <- quiet_constraints(recipes::prep(rec, training = dat))
+  )
   expect_length(msgs, 0L)
   baked <- recipes::bake(prepped, new_data = dat)
 
-  ref <- suppressMessages(obwoe(dat, "Status", c("Seniority", "Home"),
+  ref <- suppressMessages(quiet_constraints(obwoe(dat, "Status", c("Seniority", "Home"),
     algorithm = "jedi", max_bins = 7, event_level = "first"
-  ))
+  )))
   applied <- obwoe_apply(dat, ref)
   expect_equal(baked$Seniority, applied$Seniority_woe, tolerance = 1e-12)
   # Missing Home values are scored by na_woe in bake(); compare observed levels.
@@ -378,10 +380,12 @@ test_that("step_obwoe() rejects a 1/2 outcome and resolves 'auto' by target type
     x = rnorm(300),
     y = factor(rep(c("a", "b", "c"), 100), levels = c("a", "b", "c", "d"))
   )
+  # A multinomial outcome has no single WoE column to bake.
   rec3 <- step_obwoe(recipes::recipe(y ~ x, data = d3), x, outcome = "y")
-  prepped3 <- recipes::prep(rec3, training = d3)
-  expect_identical(prepped3$steps[[1]]$algorithm, "jedi_mwoe")
-  expect_true(all(is.na(recipes::tidy(prepped3, number = 1)$event_level)))
+  expect_error(
+    recipes::prep(rec3, training = d3),
+    "step_obwoe\\(\\) supports binary outcomes; 'y' has 3 classes"
+  )
 })
 
 test_that("step objects without event fields still prep, bake, tidy and print", {

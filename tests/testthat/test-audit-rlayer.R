@@ -156,11 +156,23 @@ test_that("obwoe() summary has one typed row per feature", {
     c(feature = "character", type = "character", algorithm = "character",
       n_bins = "integer", total_iv = "numeric", converged = "logical",
       iterations = "integer", error = "logical", n_obs = "integer",
-      n_na = "integer", na_pct = "numeric", total_iv_engine = "numeric")
+      n_na = "integer", na_pct = "numeric", total_iv_engine = "numeric",
+      min_bin_count = "integer", min_bin_pct = "numeric",
+      n_bins_below_cutoff = "integer", n_empty_cells = "integer",
+      monotonic = "logical", n_monotonic_violations = "integer",
+      n_equal_adjacent = "integer", n_post_merges = "integer",
+      constraints_met = "logical")
   )
   expect_identical(.row_names_info(s), -4L)
   # errors are recorded as rows, not dropped
-  fit2 <- obwoe(df, "target", algorithm = "mdlp")
+  expect_warning(
+    fit2 <- obwoe(df, "target", algorithm = "mdlp"),
+    paste(
+      "Binning failed for 2 feature\\(s\\): c \\(Algorithm 'mdlp' does not",
+      "support categorical features\\), d \\(Algorithm 'mdlp'"
+    ),
+    class = "obwoe_binning_failed"
+  )
   expect_identical(fit2$summary$error, c(FALSE, FALSE, TRUE, TRUE))
   expect_identical(nrow(fit2$summary), 4L)
 })
@@ -275,7 +287,9 @@ test_that("scoring does not warn about variables the scorecard does not use", {
 
 test_that("a clean binning pipeline raises no warnings", {
   df <- german_credit()
-  fit <- expect_no_warning(obwoe(df, "target"))
+  # Only the report of categorical bins below bin_cutoff is expected.
+  fit <- expect_no_warning(quiet_constraints(obwoe(df, "target")))
+  expect_identical(sum(!fit$summary$constraints_met), 7L)
   expect_no_warning(obwoe_apply(df, fit))
   expect_no_warning(obwoe_select(fit, detail = "full"))
   expect_no_warning(obwoe_sql(fit))
@@ -351,20 +365,24 @@ test_that("obwoe() rejects malformed arguments with clear messages", {
 
 test_that("obwoe() records dispatch failures per feature", {
   d <- small_fit_data()
-  f <- obwoe(d, "target", algorithm = "nosuch")
+  f <- suppress_failures(obwoe(d, "target", algorithm = "nosuch"))
   expect_true(all(f$summary$error))
   expect_match(f$results$a$error, "Unknown algorithm")
-  f <- obwoe(d, "target", algorithm = "gmb")
+  expect_warning(
+    f <- obwoe(d, "target", algorithm = "gmb"),
+    "a \\(Algorithm 'gmb' does not support numerical features\\)",
+    class = "obwoe_binning_failed"
+  )
   expect_match(f$results$a$error, "does not support numerical")
   f <- obwoe(d, "target", feature = "a", algorithm = "fast_mdlp")
   expect_false(f$summary$error)
   d$target[1:30] <- 2L
-  f <- obwoe(d, "target", feature = "a", algorithm = "mob")
+  f <- suppress_failures(obwoe(d, "target", feature = "a", algorithm = "mob"))
   expect_match(f$results$a$error, "multinomial target")
   local_mocked_bindings(.get_algorithm_registry = function() {
     list(zzz = list(numerical = TRUE, categorical = TRUE, multinomial = FALSE))
   })
-  f <- obwoe(small_fit_data(), "target", feature = "a", algorithm = "zzz")
+  f <- suppress_failures(obwoe(small_fit_data(), "target", feature = "a", algorithm = "zzz"))
   expect_match(f$results$a$error, "Function 'ob_numerical_zzz' not found")
 })
 
@@ -385,7 +403,7 @@ test_that("print, summary and plot methods cover every branch", {
   d$strong <- rnorm(n)
   d$cat <- sample(c("p", "q"), n, TRUE)
   d$target <- rbinom(n, 1, plogis(2.5 * d$strong))
-  f <- obwoe(d, "target", algorithm = "mdlp") # 'cat' errors
+  f <- suppress_failures(obwoe(d, "target", algorithm = "mdlp")) # 'cat' errors
   out <- capture.output(print(f))
   expect_true(any(grepl("errors", out)))
   expect_true(any(grepl("and .* more", out)))
@@ -581,7 +599,8 @@ test_that("step_obwoe() argument checks, degenerate columns and print paths", {
       ), training = d2),
       obwoe = function(...) stop("binning failed")
     ),
-    "Failed to bin variable 'a'"
+    "Binning failed for 1 feature\\(s\\): a \\(binning failed\\)\\.",
+    class = "obwoe_binning_failed"
   )
   expect_length(p3$steps[[1]]$binning_results, 0L)
   expect_match(capture.output(print(p3$steps[[1]])), "0 features", all = FALSE)
@@ -730,16 +749,21 @@ test_that("obwoe_scorecard() argument checks and split variants", {
     "only one class"
   )
   expect_error(
-    obwoe_scorecard(df, "default", validation = list(df[1:10, ])),
+    quiet_constraints(obwoe_scorecard(df, "default", validation = list(df[1:10, ]))),
     "named list"
   )
   expect_error(
-    obwoe_scorecard(df, "default", validation = list(v = df[1:50, names(df) != "default"])),
+    quiet_constraints(obwoe_scorecard(df, "default",
+      validation = list(v = df[1:50, names(df) != "default"])
+    )),
     "missing column"
   )
   vna <- df[1:50, ]
   vna$default[1] <- NA
-  expect_error(obwoe_scorecard(df, "default", validation = list(v = vna)), "missing value")
+  expect_error(
+    quiet_constraints(obwoe_scorecard(df, "default", validation = list(v = vna))),
+    "missing value"
+  )
   bad <- df
   bad$default <- factor(ifelse(bad$default == 1, "b", ifelse(seq_len(nrow(bad)) %% 2, "g", "h")))
   expect_error(obwoe_scorecard(bad, "default"), "exactly two levels")
@@ -793,15 +817,18 @@ test_that("obwoe_scorecard() pipeline exits and diagnostics", {
   expect_error(predict(sc4, german_credit()), "non-additive")
   nc <- list(fit = glm_e$fit, link = glm_e$link, coef = glm_e$coef,
     diagnostics = function(object) list(converged = FALSE))
-  expect_error(obwoe_scorecard(german_credit(), "target", engine = nc), "did not converge")
   expect_error(
-    obwoe_scorecard(german_credit(), "target",
+    quiet_constraints(obwoe_scorecard(german_credit(), "target", engine = nc)),
+    "did not converge"
+  )
+  expect_error(
+    quiet_constraints(obwoe_scorecard(german_credit(), "target",
       engine = list(fit = glm_e$fit, link = glm_e$link, coef = function(o) {
         cf <- glm_e$coef(o)
         cf[-1] <- -abs(cf[-1])
         cf
       })
-    ),
+    )),
     "Every variable took a negative coefficient"
   )
   # degenerate score metrics
@@ -963,7 +990,7 @@ test_that("a numerical binner's trailing NA bin is honoured by apply, SQL and se
   x[sample(n, 100)] <- NA
   y <- rbinom(n, 1, plogis(ifelse(is.na(x), 1, x)))
   d <- data.frame(x = x, target = y)
-  f <- obwoe(d, "target", algorithm = "udt")
+  f <- quiet_constraints(obwoe(d, "target", algorithm = "udt"))
   r <- f$results$x
   k <- length(r$bin)
   expect_identical(r$bin[k], "NA")

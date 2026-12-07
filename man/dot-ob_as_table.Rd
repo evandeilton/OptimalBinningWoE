@@ -2,20 +2,20 @@
 % Please edit documentation in R/obwoe_select.R
 \name{.ob_as_table}
 \alias{.ob_as_table}
-\title{Internal: Coerce a data.frame to data.table When Available}
+\title{Internal: Coerce a Table to a tibble}
 \usage{
 .ob_as_table(x)
 }
 \arguments{
-\item{x}{A \code{data.frame}.}
+\item{x}{A \code{data.frame} or \code{data.table}.}
 }
 \value{
-A \code{data.table} or the input \code{data.frame}.
+A tibble.
 }
 \description{
-Returns a \code{data.table} when the \pkg{data.table} package is installed
-(the fast path preferred for wide feature bases) and the original
-\code{data.frame} otherwise. Because \code{data.table} inherits from
-\code{data.frame}, downstream code is unaffected either way.
+Returns the table as a tibble, whether it was built as a
+\code{data.frame} or, on the \pkg{data.table} fast path, as a
+\code{data.table}, so the class of the result never depends on the
+installed packages.
 }
 \keyword{internal}

@@ -9,6 +9,10 @@
 # assignment, not as a string diff.
 # ===========================================================================#
 
+# The fits below are not about bin sizes: obwoe() runs without the
+# binning-constraints warning, every other warning stays visible.
+obwoe <- function(...) quiet_constraints(OptimalBinningWoE::obwoe(...))
+
 # German Credit with missing values in two numerical and two categorical
 # features, so the fitted bins include missing-value bins.
 german_with_na <- function() {

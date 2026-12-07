@@ -22,8 +22,10 @@ of observations per bin) in \code{\link{step_obwoe}}.
 }
 \details{
 The bin cutoff specifies the minimum proportion of observations that each
-bin must contain. Bins with fewer observations are merged with adjacent
-bins. This serves as a regularization mechanism:
+bin should contain. Engines aim for it in their own ways;
+\code{\link{obwoe}} reports bins below it and merges them when
+\code{enforce_constraints = TRUE}. This serves as a regularization
+mechanism:
 
 \itemize{
   \item Lower values (e.g., 0.01) allow smaller bins, capturing subtle

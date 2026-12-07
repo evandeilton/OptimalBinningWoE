@@ -43,7 +43,12 @@ event level in a message, which \code{suppressMessages()} silences.}
 
 \item{feature}{Optional character vector specifying which columns to process.
 If \code{NULL} (default), all columns except \code{target} are processed.
-Features containing only missing values are automatically skipped with a warning.}
+A feature whose binning fails (for example one with only missing values,
+or one the algorithm does not support) is kept with \code{error = TRUE},
+and one warning per call names every such feature and the reason:
+\code{"Binning failed for <k> feature(s): <feature> (<reason>), ..."}
+(condition class \code{"obwoe_binning_failed"}; the reason for a
+feature with only missing values is \code{"all values missing"}).}
 
 \item{min_bins}{Integer specifying the minimum number of bins. Must satisfy
   \eqn{2 \le} \code{min_bins} \eqn{\le} \code{max_bins}. Algorithms may
@@ -144,6 +149,13 @@ An S3 object of class \code{"obwoe"} containing:
       \item{\code{other_label}}{Label of the pooled level, usually
         \code{"(other)"}, or \code{NA} when no level was pooled
         (categorical only)}
+      \item{\code{below_cutoff}}{Logical vector, \code{TRUE} for the
+        bins holding less than \code{bin_cutoff} of the rows (always
+        \code{FALSE} for the missing-value bin; see "Binning constraints"
+        in Details)}
+      \item{\code{n_post_merges}}{Number of bins merged after the search
+        by \code{control.obwoe(enforce_constraints = TRUE)}; \code{0}
+        otherwise}
       \item{\code{converged}}{Logical indicating algorithm convergence}
       \item{\code{iterations}}{Integer count of optimization iterations}
     }
@@ -158,7 +170,13 @@ An S3 object of class \code{"obwoe"} containing:
     included), \code{total_iv} (sum of \code{iv}), \code{converged},
     \code{iterations}, \code{error} (logical flag), \code{n_obs} (rows),
     \code{n_na} (missing values), \code{na_pct} (share of missing
-    values, \code{n_na / n_obs}) and \code{total_iv_engine}}
+    values, \code{n_na / n_obs}), \code{total_iv_engine}, and the
+    constraint diagnostics \code{min_bin_count}, \code{min_bin_pct},
+    \code{n_bins_below_cutoff}, \code{n_empty_cells}, \code{monotonic},
+    \code{n_monotonic_violations}, \code{n_equal_adjacent},
+    \code{n_post_merges} and \code{constraints_met} (see "Binning
+    constraints" in Details; \code{NA} for a feature whose binning
+    failed)}
   \item{\code{target}}{Name of the target column}
   \item{\code{target_type}}{Detected type: \code{"binary"} or \code{"multinomial"}}
   \item{\code{event_level}}{Label of the event of a binary target (the
@@ -350,6 +368,57 @@ remain, the feature is reported with one bin (plus the missing-value bin)
 and a warning. \code{obwoe()} also warns when the events or non-events
 are fewer than \code{5 * max_bins}, and when a categorical feature has more
 than \code{max(50, n / 20)} levels.
+}
+
+\subsection{Binning constraints}{
+
+After fitting, each feature is checked against the requested bin range,
+\code{bin_cutoff} and \code{monotonic_trend}. Sizes are shares of the
+non-missing rows of the feature, the population the engine binned; the
+missing-value bin is left out of every check below except
+\code{n_empty_cells}. Event rates
+\eqn{b_j / n_j} are compared as exact fractions, and bins without rows are
+skipped in the rate checks. The summary reports:
+\itemize{
+  \item \code{min_bin_count}, \code{min_bin_pct}: rows of the smallest
+    bin, and their share of the non-missing rows;
+  \item \code{n_bins_below_cutoff}: bins holding less than
+    \code{bin_cutoff} of the rows (flagged per bin in \code{below_cutoff});
+  \item \code{n_empty_cells}: bins, the missing-value bin included,
+    without events or without non-events (for a multinomial target, bins
+    where some class has no rows);
+  \item \code{monotonic}: \code{TRUE} when the event rate is weakly
+    monotone across the bins in cut order (numerical features with a
+    binary target; \code{NA} otherwise);
+  \item \code{n_monotonic_violations}: adjacent steps against the overall
+    direction, which is the direction from the first to the last bin
+    (ascending when their rates are equal); \code{0} exactly when
+    \code{monotonic} is \code{TRUE};
+  \item \code{n_equal_adjacent}: adjacent bins with the same event rate, in
+    cut order for a numerical feature and in order of event rate for a
+    categorical one (there, the number of bins minus the number of
+    distinct rates); \code{NA} for a multinomial target;
+  \item \code{n_post_merges}: bins merged by
+    \code{control.obwoe(enforce_constraints = TRUE)};
+  \item \code{constraints_met}: \code{TRUE} when the number of bins lies
+    in \code{[min_bins, max_bins]}, no bin is below \code{bin_cutoff}, and,
+    for a numerical feature with a binary target and a requested
+    \code{monotonic_trend} other than \code{"engine"} and \code{"none"},
+    the event rate follows it: non-decreasing for \code{"ascending"},
+    non-increasing for \code{"descending"}, either for \code{"auto"}, no
+    rise after a fall for \code{"peak"} and no fall after a rise for
+    \code{"valley"} (a monotone profile is both a peak and a valley). A
+    feature with a single bin does not meet the constraints.
+}
+One warning per call (condition class
+\code{"obwoe_constraints_not_met"}) names the features with
+\code{constraints_met = FALSE}, and a second one (class
+\code{"obwoe_trend_not_met"}) names those whose event rate does not follow
+the requested \code{monotonic_trend}. Engines treat \code{bin_cutoff} in
+their own ways, and some return bins below it. With
+\code{control.obwoe(enforce_constraints = TRUE)} such bins are merged
+after the search (see \code{\link{control.obwoe}}); by default the
+engine's partition is kept.
 }
 
 \subsection{Monotonic trend and engine arguments}{

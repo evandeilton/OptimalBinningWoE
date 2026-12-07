@@ -50,24 +50,21 @@
 }
 
 
-#' @title Internal: Coerce a data.frame to data.table When Available
+#' @title Internal: Coerce a Table to a tibble
 #'
 #' @description
-#' Returns a \code{data.table} when the \pkg{data.table} package is installed
-#' (the fast path preferred for wide feature bases) and the original
-#' \code{data.frame} otherwise. Because \code{data.table} inherits from
-#' \code{data.frame}, downstream code is unaffected either way.
+#' Returns the table as a tibble, whether it was built as a
+#' \code{data.frame} or, on the \pkg{data.table} fast path, as a
+#' \code{data.table}, so the class of the result never depends on the
+#' installed packages.
 #'
-#' @param x A \code{data.frame}.
+#' @param x A \code{data.frame} or \code{data.table}.
 #'
-#' @return A \code{data.table} or the input \code{data.frame}.
+#' @return A tibble.
 #'
 #' @keywords internal
 .ob_as_table <- function(x) {
-  if (.ob_has_dt()) {
-    return(data.table::as.data.table(x))
-  }
-  x
+  tibble::as_tibble(as.data.frame(x))
 }
 
 
@@ -554,9 +551,8 @@
 #'   \code{\link{control.obwoe}}. When the argument is not supplied, the
 #'   separator recorded in \code{obj} (the one it was fitted with) is used.
 #'
-#' @return A \code{data.table} when the \pkg{data.table} package is installed
-#'   and a \code{data.frame} otherwise (\code{data.table} inherits from
-#'   \code{data.frame}, so either object supports the usual accessors).
+#' @return A tibble (class \code{"tbl_df"}, which inherits from
+#'   \code{data.frame}), whether or not \pkg{data.table} is installed.
 #'
 #'   With \code{detail = "summary"} the table holds one row per feature:
 #'

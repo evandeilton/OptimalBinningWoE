@@ -223,7 +223,12 @@ test_that("obwoe's default algorithm bins numeric features that contain NA", {
   d$target <- rbinom(1000, 1, plogis(d$x))
   d$x[sample(1000, 40)] <- NA
   fit <- NULL
+  # The smallest bin holds 48 of the 960 observed rows: exactly bin_cutoff of
+  # the rows the engine binned, so every constraint is met.
   expect_no_warning(fit <- obwoe(d, target = "target"))
+  expect_identical(fit$summary$constraints_met, c(TRUE, TRUE))
+  expect_identical(fit$summary$min_bin_count[1], 48L)
+  expect_identical(fit$summary$min_bin_pct[1], 48 / 960)
   expect_false(any(fit$summary$error))
   expect_null(fit$results$x$error)
   # The 40 missing rows form the last bin; the others hold the 960 observed.

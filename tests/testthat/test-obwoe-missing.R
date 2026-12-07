@@ -261,7 +261,9 @@ test_that("a feature without NA at fit time scores NA at na_woe, with a warning"
   skip_if_not_installed("modeldata")
   cd <- miss_cd()
   obs <- cd[!is.na(cd$Income) & !is.na(cd$Home), ]
-  m <- obwoe(obs, target = "bad", feature = c("Income", "Home"), algorithm = "jedi")
+  m <- quiet_constraints(
+    obwoe(obs, target = "bad", feature = c("Income", "Home"), algorithm = "jedi")
+  )
   expect_false(any(m$results$Income$is_na_bin))
   expect_false(any(m$results$Home$is_na_bin))
   nd <- data.frame(
@@ -285,13 +287,13 @@ test_that("step_obwoe bake equals obwoe_apply for missing values", {
   skip_if_not_installed("recipes")
   cd <- miss_cd()
   d <- cd[, c("Income", "Home", "Assets", "bad")]
-  m <- obwoe(d, target = "bad", algorithm = "jedi", max_bins = 7)
-  rec <- recipes::prep(
+  m <- quiet_constraints(obwoe(d, target = "bad", algorithm = "jedi", max_bins = 7))
+  rec <- quiet_constraints(recipes::prep(
     step_obwoe(recipes::recipe(bad ~ ., data = d), recipes::all_predictors(),
       outcome = "bad", algorithm = "jedi", max_bins = 7
     ),
     training = d
-  )
+  ))
   nd <- d[is.na(d$Income) | is.na(d$Home) | is.na(d$Assets), ]
   nd <- rbind(nd, data.frame(Income = 50, Home = "NA", Assets = NA, bad = 0L))
   baked <- recipes::bake(rec, new_data = nd)

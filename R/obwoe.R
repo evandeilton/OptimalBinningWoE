@@ -32,7 +32,12 @@
 #'   event level in a message, which \code{suppressMessages()} silences.
 #' @param feature Optional character vector specifying which columns to process.
 #'   If \code{NULL} (default), all columns except \code{target} are processed.
-#'   Features containing only missing values are automatically skipped with a warning.
+#'   A feature whose binning fails (for example one with only missing values,
+#'   or one the algorithm does not support) is kept with \code{error = TRUE},
+#'   and one warning per call names every such feature and the reason:
+#'   \code{"Binning failed for <k> feature(s): <feature> (<reason>), ..."}
+#'   (condition class \code{"obwoe_binning_failed"}; the reason for a
+#'   feature with only missing values is \code{"all values missing"}).
 #' @param min_bins Integer specifying the minimum number of bins. Must satisfy
 #'   \eqn{2 \le} \code{min_bins} \eqn{\le} \code{max_bins}. Algorithms may
 #'   produce fewer bins if the data has insufficient unique values. Default is 2.
@@ -126,6 +131,13 @@
 #'       \item{\code{other_label}}{Label of the pooled level, usually
 #'         \code{"(other)"}, or \code{NA} when no level was pooled
 #'         (categorical only)}
+#'       \item{\code{below_cutoff}}{Logical vector, \code{TRUE} for the
+#'         bins holding less than \code{bin_cutoff} of the rows (always
+#'         \code{FALSE} for the missing-value bin; see "Binning constraints"
+#'         in Details)}
+#'       \item{\code{n_post_merges}}{Number of bins merged after the search
+#'         by \code{control.obwoe(enforce_constraints = TRUE)}; \code{0}
+#'         otherwise}
 #'       \item{\code{converged}}{Logical indicating algorithm convergence}
 #'       \item{\code{iterations}}{Integer count of optimization iterations}
 #'     }
@@ -140,7 +152,13 @@
 #'     included), \code{total_iv} (sum of \code{iv}), \code{converged},
 #'     \code{iterations}, \code{error} (logical flag), \code{n_obs} (rows),
 #'     \code{n_na} (missing values), \code{na_pct} (share of missing
-#'     values, \code{n_na / n_obs}) and \code{total_iv_engine}}
+#'     values, \code{n_na / n_obs}), \code{total_iv_engine}, and the
+#'     constraint diagnostics \code{min_bin_count}, \code{min_bin_pct},
+#'     \code{n_bins_below_cutoff}, \code{n_empty_cells}, \code{monotonic},
+#'     \code{n_monotonic_violations}, \code{n_equal_adjacent},
+#'     \code{n_post_merges} and \code{constraints_met} (see "Binning
+#'     constraints" in Details; \code{NA} for a feature whose binning
+#'     failed)}
 #'   \item{\code{target}}{Name of the target column}
 #'   \item{\code{target_type}}{Detected type: \code{"binary"} or \code{"multinomial"}}
 #'   \item{\code{event_level}}{Label of the event of a binary target (the
@@ -324,6 +342,57 @@
 #' and a warning. \code{obwoe()} also warns when the events or non-events
 #' are fewer than \code{5 * max_bins}, and when a categorical feature has more
 #' than \code{max(50, n / 20)} levels.
+#' }
+#'
+#' \subsection{Binning constraints}{
+#'
+#' After fitting, each feature is checked against the requested bin range,
+#' \code{bin_cutoff} and \code{monotonic_trend}. Sizes are shares of the
+#' non-missing rows of the feature, the population the engine binned; the
+#' missing-value bin is left out of every check below except
+#' \code{n_empty_cells}. Event rates
+#' \eqn{b_j / n_j} are compared as exact fractions, and bins without rows are
+#' skipped in the rate checks. The summary reports:
+#' \itemize{
+#'   \item \code{min_bin_count}, \code{min_bin_pct}: rows of the smallest
+#'     bin, and their share of the non-missing rows;
+#'   \item \code{n_bins_below_cutoff}: bins holding less than
+#'     \code{bin_cutoff} of the rows (flagged per bin in \code{below_cutoff});
+#'   \item \code{n_empty_cells}: bins, the missing-value bin included,
+#'     without events or without non-events (for a multinomial target, bins
+#'     where some class has no rows);
+#'   \item \code{monotonic}: \code{TRUE} when the event rate is weakly
+#'     monotone across the bins in cut order (numerical features with a
+#'     binary target; \code{NA} otherwise);
+#'   \item \code{n_monotonic_violations}: adjacent steps against the overall
+#'     direction, which is the direction from the first to the last bin
+#'     (ascending when their rates are equal); \code{0} exactly when
+#'     \code{monotonic} is \code{TRUE};
+#'   \item \code{n_equal_adjacent}: adjacent bins with the same event rate, in
+#'     cut order for a numerical feature and in order of event rate for a
+#'     categorical one (there, the number of bins minus the number of
+#'     distinct rates); \code{NA} for a multinomial target;
+#'   \item \code{n_post_merges}: bins merged by
+#'     \code{control.obwoe(enforce_constraints = TRUE)};
+#'   \item \code{constraints_met}: \code{TRUE} when the number of bins lies
+#'     in \code{[min_bins, max_bins]}, no bin is below \code{bin_cutoff}, and,
+#'     for a numerical feature with a binary target and a requested
+#'     \code{monotonic_trend} other than \code{"engine"} and \code{"none"},
+#'     the event rate follows it: non-decreasing for \code{"ascending"},
+#'     non-increasing for \code{"descending"}, either for \code{"auto"}, no
+#'     rise after a fall for \code{"peak"} and no fall after a rise for
+#'     \code{"valley"} (a monotone profile is both a peak and a valley). A
+#'     feature with a single bin does not meet the constraints.
+#' }
+#' One warning per call (condition class
+#' \code{"obwoe_constraints_not_met"}) names the features with
+#' \code{constraints_met = FALSE}, and a second one (class
+#' \code{"obwoe_trend_not_met"}) names those whose event rate does not follow
+#' the requested \code{monotonic_trend}. Engines treat \code{bin_cutoff} in
+#' their own ways, and some return bins below it. With
+#' \code{control.obwoe(enforce_constraints = TRUE)} such bins are merged
+#' after the search (see \code{\link{control.obwoe}}); by default the
+#' engine's partition is kept.
 #' }
 #'
 #' \subsection{Monotonic trend and engine arguments}{
@@ -677,7 +746,22 @@ obwoe <- function(data,
     n_na = integer(),
     na_pct = numeric(),
     total_iv_engine = numeric(),
+    min_bin_count = integer(),
+    min_bin_pct = numeric(),
+    n_bins_below_cutoff = integer(),
+    n_empty_cells = integer(),
+    monotonic = logical(),
+    n_monotonic_violations = integer(),
+    n_equal_adjacent = integer(),
+    n_post_merges = integer(),
+    constraints_met = logical(),
     stringsAsFactors = FALSE
+  )
+  no_check <- list(
+    min_bin_count = NA_integer_, min_bin_pct = NA_real_,
+    n_bins_below_cutoff = NA_integer_, n_empty_cells = NA_integer_,
+    monotonic = NA, n_monotonic_violations = NA_integer_,
+    n_equal_adjacent = NA_integer_, constraints_met = NA
   )
 
   min_level_count <- .ob_control_value(control, "min_level_count")
@@ -696,6 +780,11 @@ obwoe <- function(data,
   many_levels <- integer(0)
   single_bin <- stats::setNames(character(0), character(0))
   undefined_woe <- character(0)
+  failed <- character(0)
+  unmet <- character(0)
+  trend_unmet <- character(0)
+  enforce <- isTRUE(.ob_control_value(control, "enforce_constraints"))
+  k_classes <- if (identical(target_type, "multinomial")) n_classes else 2L
 
   for (feat_i in seq_along(feature)) {
     col <- feature[feat_i]
@@ -718,7 +807,7 @@ obwoe <- function(data,
 
     # Route to appropriate function
     result <- if (length(prep$x) == 0L) {
-      list(error = "The feature has no non-missing values.")
+      list(error = "all values missing")
     } else if (feat_type == "categorical" && n_distinct < 2L && single_ok) {
       # Cause: one level in the data, or one level left after pooling.
       single_bin[col] <- if (prep$n_levels < 2L) "data" else "pooled"
@@ -753,11 +842,32 @@ obwoe <- function(data,
         rep(NA_character_, n_rows)
       }
       x_all[!prep$miss] <- prep$x
+      engine_res <- result
       result <- .ob_finalize_bins(
         result, x_all, target_vec, feat_type, control,
-        algorithm = algorithm,
-        n_classes = if (identical(target_type, "multinomial")) n_classes else 2L
+        algorithm = algorithm, n_classes = k_classes
       )
+      # Bins below bin_cutoff merged after the search, when requested.
+      n_merges <- 0L
+      if (enforce) {
+        mg <- .ob_merge_small_bins(
+          engine_res, result, feat_type, control, min_bins, k_classes
+        )
+        n_merges <- mg$n_merges
+        if (n_merges > 0L) {
+          result <- .ob_finalize_bins(
+            mg$result, x_all, target_vec, feat_type, control,
+            algorithm = algorithm, n_classes = k_classes
+          )
+        }
+      }
+      result$n_post_merges <- n_merges
+      chk <- .ob_constraint_check(
+        result, feat_type, control, min_bins, max_bins, k_classes
+      )
+      result$below_cutoff <- chk$below_cutoff
+      if (!isTRUE(chk$summary$constraints_met)) unmet <- c(unmet, col)
+      if (isFALSE(chk$trend_met)) trend_unmet <- c(trend_unmet, col)
       if (woe_smoothing == 0 && anyNA(result$woe)) {
         undefined_woe <- c(undefined_woe, col)
       }
@@ -774,7 +884,9 @@ obwoe <- function(data,
 
     results[[col]] <- result
 
+    if (has_error) failed[col] <- result$error
     n_na <- sum(prep$miss)
+    diag <- if (has_error) no_check else chk$summary
     summary_rows[[feat_i]] <- data.frame(
       feature = col,
       type = feat_type,
@@ -788,9 +900,21 @@ obwoe <- function(data,
       n_na = n_na,
       na_pct = if (n_rows > 0L) n_na / n_rows else NA_real_,
       total_iv_engine = if (!has_error) result$total_iv_engine else NA_real_,
+      min_bin_count = diag$min_bin_count,
+      min_bin_pct = diag$min_bin_pct,
+      n_bins_below_cutoff = diag$n_bins_below_cutoff,
+      n_empty_cells = diag$n_empty_cells,
+      monotonic = diag$monotonic,
+      n_monotonic_violations = diag$n_monotonic_violations,
+      n_equal_adjacent = diag$n_equal_adjacent,
+      n_post_merges = if (has_error) NA_integer_ else n_merges,
+      constraints_met = diag$constraints_met,
       stringsAsFactors = FALSE
     )
   }
+
+  .ob_failure_warning(failed)
+  .ob_constraint_warnings(unmet, trend_unmet, control$monotonic_trend)
 
   if (length(undefined_woe) > 0L) {
     .ob_warn(sprintf(
@@ -1527,6 +1651,235 @@ obwoe <- function(data,
 }
 
 
+# Sign of b1/n1 - b2/n2, exact for counts below 2^31: each cross product is
+# split at 2^16 so that every partial product is an exact double, and the
+# rounding of the last sum cannot change its sign.
+.ob_rate_cmp <- function(b1, n1, b2, n2) {
+  h1 <- floor(b1 / 65536)
+  h2 <- floor(b2 / 65536)
+  l1 <- b1 - h1 * 65536
+  l2 <- b2 - h2 * 65536
+  sign((h1 * n2 - h2 * n1) * 65536 + (l1 * n2 - l2 * n1))
+}
+
+
+# Greatest common divisor of whole numbers, elementwise (Euclid).
+.ob_gcd <- function(a, b) {
+  a <- abs(a)
+  b <- abs(b)
+  while (any(b > 0)) {
+    k <- b > 0
+    r <- a[k] %% b[k]
+    a[k] <- b[k]
+    b[k] <- r
+  }
+  a
+}
+
+
+#' Constraint diagnostics of one finalized feature
+#'
+#' @param res A result of \code{.ob_finalize_bins()}.
+#' @param feat_type \code{"numerical"} or \code{"categorical"}.
+#' @param control A \code{control.obwoe()} object.
+#' @param min_bins,max_bins Requested range of the number of bins.
+#' @param n_classes Number of target classes.
+#'
+#' @details
+#' Bin sizes are shares of the non-missing rows of the feature, the rows the
+#' engine binned; the size checks skip the missing-value bin. Event rates are compared as
+#' exact fractions \eqn{b_j / n_j}. \code{monotonic},
+#' \code{n_monotonic_violations} and the trend check apply to numerical
+#' features with a binary target and use the non-empty, non-missing bins in
+#' cut order. A violation is an adjacent step against the overall direction,
+#' the direction from the first to the last of those bins (ascending when
+#' their rates are equal). \code{n_equal_adjacent} counts adjacent bins with
+#' the same event rate: in cut order for a numerical feature, in order of
+#' event rate for a categorical one (the number of bins minus the number of
+#' distinct rates).
+#'
+#' @return A list with \code{below_cutoff} (logical, one per bin, always
+#'   \code{FALSE} for the missing-value bin), \code{trend_met} (\code{NA}
+#'   when no trend is checked) and \code{summary}, a list of the summary
+#'   columns.
+#' @keywords internal
+#' @noRd
+.ob_constraint_check <- function(res, feat_type, control, min_bins, max_bins,
+                                 n_classes = 2L) {
+  cutoff <- .ob_control_value(control, "bin_cutoff")
+  trend <- .ob_control_value(control, "monotonic_trend")
+  multi <- n_classes > 2L
+  count <- as.numeric(res$count)
+  in_order <- !as.logical(res$is_na_bin)
+  cnt <- count[in_order]
+  # Sizes are shares of the non-missing rows, the population the engine binned.
+  n <- sum(cnt)
+  below <- in_order & count / n < cutoff
+  n_bins <- sum(in_order)
+
+  # Bins where one side of the WoE has no rows (any class, one against the
+  # rest, for a multinomial target).
+  if (multi) {
+    cc <- as.matrix(res$class_counts)
+    n_empty <- sum(rowSums(cc == 0) > 0)
+  } else {
+    b_all <- as.numeric(res$count_pos)
+    n_empty <- sum(b_all == 0 | count - b_all == 0)
+  }
+
+  monotonic <- NA
+  n_viol <- NA_integer_
+  n_equal <- NA_integer_
+  trend_met <- NA
+  if (!multi) {
+    b <- as.numeric(res$count_pos)[in_order]
+    nz <- cnt > 0
+    b <- b[nz]
+    m <- cnt[nz]
+    k <- length(m)
+    if (feat_type == "numerical") {
+      s <- if (k >= 2L) .ob_rate_cmp(b[-1L], m[-1L], b[-k], m[-k]) else numeric(0)
+      up <- sum(s > 0)
+      down <- sum(s < 0)
+      monotonic <- up == 0L || down == 0L
+      rising <- k < 2L || .ob_rate_cmp(b[k], m[k], b[1L], m[1L]) >= 0
+      n_viol <- as.integer(if (rising) down else up)
+      n_equal <- as.integer(sum(s == 0))
+      # Peak: no rise after a fall; valley: no fall after a rise.
+      steps <- s[s != 0]
+      fell <- cumsum(steps < 0) > 0
+      rose <- cumsum(steps > 0) > 0
+      trend_met <- switch(trend,
+        auto = monotonic,
+        ascending = down == 0L,
+        descending = up == 0L,
+        peak = !any(steps > 0 & fell),
+        valley = !any(steps < 0 & rose),
+        NA
+      )
+    } else {
+      # Rates as reduced fractions, so equal rates compare equal exactly.
+      d <- .ob_gcd(b, m)
+      n_equal <- as.integer(k - nrow(unique(cbind(b / d, m / d))))
+    }
+  }
+
+  met <- n_bins >= min_bins && n_bins <= max_bins && sum(below) == 0L &&
+    !isFALSE(trend_met)
+  list(
+    below_cutoff = below,
+    trend_met = trend_met,
+    summary = list(
+      min_bin_count = if (n_bins > 0L) as.integer(min(cnt)) else NA_integer_,
+      min_bin_pct = if (n_bins > 0L && n > 0) min(cnt) / n else NA_real_,
+      n_bins_below_cutoff = as.integer(sum(below)),
+      n_empty_cells = as.integer(n_empty),
+      monotonic = monotonic,
+      n_monotonic_violations = n_viol,
+      n_equal_adjacent = n_equal,
+      constraints_met = met
+    )
+  )
+}
+
+
+#' Merge bins below the size cutoff into their closest neighbor
+#'
+#' @param engine The engine result passed to \code{.ob_finalize_bins()}.
+#' @param fin Its finalized result.
+#' @param feat_type \code{"numerical"} or \code{"categorical"}.
+#' @param control A \code{control.obwoe()} object.
+#' @param min_bins Smallest number of non-missing bins to keep.
+#' @param n_classes Number of target classes.
+#'
+#' @details
+#' While more than \code{min_bins} non-missing bins remain and one holds less
+#' than \code{bin_cutoff} of the non-missing rows, the smallest such bin (the first one
+#' on ties) is merged into the bin whose class shares are closest (total
+#' variation distance, which is the absolute difference of event rates for a
+#' binary target): one of its two neighbors for a numerical feature, any
+#' other non-missing bin for a categorical one. Ties go to the smaller bin,
+#' then to the earlier one. The missing-value bin is never merged. Merging
+#' drops the cut point between the two bins, or joins the two level sets.
+#' Engine per-bin values of merged bins become \code{NA}; the engine total
+#' IV is kept.
+#'
+#' @return A list with \code{result} (an engine-like result for
+#'   \code{.ob_finalize_bins()}) and \code{n_merges}.
+#' @keywords internal
+#' @noRd
+.ob_merge_small_bins <- function(engine, fin, feat_type, control, min_bins,
+                                 n_classes = 2L) {
+  cutoff <- .ob_control_value(control, "bin_cutoff")
+  sep <- .ob_control_value(control, "bin_separator")
+  keep <- which(!as.logical(fin$is_na_bin))
+  J0 <- length(keep)
+  # Share of the non-missing rows, as in .ob_constraint_check().
+  n <- sum(fin$count[keep])
+  cc <- if (n_classes > 2L) {
+    as.matrix(fin$class_counts)[keep, , drop = FALSE]
+  } else {
+    cbind(fin$count_neg[keep], fin$count_pos[keep])
+  }
+  # Total variation distance between the class shares of two bins.
+  dist <- function(u, v) {
+    su <- sum(u)
+    sv <- sum(v)
+    if (su == 0 || sv == 0) Inf else sum(abs(u / su - v / sv)) / 2
+  }
+
+  groups <- as.list(seq_len(J0))
+  n_merges <- 0L
+  while (length(groups) > min_bins) {
+    tot <- rowSums(cc)
+    small <- which(tot / n < cutoff)
+    if (length(small) == 0L) break
+    i <- small[which.min(tot[small])]
+    cand <- if (feat_type == "numerical") {
+      intersect(c(i - 1L, i + 1L), seq_along(groups))
+    } else {
+      setdiff(seq_along(groups), i)
+    }
+    d <- vapply(cand, function(j) dist(cc[i, ], cc[j, ]), numeric(1))
+    t <- cand[order(d, tot[cand], cand)[1L]]
+    merged <- c(groups[[t]], groups[[i]])
+    groups[[t]] <- if (feat_type == "numerical") sort(merged) else merged
+    cc[t, ] <- cc[t, ] + cc[i, ]
+    groups <- groups[-i]
+    cc <- cc[-i, , drop = FALSE]
+    n_merges <- n_merges + 1L
+  }
+  if (n_merges == 0L) {
+    return(list(result = engine, n_merges = 0L))
+  }
+
+  # Engine per-bin fields: kept for unmerged bins, NA for merged ones.
+  src <- vapply(groups, function(g) if (length(g) == 1L) g else NA_integer_, integer(1))
+  out <- engine
+  for (f in intersect(c("woe", "iv", .ob_engine_bin_fields()), names(out))) {
+    v <- out[[f]]
+    if (is.matrix(v) && nrow(v) == J0) {
+      out[[f]] <- v[src, , drop = FALSE]
+    } else if (is.atomic(v) && !is.matrix(v) && length(v) == J0) {
+      out[[f]] <- v[src]
+    }
+  }
+  if (feat_type == "numerical") {
+    cp <- as.numeric(engine$cutpoints)
+    cp <- cp[vapply(groups[-length(groups)], max, integer(1))]
+    out$cutpoints <- cp
+    out$bin <- .ob_interval_labels(cp)
+  } else {
+    parts <- .ob_split_categories(as.character(fin$bin[keep]), sep)
+    out$bin <- vapply(groups, function(g) {
+      paste(unlist(parts[g], use.names = FALSE), collapse = sep)
+    }, character(1))
+  }
+  out$total_iv <- fin$total_iv_engine
+  list(result = out, n_merges = n_merges)
+}
+
+
 #' Sample-size, cardinality and single-bin warnings of one obwoe() call
 #'
 #' @param y Target codes of all rows.
@@ -1608,6 +1961,45 @@ obwoe <- function(data,
     list(message = text, call = NULL, ...)
   )
   warning(cond)
+}
+
+
+# One warning for the features whose binning failed: `failed` holds the
+# reason of each, named by feature (condition class "obwoe_binning_failed").
+.ob_failure_warning <- function(failed) {
+  if (length(failed) == 0L) {
+    return(invisible(NULL))
+  }
+  why <- sub("\\.+$", "", unname(failed))
+  .ob_warn(sprintf(
+    "Binning failed for %d feature(s): %s.", length(failed),
+    paste(sprintf("%s (%s)", names(failed), why), collapse = ", ")
+  ), "obwoe_binning_failed", failures = failed)
+}
+
+
+# One warning for the features that miss the binning constraints (class
+# "obwoe_constraints_not_met") and one for those that miss the requested
+# monotonic trend (class "obwoe_trend_not_met").
+.ob_constraint_warnings <- function(unmet, trend_unmet, trend) {
+  if (length(unmet) > 0L) {
+    .ob_warn(sprintf(
+      paste(
+        "%d feature(s) do not meet the binning constraints (see summary",
+        "columns min_bin_pct, n_bins_below_cutoff, monotonic, constraints_met;",
+        "control.obwoe(enforce_constraints = TRUE) merges bins below",
+        "bin_cutoff): %s."
+      ),
+      length(unmet), paste(unmet, collapse = ", ")
+    ), "obwoe_constraints_not_met", features = unmet)
+  }
+  if (length(trend_unmet) > 0L) {
+    .ob_warn(sprintf(
+      "The event rate does not follow monotonic_trend = \"%s\" for: %s.",
+      trend, paste(trend_unmet, collapse = ", ")
+    ), "obwoe_trend_not_met", features = trend_unmet, trend = trend)
+  }
+  invisible(NULL)
 }
 
 
@@ -2138,10 +2530,12 @@ obwoe <- function(data,
 #' and optimization limits.
 #'
 #' @param bin_cutoff Numeric value in \eqn{(0, 1)} specifying the minimum
-#'   proportion of total observations that a bin must contain. Bins with
-#'   fewer observations are merged with adjacent bins. Serves as a regularization
-#'   mechanism to prevent overfitting and ensure statistical stability of
-#'   WoE estimates. Recommended range: 0.02 to 0.10 for numerical features. For
+#'   proportion of the non-missing observations that a bin should contain.
+#'   Engines aim for it in their own ways and some return smaller bins;
+#'   \code{\link{obwoe}} reports such bins (see "Binning constraints" there)
+#'   and merges them when \code{enforce_constraints = TRUE}. Serves as a
+#'   regularization mechanism to prevent overfitting and ensure statistical
+#'   stability of WoE estimates. Recommended range: 0.02 to 0.10 for numerical features. For
 #'   categorical features with many levels the default can cost predictive
 #'   power: compare lower values on held-out data (see Details).
 #'   Default is 0.05 (5\%).
@@ -2213,12 +2607,21 @@ obwoe <- function(data,
 #'
 #' @param enforce_constraints Single logical. If \code{TRUE}, after the
 #'   engine returns, the smallest non-missing bin holding less than
-#'   \code{bin_cutoff} of the rows is merged into its neighbor (numerical
-#'   features) or into the bin with the closest event rate (categorical
-#'   features), repeatedly, until no bin is below the cutoff or
-#'   \code{min_bins} bins remain; counts, WoE and IV are then recomputed and
-#'   the number of merges is reported as \code{n_post_merges}. \code{FALSE}
-#'   (default) keeps the engine's partition.
+#'   \code{bin_cutoff} of the non-missing rows (the first one on ties) is
+#'   merged into
+#'   the bin with the closest event rate: one of its two neighbors for a
+#'   numerical feature, any other bin for a categorical one. Ties go to the
+#'   smaller bin, then to the earlier one; for a multinomial target the
+#'   distance is the total variation distance between the class shares. This
+#'   repeats until no bin is below the cutoff or \code{min_bins} bins remain.
+#'   The missing-value bin is never merged. A merge drops the cut point
+#'   between the two bins (numerical) or joins their level sets
+#'   (categorical); labels, counts, WoE and IV are then recomputed, the
+#'   engine's per-bin values (\code{woe_engine}, \code{iv_engine} and the
+#'   other engine fields) are \code{NA} for merged bins, \code{total_iv_engine}
+#'   keeps the engine's total, and the number of merges is reported as
+#'   \code{n_post_merges}. \code{FALSE} (default) keeps the engine's
+#'   partition.
 #'
 #' @param ... Not used. Any argument not listed above is an error; arguments
 #'   of a specific engine go through \code{obwoe(algorithm_args = list(...))}.

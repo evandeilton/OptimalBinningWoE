@@ -46,7 +46,7 @@ create_test_data <- function(n = 500, seed = 42) {
   )
 }
 
-# The small samples below have few events for max_bins = 10. prep() muffles
+# The small samples below have few events for max_bins = 7. prep() muffles
 # only that warning, so every other warning stays visible to the tests.
 quiet_few_events <- function(expr) {
   withCallingHandlers(expr, obwoe_few_events = function(w) {

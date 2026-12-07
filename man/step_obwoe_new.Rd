@@ -38,17 +38,19 @@ step_obwoe_new(
 \item{trained}{A logical indicating whether the step has been trained
 (fitted). This should not be set manually.}
 
-\item{outcome}{A character string specifying the name of the binary or
-multinomial response variable. This argument is \strong{required} as all
+\item{outcome}{A character string specifying the name of the binary
+response variable. This argument is \strong{required} as all
 binning algorithms are supervised. The outcome must exist in the training
 data provided to \code{prep()}. It is coded as in \code{\link{obwoe}}:
-numeric \code{0}/\code{1} (binary, event \code{1}), numeric
-\code{0, 1, ..., K-1} with \eqn{K \ge 3} (multinomial), or a factor,
-character or logical vector (two values: binary, event chosen by
-\code{event_level}; three or more: multinomial in level order).
+numeric \code{0}/\code{1} (event \code{1}), or a factor, character or
+logical vector with two values (event chosen by \code{event_level}).
 Character values are ordered as \code{sort(unique(outcome))}; logical
 values as \code{FALSE}, \code{TRUE}. Other numeric codings (such as
-\code{1}/\code{2}) are an error at \code{prep()}. The event level is not
+\code{1}/\code{2}) are an error at \code{prep()}, and so is an outcome
+with three or more classes: \code{bake()} writes one WoE column per
+variable, while a multinomial outcome has one WoE per class (use
+\code{\link{obwoe}} and \code{\link{obwoe_sql}} with
+\code{class_index} for those). The event level is not
 announced during \code{prep()}; \code{tidy()} reports it in the column
 \code{event_level}.}
 
@@ -79,12 +81,14 @@ Must be at least 2. Default is 2. This parameter is tunable with
 \code{tune()}.}
 
 \item{max_bins}{Integer specifying the maximum number of bins to create.
-Must be greater than or equal to \code{min_bins}. Default is 10. This
-parameter is tunable with \code{tune()}.}
+Must be greater than or equal to \code{min_bins}. Default is 7, as in
+\code{\link{obwoe}}. This parameter is tunable with \code{tune()}.}
 
 \item{bin_cutoff}{Numeric value between 0 and 1 (exclusive) specifying the
-minimum proportion of total observations that each bin must contain. Bins
-with fewer observations are merged with adjacent bins. This serves as a
+minimum proportion of the non-missing observations that each bin should
+contain. Engines aim for it in their own ways; \code{\link{obwoe}}
+reports bins below it and merges them when
+\code{control = list(enforce_constraints = TRUE)}. This serves as a
 regularization mechanism to prevent overfitting and ensure statistical
 stability of WoE estimates. Default is 0.05 (5\%). This parameter is
 tunable with \code{tune()}.}

@@ -95,9 +95,8 @@ categorical bin label. Default \code{"\%;\%"}, matching
 separator recorded in \code{obj} (the one it was fitted with) is used.}
 }
 \value{
-A \code{data.table} when the \pkg{data.table} package is installed
-  and a \code{data.frame} otherwise (\code{data.table} inherits from
-  \code{data.frame}, so either object supports the usual accessors).
+A tibble (class \code{"tbl_df"}, which inherits from
+  \code{data.frame}), whether or not \pkg{data.table} is installed.
 
   With \code{detail = "summary"} the table holds one row per feature:
 

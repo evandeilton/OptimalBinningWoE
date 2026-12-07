@@ -104,9 +104,13 @@ test_that("obwoe_07: algorithm='mdlp' works for numerical only", {
 })
 
 test_that("obwoe_08: algorithm='mdlp' fails for categorical (captured as error)", {
-  result <- obwoe(test_df,
-    target = "target", feature = "education",
-    algorithm = "mdlp"
+  expect_warning(
+    result <- obwoe(test_df,
+      target = "target", feature = "education",
+      algorithm = "mdlp"
+    ),
+    "education \\(Algorithm 'mdlp' does not support categorical features\\)",
+    class = "obwoe_binning_failed"
   )
 
   expect_true(result$summary$error[1])

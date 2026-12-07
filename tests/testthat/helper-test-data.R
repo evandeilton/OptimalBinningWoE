@@ -115,3 +115,30 @@ validate_iv_values <- function(iv) {
   expect_true(all(is.finite(iv)), info = "IV contains non-finite values")
   TRUE
 }
+
+#' Evaluate an expression without the binning-constraints warning
+#'
+#' Small synthetic samples often leave a bin below `bin_cutoff`; only that
+#' warning (class `obwoe_constraints_not_met`) is muffled, every other one
+#' stays visible.
+#'
+#' @param expr Expression to evaluate.
+#' @return The value of `expr`.
+quiet_constraints <- function(expr) {
+  withCallingHandlers(expr, obwoe_constraints_not_met = function(w) {
+    invokeRestart("muffleWarning")
+  })
+}
+
+#' Evaluate an expression without the binning-failure warning
+#'
+#' For tests that check the recorded error of a failed feature; only the
+#' warning of class `obwoe_binning_failed` is muffled.
+#'
+#' @param expr Expression to evaluate.
+#' @return The value of `expr`.
+suppress_failures <- function(expr) {
+  withCallingHandlers(expr, obwoe_binning_failed = function(w) {
+    invokeRestart("muffleWarning")
+  })
+}

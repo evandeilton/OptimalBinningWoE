@@ -78,9 +78,9 @@
 #' discretizes predictor variables using one of 29 state-of-the-art optimal
 #' binning algorithms and transforms them into Weight of Evidence (WoE) values.
 #' This step fully integrates the \strong{OptimalBinningWoE} package into the
-#' \code{tidymodels} framework, supporting supervised discretization for both
-#' binary and multinomial classification targets with extensive hyperparameter
-#' tuning capabilities.
+#' \code{tidymodels} framework, supporting supervised discretization for
+#' binary classification targets with extensive hyperparameter tuning
+#' capabilities.
 #'
 #' @inheritParams recipes::step_center
 #' @param ... One or more selector functions to choose variables for this step.
@@ -94,17 +94,19 @@
 #'   Default is \code{"predictor"}.
 #' @param trained A logical indicating whether the step has been trained
 #'   (fitted). This should not be set manually.
-#' @param outcome A character string specifying the name of the binary or
-#'   multinomial response variable. This argument is \strong{required} as all
+#' @param outcome A character string specifying the name of the binary
+#'   response variable. This argument is \strong{required} as all
 #'   binning algorithms are supervised. The outcome must exist in the training
 #'   data provided to \code{prep()}. It is coded as in \code{\link{obwoe}}:
-#'   numeric \code{0}/\code{1} (binary, event \code{1}), numeric
-#'   \code{0, 1, ..., K-1} with \eqn{K \ge 3} (multinomial), or a factor,
-#'   character or logical vector (two values: binary, event chosen by
-#'   \code{event_level}; three or more: multinomial in level order).
+#'   numeric \code{0}/\code{1} (event \code{1}), or a factor, character or
+#'   logical vector with two values (event chosen by \code{event_level}).
 #'   Character values are ordered as \code{sort(unique(outcome))}; logical
 #'   values as \code{FALSE}, \code{TRUE}. Other numeric codings (such as
-#'   \code{1}/\code{2}) are an error at \code{prep()}. The event level is not
+#'   \code{1}/\code{2}) are an error at \code{prep()}, and so is an outcome
+#'   with three or more classes: \code{bake()} writes one WoE column per
+#'   variable, while a multinomial outcome has one WoE per class (use
+#'   \code{\link{obwoe}} and \code{\link{obwoe_sql}} with
+#'   \code{class_index} for those). The event level is not
 #'   announced during \code{prep()}; \code{tidy()} reports it in the column
 #'   \code{event_level}.
 #' @param event_level Which of the two ordered values of a factor, character
@@ -136,11 +138,13 @@
 #'   Must be at least 2. Default is 2. This parameter is tunable with
 #'   \code{tune()}.
 #' @param max_bins Integer specifying the maximum number of bins to create.
-#'   Must be greater than or equal to \code{min_bins}. Default is 10. This
-#'   parameter is tunable with \code{tune()}.
+#'   Must be greater than or equal to \code{min_bins}. Default is 7, as in
+#'   \code{\link{obwoe}}. This parameter is tunable with \code{tune()}.
 #' @param bin_cutoff Numeric value between 0 and 1 (exclusive) specifying the
-#'   minimum proportion of total observations that each bin must contain. Bins
-#'   with fewer observations are merged with adjacent bins. This serves as a
+#'   minimum proportion of the non-missing observations that each bin should
+#'   contain. Engines aim for it in their own ways; \code{\link{obwoe}}
+#'   reports bins below it and merges them when
+#'   \code{control = list(enforce_constraints = TRUE)}. This serves as a
 #'   regularization mechanism to prevent overfitting and ensure statistical
 #'   stability of WoE estimates. Default is 0.05 (5\%). This parameter is
 #'   tunable with \code{tune()}.
@@ -228,9 +232,13 @@
 #'     solutions when computational cost is acceptable.
 #' }
 #'
-#' If an incompatible algorithm is applied to a variable (e.g., \code{"mdlp"}
-#' on a factor), the step will issue a warning during \code{prep()} and skip
-#' that variable, leaving it untransformed.
+#' A variable whose binning fails, for example an incompatible algorithm
+#' (\code{"mdlp"} on a factor) or a variable with only missing values, is
+#' left untransformed; \code{prep()} names every such variable and the reason
+#' in one warning, \code{"Binning failed for <k> feature(s): ..."} (condition
+#' class \code{"obwoe_binning_failed"}). Variables whose bins miss the
+#' binning constraints are named in one warning as well (see "Binning
+#' constraints" in \code{\link{obwoe}}).
 #' }
 #'
 #' \subsection{Handling New Data}{
@@ -384,7 +392,7 @@ step_obwoe <- function(recipe,
                        event_level = c("second", "first"),
                        algorithm = "auto",
                        min_bins = 2L,
-                       max_bins = 10L,
+                       max_bins = 7L,
                        bin_cutoff = 0.05,
                        output = c("woe", "bin", "both"),
                        suffix_woe = "_woe",
@@ -692,10 +700,25 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
     )
   }
 
+  # bake() writes one WoE column per variable, which a multinomial outcome
+  # (one WoE per class) does not have.
+  if (identical(tgt$type, "multinomial")) {
+    rlang::abort(c(
+      sprintf(
+        "step_obwoe() supports binary outcomes; '%s' has %d classes.",
+        x$outcome, length(tgt$levels)
+      ),
+      i = paste(
+        "Fit obwoe() for per-class WoE, and use obwoe_sql(class_index = )",
+        "to score one class against the rest."
+      )
+    ))
+  }
+
   # Resolve "auto" from the target type of the resolved outcome
   resolved_algorithm <- x$algorithm
   if (identical(resolved_algorithm, "auto")) {
-    resolved_algorithm <- if (tgt$type == "multinomial") "jedi_mwoe" else "jedi"
+    resolved_algorithm <- "jedi"
   }
   if (identical(resolved_algorithm, "jedi_mwoe") && identical(tgt$type, "binary")) {
     rlang::abort(.ob_mwoe_binary_message())
@@ -728,9 +751,12 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
   # Process each feature
   binning_results <- list()
 
-  # Per-feature sample warnings of obwoe(), gathered for one warning each.
+  # Per-feature warnings of obwoe(), gathered for one warning each.
   many_levels <- integer(0)
   single_bin <- stats::setNames(character(0), character(0))
+  failed <- character(0)
+  unmet <- character(0)
+  trend_unmet <- character(0)
   collect_sample_warnings <- function(expr) {
     withCallingHandlers(expr,
       obwoe_few_events = function(w) invokeRestart("muffleWarning"),
@@ -740,6 +766,18 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
       },
       obwoe_single_bin = function(w) {
         single_bin <<- c(single_bin, w$features)
+        invokeRestart("muffleWarning")
+      },
+      obwoe_binning_failed = function(w) {
+        failed <<- c(failed, w$failures)
+        invokeRestart("muffleWarning")
+      },
+      obwoe_constraints_not_met = function(w) {
+        unmet <<- c(unmet, w$features)
+        invokeRestart("muffleWarning")
+      },
+      obwoe_trend_not_met = function(w) {
+        trend_unmet <<- c(trend_unmet, w$features)
         invokeRestart("muffleWarning")
       }
     )
@@ -751,29 +789,19 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
     # Determine feature type
     is_numeric_feat <- is.numeric(feat_vec) && !is.factor(feat_vec)
 
-    # Check algorithm-feature compatibility
+    # Check algorithm-feature compatibility; the variable is skipped.
     if (!is_numeric_feat && resolved_algorithm %in% num_only) {
-      rlang::warn(
-        sprintf(
-          paste0(
-            "Algorithm '%s' does not support categorical features. ",
-            "Skipping variable '%s'."
-          ),
-          resolved_algorithm, col
-        )
+      failed[col] <- sprintf(
+        "Algorithm '%s' does not support categorical features",
+        resolved_algorithm
       )
       next
     }
 
     if (is_numeric_feat && resolved_algorithm %in% cat_only) {
-      rlang::warn(
-        sprintf(
-          paste0(
-            "Algorithm '%s' does not support numerical features. ",
-            "Skipping variable '%s'."
-          ),
-          resolved_algorithm, col
-        )
+      failed[col] <- sprintf(
+        "Algorithm '%s' does not support numerical features",
+        resolved_algorithm
       )
       next
     }
@@ -796,30 +824,13 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
         )))
       },
       error = function(e) {
-        rlang::warn(
-          sprintf(
-            "Failed to bin variable '%s' with algorithm '%s': %s. Skipping.",
-            col, resolved_algorithm, conditionMessage(e)
-          )
-        )
+        failed[col] <<- conditionMessage(e)
         return(NULL)
       }
     )
 
-    # Validate result
-    if (is.null(res)) {
-      next
-    }
-
-    # Check for internal algorithm errors
-    has_error <- any(res$summary$error, na.rm = TRUE)
-    if (has_error) {
-      rlang::warn(
-        sprintf(
-          "Algorithm '%s' reported an error for variable '%s'. Skipping.",
-          resolved_algorithm, col
-        )
-      )
+    # Variables that failed are skipped and named in one warning below.
+    if (is.null(res) || any(res$summary$error, na.rm = TRUE)) {
       next
     }
 
@@ -848,11 +859,8 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
       # a category carrying leading or trailing whitespace would otherwise
       # become unmatchable and silently fall back to 'na_woe'.
       #
-      # The separator is the one this step actually fitted with. It was
-      # hard-coded to "%;%" before, so a step prepped with
-      # control = list(bin_separator = "|") stored unsplit keys such as
-      # "a|b", and bake() then scored every one of those categories as
-      # na_woe without a warning.
+      # The separator is the one this step fitted with, so that labels
+      # joined with a custom bin_separator split into their categories.
       parts <- .ob_split_categories(feat_res$bin, final_control$bin_separator)
       n_parts <- lengths(parts)
       stored_result$cat_map_keys <- as.character(unlist(parts, use.names = FALSE))
@@ -864,6 +872,8 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
   }
 
   if (length(col_names) > 0L) {
+    .ob_failure_warning(failed)
+    .ob_constraint_warnings(unmet, trend_unmet, final_control$monotonic_trend)
     .ob_sample_warnings(
       tgt$y, tgt$type, x$max_bins, many_levels, single_bin,
       final_control$min_level_count
@@ -1329,6 +1339,9 @@ required_pkgs.step_obwoe <- function(x, ...) {
 #'   \code{"auto"} and every algorithm id except \code{"jedi_mwoe"}, which
 #'   requires three or more classes; \code{"multinomial"} gives \code{"auto"}
 #'   and the ids that support a multinomial target (\code{"jedi_mwoe"}).
+#'   \code{\link{step_obwoe}} supports binary outcomes only, so the
+#'   multinomial set is for tuning \code{\link{obwoe}} fits outside a
+#'   recipe, for example in a resampling loop written by the user.
 #'
 #' @return A \code{dials} qualitative parameter object.
 #'
@@ -1486,8 +1499,10 @@ obwoe_max_bins <- function(range = c(5L, 20L), trans = NULL) {
 #'
 #' @details
 #' The bin cutoff specifies the minimum proportion of observations that each
-#' bin must contain. Bins with fewer observations are merged with adjacent
-#' bins. This serves as a regularization mechanism:
+#' bin should contain. Engines aim for it in their own ways;
+#' \code{\link{obwoe}} reports bins below it and merges them when
+#' \code{enforce_constraints = TRUE}. This serves as a regularization
+#' mechanism:
 #'
 #' \itemize{
 #'   \item Lower values (e.g., 0.01) allow smaller bins, capturing subtle

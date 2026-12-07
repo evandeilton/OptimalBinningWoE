@@ -15,7 +15,10 @@ parameter space. If \code{NULL} (default), the set is chosen by
 \code{values} is \code{NULL}: \code{"binary"} (default) gives
 \code{"auto"} and every algorithm id except \code{"jedi_mwoe"}, which
 requires three or more classes; \code{"multinomial"} gives \code{"auto"}
-and the ids that support a multinomial target (\code{"jedi_mwoe"}).}
+and the ids that support a multinomial target (\code{"jedi_mwoe"}).
+\code{\link{step_obwoe}} supports binary outcomes only, so the
+multinomial set is for tuning \code{\link{obwoe}} fits outside a
+recipe, for example in a resampling loop written by the user.}
 }
 \value{
 A \code{dials} qualitative parameter object.
