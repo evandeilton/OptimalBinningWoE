@@ -91,27 +91,65 @@ data.frame(bin = direct$bin, count = direct$count,
            woe = round(direct$woe, 4), iv = round(direct$iv, 4))
 ```
 
-### `obwoe()` does not forward algorithm-specific parameters
+### Engine arguments and the monotonic trend through `obwoe()`
 
-`obwoe()` builds a fixed argument list — `min_bins`, `max_bins`, `bin_cutoff`,
-`max_n_prebins`, `convergence_threshold`, `max_iterations`, and
-`bin_separator` for categorical features — and passes nothing else. An
-engine's own parameters are unreachable through it, and routing them via
-`control.obwoe()` fails **silently**:
+`obwoe()` sets `min_bins`, `max_bins`, `bin_cutoff`, `max_n_prebins`,
+`convergence_threshold`, `max_iterations` and, for categorical features,
+`bin_separator`. Any other argument of the engine function goes through
+`algorithm_args`, a named list checked against the formal arguments of the
+engine; a misspelled name is an error.
 
 ```{r forwarding}
 via_obwoe <- obwoe(gc_data, target = "target", feature = "duration",
                    algorithm = "dmiv",
-                   control = control.obwoe(divergence_method = "kl"))
+                   algorithm_args = list(divergence_method = "kl"))
 direct_dmiv <- ob_numerical_dmiv(target = gc_data$target,
                                  feature = gc_data$duration,
+                                 min_bins = 2, max_bins = 7,
                                  divergence_method = "kl")
 
 c(`through obwoe()` = via_obwoe$results$duration$divergence_method,
   `direct wrapper`  = direct_dmiv$divergence_method)
+identical(via_obwoe$results$duration$cutpoints, direct_dmiv$cutpoints)
 ```
 
-**If you need an algorithm-specific parameter, call the engine directly.**
+The shape of the WoE across bins has a common switch,
+`control.obwoe(monotonic_trend = )`, which `obwoe()` translates into each
+engine's own argument. `"engine"` (the default) passes nothing and keeps the
+engine's default. The table lists every engine with a shape argument and the
+value it receives; a dash means the engine cannot honor the request, and
+`obwoe()` stops with an error naming the engines that can. All other engines,
+the default `jedi` among them, honor only `"engine"`.
+
+| Engine | Argument (default) | `"auto"` | `"ascending"` | `"descending"` | `"none"` | `"peak"` | `"valley"` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `bb` (numerical) | `is_monotonic` (`TRUE`) | `TRUE` | - | - | `FALSE` | - | - |
+| `dmiv` (numerical) | `is_monotonic` (`TRUE`) | `TRUE` | - | - | `FALSE` | - | - |
+| `dp` (categorical) | `monotonic_trend` (`"auto"`) | `"auto"` | `"ascending"` | `"descending"` | `"none"` | - | - |
+| `dp` (numerical) | `monotonic_trend` (`"auto"`) | `"auto"` | `"ascending"` | `"descending"` | `"none"` | - | - |
+| `ewb` (numerical) | `is_monotonic` (`TRUE`) | `TRUE` | - | - | `FALSE` | - | - |
+| `fast_mdlp` (numerical) | `force_monotonicity` (`TRUE`) | `TRUE` | - | - | `FALSE` | - | - |
+| `ir` (numerical) | `auto_monotonicity` (`TRUE`) | `TRUE` | `FALSE` | - | - | - | - |
+| `kmb` (numerical) | `enforce_monotonic` (`TRUE`) | `TRUE` | - | - | `FALSE` | - | - |
+| `ldb` (numerical) | `enforce_monotonic` (`TRUE`) | `TRUE` | - | - | `FALSE` | - | - |
+| `lpdb` (numerical) | `enforce_monotonic` (`TRUE`) | `TRUE` | - | - | `FALSE` | - | - |
+| `mblp` (numerical) | `force_monotonic_direction` (`0`) | `0` | `1` | `-1` | - | - | - |
+| `orbe` (numerical) | `monotonic_trend` (`"auto"`) | `"auto"` | `"ascending"` | `"descending"` | `"none"` | `"peak"` | `"valley"` |
+| `sketch` (numerical) | `monotonic` (`TRUE`) | `TRUE` | - | - | `FALSE` | - | - |
+| `udt` (numerical) | `monotonicity_direction` (`"none"`) | `"auto"` | `"increasing"` | `"decreasing"` | `"none"` | - | - |
+
+On data with a U-shaped event rate, `orbe` at its default (monotone) and with
+`"none"` and `"valley"`:
+
+```{r monotonic-trend}
+set.seed(11)
+u <- data.frame(x = rnorm(5000))
+u$y <- rbinom(5000, 1, plogis(-1.5 + 1.2 * u$x^2))
+sapply(c("engine", "none", "valley"), function(tr) {
+  obwoe(u, target = "y", feature = "x", algorithm = "orbe",
+        control = control.obwoe(monotonic_trend = tr))$summary$n_bins
+})
+```
 
 ## Coverage
 
@@ -293,10 +331,10 @@ categories ordered by observed event rate \(e/n\). With more than
 `max_n_prebins` of them (at most 1000, fewer when `max_bins` is large),
 adjacent atoms are grouped by frequency, which restricts the candidate cuts;
 `obwoe()` passes its control value, 20 by default, so raise `max_n_prebins`
-in `control.obwoe()` for a finer search. `obwoe()` does not forward
-`monotonic_trend`, `prior_strength`, `credible_level`, `bin_penalty`,
-`criterion`, `se_rule` or `partition_prior`; call the engine
-directly to set them. For categorical features, with the evidence,
+in `control.obwoe()` for a finer search. Through `obwoe()`, the shape is set
+with `control.obwoe(monotonic_trend = )` and `prior_strength`,
+`credible_level`, `bin_penalty`, `criterion`, `se_rule` and `partition_prior`
+with `algorithm_args`. For categorical features, with the evidence,
 `bin_cutoff = 0`, `min_bins = 1` and no grouping of the categories into atoms,
 the search is exact over all groupings; otherwise it is exact among groupings
 contiguous in the rate order. The prior over partitions depends only on the

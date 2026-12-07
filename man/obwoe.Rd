@@ -12,7 +12,8 @@ obwoe(
   max_bins = 7,
   algorithm = "auto",
   control = control.obwoe(),
-  event_level = c("second", "first")
+  event_level = c("second", "first"),
+  algorithm_args = list()
 )
 }
 \arguments{
@@ -70,9 +71,11 @@ Use \code{"auto"} (default) for automatic selection based on target type:
 a fixed rule, not a search: no algorithm is compared or chosen by IV.
 See Details for the complete algorithm taxonomy.}
 
-\item{control}{A list of algorithm-specific control parameters created by
-\code{\link{control.obwoe}}. Provides fine-grained control over convergence
-thresholds, bin cutoffs, and other optimization parameters.}
+\item{control}{A list of control parameters created by
+\code{\link{control.obwoe}}, or a plain named list of its arguments
+(validated by \code{control.obwoe()}). Sets the bin cutoff, pre-binning,
+convergence limits and the requested monotonic trend (see "Monotonic
+trend and engine arguments" in Details).}
 
 \item{event_level}{Which of the two ordered values of a factor, character
 or logical binary target is the event (coded 1): \code{"second"}
@@ -80,6 +83,21 @@ or logical binary target is the event (coded 1): \code{"second"}
 multinomial targets. The tidymodels package \pkg{yardstick} treats the
 first level as the event by default; use \code{event_level = "first"} to
 match it.}
+
+\item{algorithm_args}{Named list of further arguments of the engine
+function (\code{ob_numerical_<algorithm>()} or
+\code{ob_categorical_<algorithm>()}), for example
+\code{list(divergence_method = "kl")} with \code{algorithm = "dmiv"}.
+Names are checked once per call against the formal arguments of the
+engine functions of \code{algorithm}: a name that neither function has is
+an error, and a name that only the function of the other feature type has
+is dropped for this type. Arguments that \code{obwoe()} sets itself
+(\code{feature}, \code{target}, \code{min_bins}, \code{max_bins},
+\code{bin_cutoff}, \code{max_n_prebins}, \code{convergence_threshold},
+\code{max_iterations}, \code{bin_separator}) are rejected with a pointer
+to the argument that sets them. When \code{control$monotonic_trend} is not
+\code{"engine"}, setting the engine's shape argument here as well is an
+error. Default \code{list()}.}
 }
 \value{
 An S3 object of class \code{"obwoe"} containing:
@@ -109,6 +127,7 @@ An S3 object of class \code{"obwoe"} containing:
     0/1 target); \code{NA} for a multinomial target}
   \item{\code{target_levels}}{Class labels in code order (\code{0, 1, ...})}
   \item{\code{n_features}}{Number of features processed}
+  \item{\code{algorithm_args}}{The validated \code{algorithm_args}}
   \item{\code{call}}{The matched function call for reproducibility}
 }
 }
@@ -212,6 +231,44 @@ When \code{algorithm = "auto"}, the function selects:
   \item \code{"jedi"} for binary targets (recommended for most use cases)
   \item \code{"jedi_mwoe"} for multinomial targets (K > 2 classes)
 }
+}
+
+\subsection{Monotonic trend and engine arguments}{
+
+\code{control.obwoe(monotonic_trend = )} requests a shape of the WoE
+across bins and is translated into each engine's own argument, as below.
+\code{"engine"} (default) passes nothing, so the engine's default applies.
+A dash means the engine cannot honor the value: \code{obwoe()} then stops
+with an error listing the engines that can, before any feature is binned.
+No request is replaced by a different one; for example \code{ir} with
+\code{auto_monotonicity = FALSE} fits an increasing trend, so it honors
+\code{"ascending"} but not \code{"none"}. Engines absent from the table
+(among them the default \code{jedi}, every categorical engine except
+\code{dp}, and \code{jedi_mwoe}) honor only \code{"engine"}. In the
+table, "num" and "cat" mark the numerical and categorical engines.
+
+\tabular{llllllll}{
+  \strong{Engine} \tab \strong{Argument (default)} \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab \code{"peak"} \tab \code{"valley"} \cr
+  \code{bb} (num) \tab \code{is_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{dmiv} (num) \tab \code{is_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{dp} (cat) \tab \code{monotonic_trend} (\code{"auto"}) \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab - \tab - \cr
+  \code{dp} (num) \tab \code{monotonic_trend} (\code{"auto"}) \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab - \tab - \cr
+  \code{ewb} (num) \tab \code{is_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{fast_mdlp} (num) \tab \code{force_monotonicity} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{ir} (num) \tab \code{auto_monotonicity} (\code{TRUE}) \tab \code{TRUE} \tab \code{FALSE} \tab - \tab - \tab - \tab - \cr
+  \code{kmb} (num) \tab \code{enforce_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{ldb} (num) \tab \code{enforce_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{lpdb} (num) \tab \code{enforce_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{mblp} (num) \tab \code{force_monotonic_direction} (\code{0}) \tab \code{0} \tab \code{1} \tab \code{-1} \tab - \tab - \tab - \cr
+  \code{orbe} (num) \tab \code{monotonic_trend} (\code{"auto"}) \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab \code{"peak"} \tab \code{"valley"} \cr
+  \code{sketch} (num) \tab \code{monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{udt} (num) \tab \code{monotonicity_direction} (\code{"none"}) \tab \code{"auto"} \tab \code{"increasing"} \tab \code{"decreasing"} \tab \code{"none"} \tab - \tab - \cr
+}
+
+Any other argument of an engine function goes through
+\code{algorithm_args}, for example
+\code{obwoe(data, "y", algorithm = "orbe", algorithm_args =
+list(criterion = "predictive"))}.
 }
 
 \subsection{IV Interpretation Guidelines}{
@@ -409,7 +466,7 @@ Zeng, G. (2014). A Necessary Condition for a Good Binning Algorithm
 in Credit Scoring. \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
 }
 \seealso{
-\code{\link{control.obwoe}} for algorithm-specific parameters,
+\code{\link{control.obwoe}} for control parameters and the monotonic trend,
 \code{\link{obwoe_algorithms}} to list all available algorithms with capabilities,
 \code{\link{print.obwoe}} for display methods,
 \code{\link{ob_apply_woe_num}} and \code{\link{ob_apply_woe_cat}} to apply

@@ -845,8 +845,9 @@ obwoe_sql <- function(obj,
     alg <- if (inherits(obj, "obwoe")) {
       a <- obj$summary$algorithm
       paste(unique(a[!is.na(a)]), collapse = ", ")
-    } else if (!is.null(obj$algorithm)) {
-      obj$algorithm
+    } else if (!is.null(obj[["algorithm"]])) {
+      # Exact match, in case `algorithm` is absent.
+      obj[["algorithm"]]
     } else {
       "unknown"
     }

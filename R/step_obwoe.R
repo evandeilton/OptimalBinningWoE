@@ -171,6 +171,18 @@
 #'   algorithm behavior such as convergence thresholds and maximum pre-bins.
 #'   Parameters specified directly in \code{step_obwoe()} (e.g.,
 #'   \code{bin_cutoff}) take precedence over values in this list.
+#' @param monotonic_trend Character string passed to
+#'   \code{\link{control.obwoe}(monotonic_trend = )}: \code{"engine"}
+#'   (default), \code{"auto"}, \code{"ascending"}, \code{"descending"},
+#'   \code{"none"}, \code{"peak"} or \code{"valley"}. A value set in
+#'   \code{control} is used when this argument is \code{"engine"}; two
+#'   different values other than \code{"engine"} are an error. \code{prep()}
+#'   stops when the algorithm cannot honor the value for a selected
+#'   variable. See the "Monotonic trend" section of \code{\link{obwoe}}.
+#'   Not tunable.
+#' @param algorithm_args Named list of arguments of the engine function,
+#'   forwarded by \code{\link{obwoe}(algorithm_args = )}; see there for the
+#'   rules. Not tunable.
 #' @param binning_results Internal storage for fitted binning models after
 #'   \code{prep()}. Do not set manually.
 #' @param skip Logical. Should this step be skipped when \code{bake()} is
@@ -368,6 +380,8 @@ step_obwoe <- function(recipe,
                        suffix_bin = "_bin",
                        na_woe = 0,
                        control = list(),
+                       monotonic_trend = "engine",
+                       algorithm_args = list(),
                        binning_results = NULL,
                        skip = FALSE,
                        id = recipes::rand_id("obwoe")) {
@@ -462,6 +476,15 @@ step_obwoe <- function(recipe,
   if (!is.list(control)) {
     rlang::abort("`control` must be a named list.")
   }
+  .ob_as_control(control)
+
+  # Validate the trend against `control`, and the shape of algorithm_args;
+  # the engine-specific checks run in prep(), once the algorithm is resolved.
+  .ob_step_trend(control, monotonic_trend)
+  algorithm_args <- .ob_check_engine_options(
+    algorithm_args,
+    if (is.character(algorithm)) algorithm else ""
+  )
 
   recipes::add_step(
     recipe,
@@ -482,9 +505,41 @@ step_obwoe <- function(recipe,
       binning_results = binning_results,
       skip = skip,
       id = id,
-      event_level = event_level
+      event_level = event_level,
+      monotonic_trend = monotonic_trend,
+      algorithm_args = algorithm_args
     )
   )
+}
+
+
+# Trend used by a step: its own argument, or the one in `control` when the
+# argument is "engine". Two different explicit values are an error.
+.ob_step_trend <- function(control, monotonic_trend) {
+  if (is.null(monotonic_trend)) monotonic_trend <- "engine"
+  trends <- .ob_monotonic_trends()
+  if (!is.character(monotonic_trend) || length(monotonic_trend) != 1L ||
+    is.na(monotonic_trend) || !monotonic_trend %in% trends) {
+    rlang::abort(sprintf(
+      "`monotonic_trend` must be one of: %s.",
+      paste(sprintf("\"%s\"", trends), collapse = ", ")
+    ))
+  }
+  from_control <- control$monotonic_trend
+  if (identical(monotonic_trend, "engine")) {
+    return(if (is.null(from_control)) "engine" else from_control)
+  }
+  if (!is.null(from_control) && !identical(from_control, "engine") &&
+    !identical(from_control, monotonic_trend)) {
+    rlang::abort(sprintf(
+      paste(
+        "`monotonic_trend = '%s'` conflicts with",
+        "`control = list(monotonic_trend = '%s')`. Set it once."
+      ),
+      monotonic_trend, from_control
+    ))
+  }
+  monotonic_trend
 }
 
 
@@ -519,7 +574,9 @@ step_obwoe_new <- function(terms,
                            skip,
                            id,
                            event_level = "second",
-                           event_label = NULL) {
+                           event_label = NULL,
+                           monotonic_trend = "engine",
+                           algorithm_args = list()) {
   recipes::step(
     subclass = "obwoe",
     terms = terms,
@@ -539,7 +596,9 @@ step_obwoe_new <- function(terms,
     skip = skip,
     id = id,
     event_level = event_level,
-    event_label = event_label
+    event_label = event_label,
+    monotonic_trend = monotonic_trend,
+    algorithm_args = algorithm_args
   )
 }
 
@@ -581,6 +640,10 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
     name = x$outcome, event_level = event_level
   )
 
+  # Steps created without these fields use the defaults.
+  step_trend <- if (is.null(x$monotonic_trend)) "engine" else x$monotonic_trend
+  step_args <- if (is.null(x$algorithm_args)) list() else x$algorithm_args
+
   # Return early if no columns selected
   if (length(col_names) == 0L) {
     return(
@@ -602,7 +665,9 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
         skip = x$skip,
         id = x$id,
         event_level = event_level,
-        event_label = tgt$event_level
+        event_label = tgt$event_level,
+        monotonic_trend = step_trend,
+        algorithm_args = step_args
       )
     )
   }
@@ -616,9 +681,22 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
   # Build control object with proper precedence
   # Explicit step parameters override control list values
   ctrl_base <- as.list(x$control)
-  ctrl_override <- list(bin_cutoff = x$bin_cutoff)
+  ctrl_override <- list(
+    bin_cutoff = x$bin_cutoff,
+    monotonic_trend = .ob_step_trend(ctrl_base, step_trend)
+  )
   ctrl_merged <- modifyList(ctrl_base, ctrl_override)
   final_control <- do.call(control.obwoe, ctrl_merged)
+
+  # Engine arguments and trend are configuration errors, not per-variable
+  # failures: check them once, for the feature types selected.
+  sel_types <- vapply(col_names, function(col) {
+    v <- training[[col]]
+    if (is.numeric(v) && !is.factor(v)) "numerical" else "categorical"
+  }, character(1), USE.NAMES = FALSE)
+  step_args <- .ob_check_engine_options(
+    step_args, resolved_algorithm, sel_types, final_control$monotonic_trend
+  )
 
   # Identify algorithm constraints for type checking
   num_only <- .numerical_only_algorithms()
@@ -672,7 +750,8 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
           min_bins = x$min_bins,
           max_bins = x$max_bins,
           control = final_control,
-          event_level = event_level
+          event_level = event_level,
+          algorithm_args = step_args
         ))
       },
       error = function(e) {
@@ -757,7 +836,9 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
     skip = x$skip,
     id = x$id,
     event_level = event_level,
-    event_label = tgt$event_level
+    event_label = tgt$event_level,
+    monotonic_trend = step_trend,
+    algorithm_args = step_args
   )
 }
 

@@ -60,7 +60,9 @@ computes everything and writes nothing; pass the result to
 \code{\link{obwoe_report}} later to produce the workbook.}
 
 \item{binning}{Named list of arguments for \code{\link{obwoe}} — typically
-\code{min_bins}, \code{max_bins}, \code{algorithm}, \code{control}.}
+\code{min_bins}, \code{max_bins}, \code{algorithm}, \code{control}
+(where \code{\link{control.obwoe}(monotonic_trend = )} requests a WoE
+shape) and \code{algorithm_args} (arguments of the engine function).}
 
 \item{screening}{Named list of arguments for \code{\link{obwoe_select}} —
 typically \code{iv_min}, \code{iv_max}, \code{require_monotonic},

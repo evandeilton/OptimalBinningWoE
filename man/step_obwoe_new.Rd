@@ -22,7 +22,9 @@ step_obwoe_new(
   skip,
   id,
   event_level = "second",
-  event_label = NULL
+  event_label = NULL,
+  monotonic_trend = "engine",
+  algorithm_args = list()
 )
 }
 \arguments{
@@ -136,6 +138,20 @@ outcomes. See \code{\link{obwoe}}.}
 
 \item{event_label}{Label of the event resolved at \code{prep()}, or
 \code{NULL} before it.}
+
+\item{monotonic_trend}{Character string passed to
+\code{\link{control.obwoe}(monotonic_trend = )}: \code{"engine"}
+(default), \code{"auto"}, \code{"ascending"}, \code{"descending"},
+\code{"none"}, \code{"peak"} or \code{"valley"}. A value set in
+\code{control} is used when this argument is \code{"engine"}; two
+different values other than \code{"engine"} are an error. \code{prep()}
+stops when the algorithm cannot honor the value for a selected
+variable. See the "Monotonic trend" section of \code{\link{obwoe}}.
+Not tunable.}
+
+\item{algorithm_args}{Named list of arguments of the engine function,
+forwarded by \code{\link{obwoe}(algorithm_args = )}; see there for the
+rules. Not tunable.}
 }
 \value{
 A step_obwoe object.

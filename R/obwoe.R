@@ -56,15 +56,31 @@
 #'   \code{"jedi"} for binary targets, \code{"jedi_mwoe"} for multinomial. This is
 #'   a fixed rule, not a search: no algorithm is compared or chosen by IV.
 #'   See Details for the complete algorithm taxonomy.
-#' @param control A list of algorithm-specific control parameters created by
-#'   \code{\link{control.obwoe}}. Provides fine-grained control over convergence
-#'   thresholds, bin cutoffs, and other optimization parameters.
+#' @param control A list of control parameters created by
+#'   \code{\link{control.obwoe}}, or a plain named list of its arguments
+#'   (validated by \code{control.obwoe()}). Sets the bin cutoff, pre-binning,
+#'   convergence limits and the requested monotonic trend (see "Monotonic
+#'   trend and engine arguments" in Details).
 #' @param event_level Which of the two ordered values of a factor, character
 #'   or logical binary target is the event (coded 1): \code{"second"}
 #'   (default) or \code{"first"}. Ignored for numeric \code{0}/\code{1} and
 #'   multinomial targets. The tidymodels package \pkg{yardstick} treats the
 #'   first level as the event by default; use \code{event_level = "first"} to
 #'   match it.
+#' @param algorithm_args Named list of further arguments of the engine
+#'   function (\code{ob_numerical_<algorithm>()} or
+#'   \code{ob_categorical_<algorithm>()}), for example
+#'   \code{list(divergence_method = "kl")} with \code{algorithm = "dmiv"}.
+#'   Names are checked once per call against the formal arguments of the
+#'   engine functions of \code{algorithm}: a name that neither function has is
+#'   an error, and a name that only the function of the other feature type has
+#'   is dropped for this type. Arguments that \code{obwoe()} sets itself
+#'   (\code{feature}, \code{target}, \code{min_bins}, \code{max_bins},
+#'   \code{bin_cutoff}, \code{max_n_prebins}, \code{convergence_threshold},
+#'   \code{max_iterations}, \code{bin_separator}) are rejected with a pointer
+#'   to the argument that sets them. When \code{control$monotonic_trend} is not
+#'   \code{"engine"}, setting the engine's shape argument here as well is an
+#'   error. Default \code{list()}.
 #'
 #' @return An S3 object of class \code{"obwoe"} containing:
 #' \describe{
@@ -93,6 +109,7 @@
 #'     0/1 target); \code{NA} for a multinomial target}
 #'   \item{\code{target_levels}}{Class labels in code order (\code{0, 1, ...})}
 #'   \item{\code{n_features}}{Number of features processed}
+#'   \item{\code{algorithm_args}}{The validated \code{algorithm_args}}
 #'   \item{\code{call}}{The matched function call for reproducibility}
 #' }
 #'
@@ -190,6 +207,44 @@
 #' }
 #' }
 #'
+#' \subsection{Monotonic trend and engine arguments}{
+#'
+#' \code{control.obwoe(monotonic_trend = )} requests a shape of the WoE
+#' across bins and is translated into each engine's own argument, as below.
+#' \code{"engine"} (default) passes nothing, so the engine's default applies.
+#' A dash means the engine cannot honor the value: \code{obwoe()} then stops
+#' with an error listing the engines that can, before any feature is binned.
+#' No request is replaced by a different one; for example \code{ir} with
+#' \code{auto_monotonicity = FALSE} fits an increasing trend, so it honors
+#' \code{"ascending"} but not \code{"none"}. Engines absent from the table
+#' (among them the default \code{jedi}, every categorical engine except
+#' \code{dp}, and \code{jedi_mwoe}) honor only \code{"engine"}. In the
+#' table, "num" and "cat" mark the numerical and categorical engines.
+#'
+#' \tabular{llllllll}{
+#'   \strong{Engine} \tab \strong{Argument (default)} \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab \code{"peak"} \tab \code{"valley"} \cr
+#'   \code{bb} (num) \tab \code{is_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+#'   \code{dmiv} (num) \tab \code{is_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+#'   \code{dp} (cat) \tab \code{monotonic_trend} (\code{"auto"}) \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab - \tab - \cr
+#'   \code{dp} (num) \tab \code{monotonic_trend} (\code{"auto"}) \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab - \tab - \cr
+#'   \code{ewb} (num) \tab \code{is_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+#'   \code{fast_mdlp} (num) \tab \code{force_monotonicity} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+#'   \code{ir} (num) \tab \code{auto_monotonicity} (\code{TRUE}) \tab \code{TRUE} \tab \code{FALSE} \tab - \tab - \tab - \tab - \cr
+#'   \code{kmb} (num) \tab \code{enforce_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+#'   \code{ldb} (num) \tab \code{enforce_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+#'   \code{lpdb} (num) \tab \code{enforce_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+#'   \code{mblp} (num) \tab \code{force_monotonic_direction} (\code{0}) \tab \code{0} \tab \code{1} \tab \code{-1} \tab - \tab - \tab - \cr
+#'   \code{orbe} (num) \tab \code{monotonic_trend} (\code{"auto"}) \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab \code{"peak"} \tab \code{"valley"} \cr
+#'   \code{sketch} (num) \tab \code{monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+#'   \code{udt} (num) \tab \code{monotonicity_direction} (\code{"none"}) \tab \code{"auto"} \tab \code{"increasing"} \tab \code{"decreasing"} \tab \code{"none"} \tab - \tab - \cr
+#' }
+#'
+#' Any other argument of an engine function goes through
+#' \code{algorithm_args}, for example
+#' \code{obwoe(data, "y", algorithm = "orbe", algorithm_args =
+#' list(criterion = "predictive"))}.
+#' }
+#'
 #' \subsection{IV Interpretation Guidelines}{
 #'
 #' The package grades IV with the usual rule-of-thumb bands. The cut-offs 0.02,
@@ -252,7 +307,7 @@
 #' in Credit Scoring. \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
 #'
 #' @seealso
-#' \code{\link{control.obwoe}} for algorithm-specific parameters,
+#' \code{\link{control.obwoe}} for control parameters and the monotonic trend,
 #' \code{\link{obwoe_algorithms}} to list all available algorithms with capabilities,
 #' \code{\link{print.obwoe}} for display methods,
 #' \code{\link{ob_apply_woe_num}} and \code{\link{ob_apply_woe_cat}} to apply
@@ -404,7 +459,8 @@ obwoe <- function(data,
                   max_bins = 7,
                   algorithm = "auto",
                   control = control.obwoe(),
-                  event_level = c("second", "first")) {
+                  event_level = c("second", "first"),
+                  algorithm_args = list()) {
   call <- match.call()
 
   # Input validation
@@ -451,14 +507,8 @@ obwoe <- function(data,
   # Validate algorithm
   algorithm <- tolower(as.character(algorithm))
 
-  # Validate control
-  if (!inherits(control, "obwoe_control")) {
-    if (is.list(control)) {
-      control <- do.call(control.obwoe, control)
-    } else {
-      stop("'control' must be created by control.obwoe().")
-    }
-  }
+  # Validate control; a plain list is read as control.obwoe() arguments.
+  control <- .ob_as_control(control)
 
   # Resolve the target into integer codes (0/1 binary, 0..K-1 multinomial)
   # and record which value is the event.
@@ -474,6 +524,15 @@ obwoe <- function(data,
   if (algorithm == "auto") {
     algorithm <- if (target_type == "multinomial") "jedi_mwoe" else "jedi"
   }
+
+  # Feature types, then the engine arguments, checked once for the call.
+  feat_types <- vapply(feature, function(col) {
+    v <- data[[col]]
+    if (is.numeric(v) && !is.factor(v)) "numerical" else "categorical"
+  }, character(1), USE.NAMES = FALSE)
+  algorithm_args <- .ob_check_engine_options(
+    algorithm_args, algorithm, feat_types, control$monotonic_trend
+  )
 
   # Process each feature
   results <- list()
@@ -499,12 +558,7 @@ obwoe <- function(data,
     col <- feature[feat_i]
     feat_vec <- data[[col]]
 
-    # Detect feature type
-    if (is.numeric(feat_vec) && !is.factor(feat_vec)) {
-      feat_type <- "numerical"
-    } else {
-      feat_type <- "categorical"
-    }
+    feat_type <- feat_types[feat_i]
 
     # Route to appropriate function
     result <- tryCatch(
@@ -517,7 +571,8 @@ obwoe <- function(data,
           min_bins = min_bins,
           max_bins = max_bins,
           control = control,
-          target_type = target_type
+          target_type = target_type,
+          algorithm_args = algorithm_args
         )
       },
       error = function(e) {
@@ -598,6 +653,7 @@ obwoe <- function(data,
     min_bins = min_bins,
     max_bins = max_bins,
     algorithm = algorithm,
+    algorithm_args = algorithm_args,
     call = call
   )
 
@@ -911,7 +967,8 @@ obwoe <- function(data,
 #' @keywords internal
 .dispatch_algorithm <- function(feat_type, algorithm, target_vec, feat_vec,
                                 min_bins, max_bins, control,
-                                target_type = "binary") {
+                                target_type = "binary",
+                                algorithm_args = list()) {
   algo <- algorithm
 
   # Get algorithm registry
@@ -930,11 +987,7 @@ obwoe <- function(data,
   if (feat_type == "categorical" && !info$categorical) {
     stop(sprintf("Algorithm '%s' does not support categorical features.", algo))
   }
-  # [C-04/A-02] The registry also carries a $multinomial flag (only
-  # jedi/jedi_mwoe support a multiclass target), but it was never checked
-  # here. An explicitly-requested binary-only algorithm (e.g. algorithm =
-  # "mob") against a multinomial target used to be dispatched anyway,
-  # producing output the algorithm was never designed to interpret.
+  # Only the multinomial engines accept a target with more than two classes.
   if (identical(target_type, "multinomial") && !isTRUE(info$multinomial)) {
     stop(sprintf(
       "Algorithm '%s' does not support a multinomial target.", algo
@@ -958,43 +1011,301 @@ obwoe <- function(data,
     args$bin_separator <- control$bin_separator
   }
 
-  # Get function name
-  if (feat_type == "numerical") {
-    fn_name <- paste0("ob_numerical_", algo)
-  } else {
-    fn_name <- paste0("ob_categorical_", algo)
-  }
-
-  # Special cases for function naming
-  if (algo == "fast_mdlp") {
-    fn_name <- "ob_numerical_fast_mdlp"
-  }
-
-  # Check if function exists
-  fn <- tryCatch(get(fn_name, envir = asNamespace("OptimalBinningWoE")), error = function(e) NULL)
-
+  fn <- .ob_engine_function(algo, feat_type)
   if (is.null(fn)) {
-    # Try alternative names
-    fn_name_alt <- switch(algo,
-      "jedi_mwoe" = if (feat_type == "numerical") "obn_jedi_mwoe" else "obc_jedi_mwoe",
-      "fast_mdlp" = "obn_fast_mdlp",
-      NULL
-    )
-    if (!is.null(fn_name_alt)) {
-      fn <- tryCatch(get(fn_name_alt, envir = asNamespace("OptimalBinningWoE")), error = function(e) NULL)
-    }
-  }
-
-  if (is.null(fn)) {
-    stop(sprintf("Function '%s' not found for algorithm '%s'.", fn_name, algo))
+    stop(sprintf(
+      "Function '%s' not found for algorithm '%s'.",
+      .ob_engine_name(algo, feat_type), algo
+    ))
   }
 
   # Filter args to match function signature
   fn_args <- names(formals(fn))
   args <- args[names(args) %in% fn_args]
 
+  # Engine arguments of the caller. Names that exist only for the other
+  # feature type of the same algorithm are dropped here.
+  if (length(algorithm_args) > 0L) {
+    extra <- algorithm_args[names(algorithm_args) %in% fn_args]
+    args[names(extra)] <- extra
+  }
+
+  # The requested monotonic trend, as the engine's own argument.
+  mono <- .ob_monotonic_args(
+    algo, feat_type,
+    .ob_control_value(control, "monotonic_trend")
+  )
+  args[names(mono)] <- mono
+
   # Call function
   do.call(fn, args)
+}
+
+
+# Name of the engine function of an algorithm for one feature type.
+.ob_engine_name <- function(algorithm, feat_type) {
+  paste0(
+    if (feat_type == "numerical") "ob_numerical_" else "ob_categorical_",
+    algorithm
+  )
+}
+
+# Engine function of an algorithm for one feature type, or NULL.
+.ob_engine_function <- function(algorithm, feat_type) {
+  ns <- asNamespace("OptimalBinningWoE")
+  fn_name <- .ob_engine_name(algorithm, feat_type)
+  if (exists(fn_name, envir = ns, inherits = FALSE)) {
+    return(get(fn_name, envir = ns, inherits = FALSE))
+  }
+  NULL
+}
+
+# Feature types an algorithm supports, from the registry.
+.ob_algorithm_types <- function(algorithm) {
+  info <- .get_algorithm_registry()[[algorithm]]
+  if (is.null(info)) {
+    return(character(0))
+  }
+  c("numerical", "categorical")[c(isTRUE(info$numerical), isTRUE(info$categorical))]
+}
+
+
+# Values of control.obwoe(monotonic_trend = ).
+.ob_monotonic_trends <- function() {
+  c("engine", "auto", "ascending", "descending", "none", "peak", "valley")
+}
+
+#' Engine arguments that implement each monotonic trend
+#'
+#' One entry per engine (feature type, algorithm) that has a shape argument:
+#' the argument name and, for each value of
+#' \code{control.obwoe(monotonic_trend = )} the engine can honor, the value
+#' passed to that argument. Engines and values absent from the table cannot
+#' honor the request.
+#'
+#' @return A list with elements \code{numerical} and \code{categorical}, each
+#'   a named list of \code{list(argument = , values = list(<trend> = <value>))}.
+#' @keywords internal
+#' @noRd
+.ob_monotonic_map <- function() {
+  # Logical switch: TRUE enforces a monotone trend whose direction the
+  # engine chooses from the data; FALSE imposes no shape.
+  switch_arg <- function(arg) {
+    list(argument = arg, values = list(auto = TRUE, none = FALSE))
+  }
+  dp_values <- list(
+    auto = "auto", ascending = "ascending",
+    descending = "descending", none = "none"
+  )
+  list(
+    numerical = list(
+      bb = switch_arg("is_monotonic"),
+      dmiv = switch_arg("is_monotonic"),
+      dp = list(argument = "monotonic_trend", values = dp_values),
+      ewb = switch_arg("is_monotonic"),
+      fast_mdlp = switch_arg("force_monotonicity"),
+      # FALSE fixes the increasing direction; it never removes the constraint.
+      ir = list(
+        argument = "auto_monotonicity",
+        values = list(auto = TRUE, ascending = FALSE)
+      ),
+      kmb = switch_arg("enforce_monotonic"),
+      ldb = switch_arg("enforce_monotonic"),
+      lpdb = switch_arg("enforce_monotonic"),
+      # 0 chooses the direction, 1 increasing, -1 decreasing; no "off" value.
+      mblp = list(
+        argument = "force_monotonic_direction",
+        values = list(auto = 0L, ascending = 1L, descending = -1L)
+      ),
+      orbe = list(
+        argument = "monotonic_trend",
+        values = list(
+          auto = "auto", ascending = "ascending", descending = "descending",
+          none = "none", peak = "peak", valley = "valley"
+        )
+      ),
+      sketch = switch_arg("monotonic"),
+      udt = list(
+        argument = "monotonicity_direction",
+        values = list(
+          auto = "auto", ascending = "increasing",
+          descending = "decreasing", none = "none"
+        )
+      )
+    ),
+    categorical = list(
+      dp = list(argument = "monotonic_trend", values = dp_values)
+    )
+  )
+}
+
+# Engines that honor one trend, as "id (type, type)" strings.
+.ob_monotonic_engines <- function(trend) {
+  map <- .ob_monotonic_map()
+  hits <- list()
+  for (type in names(map)) {
+    for (algo in names(map[[type]])) {
+      if (!is.null(map[[type]][[algo]]$values[[trend]])) {
+        hits[[algo]] <- c(hits[[algo]], type)
+      }
+    }
+  }
+  if (length(hits) == 0L) {
+    return("none")
+  }
+  hits <- hits[order(names(hits))]
+  paste(sprintf("%s (%s)", names(hits), vapply(hits, paste, "", collapse = ", ")),
+    collapse = ", "
+  )
+}
+
+# Engine argument for a requested trend: an empty list for "engine", a
+# one-element named list otherwise, or an error when the engine cannot honor it.
+.ob_monotonic_args <- function(algorithm, feat_type, trend) {
+  if (is.null(trend) || identical(trend, "engine")) {
+    return(list())
+  }
+  entry <- .ob_monotonic_map()[[feat_type]][[algorithm]]
+  value <- if (is.null(entry)) NULL else entry$values[[trend]]
+  if (is.null(value)) {
+    stop(sprintf(
+      "Algorithm '%s' (%s) cannot honor monotonic_trend = '%s'. Engines that can: %s.",
+      algorithm, feat_type, trend, .ob_monotonic_engines(trend)
+    ), call. = FALSE)
+  }
+  stats::setNames(list(value), entry$argument)
+}
+
+#' Table of the monotonic trends each engine honors
+#'
+#' @return A data frame with one row per engine that has a shape argument:
+#'   \code{algorithm}, \code{type}, \code{argument}, \code{default} (the
+#'   engine's default, used by \code{"engine"}) and one column per trend
+#'   holding the value passed, or \code{NA} when the trend cannot be honored.
+#' @keywords internal
+#' @noRd
+.ob_monotonic_table <- function() {
+  map <- .ob_monotonic_map()
+  trends <- setdiff(.ob_monotonic_trends(), "engine")
+  rows <- list()
+  for (type in names(map)) {
+    for (algo in names(map[[type]])) {
+      entry <- map[[type]][[algo]]
+      fn <- .ob_engine_function(algo, type)
+      dflt <- eval(formals(fn)[[entry$argument]])
+      row <- data.frame(
+        algorithm = algo, type = type, argument = entry$argument,
+        default = deparse(dflt[1L]), stringsAsFactors = FALSE
+      )
+      for (tr in trends) {
+        v <- entry$values[[tr]]
+        row[[tr]] <- if (is.null(v)) NA_character_ else deparse(v)
+      }
+      rows[[length(rows) + 1L]] <- row
+    }
+  }
+  out <- do.call(rbind, rows)
+  out[order(out$algorithm, out$type), , drop = FALSE]
+}
+
+
+# Engine arguments obwoe() sets itself, with the argument that controls each.
+.ob_reserved_engine_args <- function() {
+  c(
+    feature = "obwoe(feature = )",
+    target = "obwoe(target = )",
+    min_bins = "obwoe(min_bins = )",
+    max_bins = "obwoe(max_bins = )",
+    bin_cutoff = "control.obwoe(bin_cutoff = )",
+    max_n_prebins = "control.obwoe(max_n_prebins = )",
+    convergence_threshold = "control.obwoe(convergence_threshold = )",
+    max_iterations = "control.obwoe(max_iterations = )",
+    bin_separator = "control.obwoe(bin_separator = )"
+  )
+}
+
+#' Validate the engine arguments of one obwoe() call
+#'
+#' Checks \code{algorithm_args} against the engine functions of
+#' \code{algorithm} (both feature types when the algorithm has both), rejects
+#' arguments that \code{obwoe()} sets itself and the engine's shape argument
+#' when \code{monotonic_trend} also sets it, and checks that every feature
+#' type in \code{feat_types} can honor \code{monotonic_trend}.
+#'
+#' @return \code{algorithm_args} (an empty list for \code{NULL}).
+#' @keywords internal
+#' @noRd
+.ob_check_engine_options <- function(algorithm_args, algorithm,
+                                     feat_types = character(0),
+                                     monotonic_trend = "engine") {
+  if (is.null(algorithm_args)) algorithm_args <- list()
+  if (!is.list(algorithm_args) || is.data.frame(algorithm_args) ||
+    inherits(algorithm_args, "obwoe_control")) {
+    stop("'algorithm_args' must be a named list.", call. = FALSE)
+  }
+  algorithm_args <- unclass(algorithm_args)
+  nm <- names(algorithm_args)
+  if (length(algorithm_args) > 0L &&
+    (is.null(nm) || anyNA(nm) || any(!nzchar(nm)))) {
+    stop("Every element of 'algorithm_args' must be named.", call. = FALSE)
+  }
+  if (anyDuplicated(nm)) {
+    stop(sprintf(
+      "Duplicated name(s) in 'algorithm_args': %s.",
+      paste(unique(nm[duplicated(nm)]), collapse = ", ")
+    ), call. = FALSE)
+  }
+  reserved <- .ob_reserved_engine_args()
+  taken <- intersect(nm, names(reserved))
+  if (length(taken) > 0L) {
+    stop(sprintf(
+      "'algorithm_args' cannot set %s. Use %s instead.",
+      paste(sprintf("'%s'", taken), collapse = ", "),
+      paste(unique(reserved[taken]), collapse = ", ")
+    ), call. = FALSE)
+  }
+
+  # An unknown algorithm is reported per feature by .dispatch_algorithm().
+  types <- .ob_algorithm_types(algorithm)
+  if (length(types) == 0L) {
+    return(algorithm_args)
+  }
+
+  if (length(algorithm_args) > 0L) {
+    fns <- lapply(types, function(tp) .ob_engine_function(algorithm, tp))
+    known <- unique(unlist(lapply(fns, function(f) names(formals(f)))))
+    unknown <- setdiff(nm, known)
+    if (length(unknown) > 0L) {
+      stop(sprintf(
+        "Argument(s) %s are not arguments of %s.",
+        paste(unknown, collapse = ", "),
+        paste0(vapply(types, function(tp) .ob_engine_name(algorithm, tp), ""),
+          "()",
+          collapse = " or "
+        )
+      ), call. = FALSE)
+    }
+  }
+
+  if (!identical(monotonic_trend, "engine")) {
+    map <- .ob_monotonic_map()
+    shape_args <- unlist(lapply(types, function(tp) map[[tp]][[algorithm]]$argument))
+    clash <- intersect(nm, shape_args)
+    if (length(clash) > 0L) {
+      stop(sprintf(
+        paste(
+          "'algorithm_args' sets '%s' and control.obwoe(monotonic_trend = '%s')",
+          "sets it too. Use one of the two."
+        ),
+        clash[1L], monotonic_trend
+      ), call. = FALSE)
+    }
+    for (tp in intersect(unique(feat_types), types)) {
+      .ob_monotonic_args(algorithm, tp, monotonic_trend)
+    }
+  }
+
+  algorithm_args
 }
 
 
@@ -1083,8 +1394,56 @@ obwoe <- function(data,
 #'   feature processing. Useful for debugging or monitoring long-running jobs.
 #'   Default is \code{FALSE}.
 #'
-#' @param ... Additional named parameters reserved for algorithm-specific
-#'   extensions. Currently unused but included for forward compatibility.
+#' @param monotonic_trend Character string. Shape requested for the WoE
+#'   across bins, translated into each engine's own argument:
+#'   \describe{
+#'     \item{\code{"engine"}}{(default) passes nothing, so every engine runs
+#'       with its own default.}
+#'     \item{\code{"auto"}}{monotone, in the direction the engine chooses
+#'       from the data.}
+#'     \item{\code{"ascending"}, \code{"descending"}}{monotone in the given
+#'       direction (WoE increasing or decreasing along the bins).}
+#'     \item{\code{"none"}}{no shape constraint.}
+#'     \item{\code{"peak"}, \code{"valley"}}{increasing then decreasing, or
+#'       decreasing then increasing.}
+#'   }
+#'   A value other than \code{"engine"} that the chosen engine cannot honor
+#'   is an error; it is never replaced by a different request. The table of
+#'   engines and the values they honor is in the "Monotonic trend" section of
+#'   \code{\link{obwoe}}.
+#'
+#' @param woe_smoothing Single finite number \eqn{a \ge 0}. Smoothing
+#'   constant of the reported WoE and IV. With \eqn{b_j} events and
+#'   \eqn{g_j} non-events in bin \eqn{j} of \eqn{J} (the missing-value bin
+#'   included), \eqn{B = \sum b_j} and \eqn{G = \sum g_j},
+#'   \eqn{p_j = (b_j + a)/(B + aJ)}, \eqn{q_j = (g_j + a)/(G + aJ)},
+#'   \eqn{WoE_j = \ln(p_j/q_j)} and \eqn{IV_j = (p_j - q_j) WoE_j}. The
+#'   value 0 gives the unsmoothed definition: a bin without events or
+#'   without non-events then has \code{NA} WoE and IV, the feature has
+#'   \code{NA} total IV, and a warning names it. Negative values are an
+#'   error. Default is 0.5.
+#'
+#' @param min_level_count Single non-negative integer. Levels of a
+#'   categorical feature with fewer non-missing rows than this are pooled
+#'   into one level labeled \code{"(other)"} before the engine runs (a suffix
+#'   is added if a real level already has that label); the pooled level takes
+#'   part in the search as a normal level. \code{\link{obwoe_apply}},
+#'   \code{bake()} and \code{\link{obwoe_sql}} map the pooled levels and
+#'   levels unseen at fit time to the bin that holds \code{"(other)"}.
+#'   \code{0} disables pooling. Numerical features are not affected.
+#'   Default is 20.
+#'
+#' @param enforce_constraints Single logical. If \code{TRUE}, after the
+#'   engine returns, the smallest non-missing bin holding less than
+#'   \code{bin_cutoff} of the rows is merged into its neighbor (numerical
+#'   features) or into the bin with the closest event rate (categorical
+#'   features), repeatedly, until no bin is below the cutoff or
+#'   \code{min_bins} bins remain; counts, WoE and IV are then recomputed and
+#'   the number of merges is reported as \code{n_post_merges}. \code{FALSE}
+#'   (default) keeps the engine's partition.
+#'
+#' @param ... Not used. Any argument not listed above is an error; arguments
+#'   of a specific engine go through \code{obwoe(algorithm_args = list(...))}.
 #'
 #' @return An S3 object of class \code{"obwoe_control"} containing all specified
 #'   parameters. This object is validated and can be passed directly to
@@ -1116,9 +1475,10 @@ obwoe <- function(data,
 #' degree" (52\%). Held-out IV for education was 0.67 at \code{bin_cutoff = 0.05}
 #' and 1.27 at 0.005; for the 47-level detailed occupation it was 0.97 and 1.64.
 #'
-#' The default is unchanged because another cutoff moves fitted cut points. For
-#' a categorical feature with many levels, fit at a few cutoffs (for example 0.05,
-#' 0.02 and 0.005) and compare the IV on held-out data. In-sample IV cannot warn
+#' Any other default would move the fitted cut points of every feature, so the
+#' cutoff is a per-feature choice: for a categorical feature with many levels,
+#' fit at a few cutoffs (for example 0.05, 0.02 and 0.005) and compare the IV on
+#' held-out data. In-sample IV cannot warn
 #' you off a cutoff that is too low, because smaller bins never lower it. Stop
 #' lowering the cutoff once the held-out IV no longer improves: bins of fewer
 #' than ~30 observations give unstable WoE estimates.
@@ -1127,7 +1487,7 @@ obwoe <- function(data,
 #' If a feature has 100 categories, setting \code{max_n_prebins = 20} will
 #' pre-merge similar categories into 20 groups before optimization.
 #'
-#' For \emph{numerical} features this parameter is a modelling decision, not an
+#' For \emph{numerical} features this parameter is a modeling decision, not an
 #' implementation detail, and the default of 20 is not neutral. Pre-binning runs
 #' before any algorithm sees the data, so a heavy-tailed variable whose signal
 #' sits in the upper tail can have that tail smeared across a single quantile
@@ -1142,8 +1502,8 @@ obwoe <- function(data,
 #' predictors untouched. The bin count barely moved, so this is the placement
 #' of cut points changing, not extra splits.
 #'
-#' It moves results in \strong{both} directions, which is why the default is
-#' left alone. On one of the two benchmarks, raising it improved the portfolio
+#' It moves results in \strong{both} directions, so no larger default is
+#' better for every predictor. On one of the two benchmarks, raising it improved the portfolio
 #' but cost 15\% of held-out IV on the twenty-five strongest predictors --
 #' exactly the ones a scorecard would keep -- while inflating IV on weak
 #' predictors no model would select. No cheap rule separated the two cases:
@@ -1153,7 +1513,7 @@ obwoe <- function(data,
 #'
 #' The practical advice is therefore per-variable rather than global: leave the
 #' default, and tune it against \emph{held-out} data for continuous predictors
-#' with a long tail. Tuning on in-sample IV will always favour more resolution
+#' with a long tail. Tuning on in-sample IV will always favor more resolution
 #' and is not evidence of anything.
 #'
 #' \strong{convergence_threshold}: Trade-off between precision and speed.
@@ -1191,23 +1551,129 @@ control.obwoe <- function(bin_cutoff = 0.05,
                           max_iterations = 1000,
                           bin_separator = "%;%",
                           verbose = FALSE,
+                          monotonic_trend = "engine",
+                          woe_smoothing = 0.5,
+                          min_level_count = 20L,
+                          enforce_constraints = FALSE,
                           ...) {
-  if (bin_cutoff <= 0 || bin_cutoff >= 1) {
-    stop("'bin_cutoff' must be between 0 and 1.")
+  # `...` exists only to name unknown arguments in the error message. Names
+  # are read from the call itself so that partial names (e.g. `bin_cut`) are
+  # rejected instead of matched; positional arguments are unaffected.
+  dots <- match.call(expand.dots = FALSE)$...
+  call_names <- names(sys.call())[-1L]
+  formal_names <- setdiff(names(formals(sys.function())), "...")
+  unknown <- call_names[nzchar(call_names) & !call_names %in% formal_names]
+  dot_names <- names(dots)
+  if (is.null(dot_names)) dot_names <- rep("", length(dots))
+  unknown <- c(unknown, rep("<unnamed>", sum(!nzchar(dot_names))))
+  if (length(unknown) > 0L) {
+    nm <- unknown
+    stop(sprintf(
+      paste(
+        "Unknown control.obwoe() argument(s): %s.",
+        "Pass engine-specific arguments through obwoe(algorithm_args = list(...))."
+      ),
+      paste(nm, collapse = ", ")
+    ), call. = FALSE)
   }
 
+  .ob_check_number(bin_cutoff, "bin_cutoff")
+  if (bin_cutoff <= 0 || bin_cutoff >= 1) {
+    stop("'bin_cutoff' must be between 0 and 1.", call. = FALSE)
+  }
+  max_n_prebins <- .ob_check_count(max_n_prebins, "max_n_prebins", min = 2)
+  .ob_check_number(convergence_threshold, "convergence_threshold")
+  if (convergence_threshold <= 0) {
+    stop("'convergence_threshold' must be positive.", call. = FALSE)
+  }
+  max_iterations <- .ob_check_count(max_iterations, "max_iterations", min = 1)
+  if (!is.character(bin_separator) || length(bin_separator) != 1L ||
+    is.na(bin_separator) || !nzchar(bin_separator)) {
+    stop("'bin_separator' must be a single non-empty character string.",
+      call. = FALSE
+    )
+  }
+  .ob_check_flag(verbose, "verbose")
+  trends <- .ob_monotonic_trends()
+  if (!is.character(monotonic_trend) || length(monotonic_trend) != 1L ||
+    is.na(monotonic_trend) || !monotonic_trend %in% trends) {
+    stop(sprintf(
+      "'monotonic_trend' must be one of: %s.",
+      paste(sprintf("\"%s\"", trends), collapse = ", ")
+    ), call. = FALSE)
+  }
+  .ob_check_number(woe_smoothing, "woe_smoothing")
+  if (woe_smoothing < 0) {
+    stop("'woe_smoothing' must be >= 0.", call. = FALSE)
+  }
+  min_level_count <- .ob_check_count(min_level_count, "min_level_count",
+    min = 0
+  )
+  .ob_check_flag(enforce_constraints, "enforce_constraints")
+
   ctrl <- list(
-    bin_cutoff = bin_cutoff,
-    max_n_prebins = as.integer(max_n_prebins),
-    convergence_threshold = convergence_threshold,
-    max_iterations = as.integer(max_iterations),
+    bin_cutoff = as.numeric(bin_cutoff),
+    max_n_prebins = max_n_prebins,
+    convergence_threshold = as.numeric(convergence_threshold),
+    max_iterations = max_iterations,
     bin_separator = bin_separator,
     verbose = verbose,
-    ...
+    monotonic_trend = monotonic_trend,
+    woe_smoothing = as.numeric(woe_smoothing),
+    min_level_count = min_level_count,
+    enforce_constraints = enforce_constraints
   )
 
   class(ctrl) <- "obwoe_control"
   return(ctrl)
+}
+
+
+# Single finite number, or an error naming the argument.
+.ob_check_number <- function(x, name) {
+  if (!is.numeric(x) || length(x) != 1L || !is.finite(x)) {
+    stop(sprintf("'%s' must be a single finite number.", name), call. = FALSE)
+  }
+  invisible(x)
+}
+
+# Single whole number >= `min` that fits in an integer; returned as integer.
+.ob_check_count <- function(x, name, min = 0) {
+  if (!is.numeric(x) || length(x) != 1L || !is.finite(x) ||
+    x != round(x) || x < min || x > .Machine$integer.max) {
+    stop(sprintf("'%s' must be a single whole number >= %d.", name, as.integer(min)),
+      call. = FALSE
+    )
+  }
+  as.integer(x)
+}
+
+# Single TRUE or FALSE.
+.ob_check_flag <- function(x, name) {
+  if (!is.logical(x) || length(x) != 1L || is.na(x)) {
+    stop(sprintf("'%s' must be TRUE or FALSE.", name), call. = FALSE)
+  }
+  invisible(x)
+}
+
+# Rebuild a control object (or plain list) through control.obwoe(): validates
+# every field and fills the fields a stored control may lack.
+.ob_as_control <- function(control) {
+  if (is.null(control)) {
+    return(control.obwoe())
+  }
+  if (!is.list(control)) {
+    stop("'control' must be created by control.obwoe().", call. = FALSE)
+  }
+  do.call(control.obwoe, unclass(control))
+}
+
+# A control field, or the control.obwoe() default when a stored control
+# lacks the field.
+.ob_control_value <- function(control, name) {
+  val <- if (is.list(control)) control[[name]] else NULL
+  if (is.null(val)) val <- eval(formals(control.obwoe)[[name]])
+  val
 }
 
 
