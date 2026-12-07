@@ -97,9 +97,20 @@
 #' @param outcome A character string specifying the name of the binary or
 #'   multinomial response variable. This argument is \strong{required} as all
 #'   binning algorithms are supervised. The outcome must exist in the training
-#'   data provided to \code{prep()}. The outcome should be encoded as a factor
-#'   (standard for tidymodels classification) or as integers 0/1 for binary,
-#'   0/1/2/... for multinomial.
+#'   data provided to \code{prep()}. It is coded as in \code{\link{obwoe}}:
+#'   numeric \code{0}/\code{1} (binary, event \code{1}), numeric
+#'   \code{0, 1, ..., K-1} with \eqn{K \ge 3} (multinomial), or a factor,
+#'   character or logical vector (two values: binary, event chosen by
+#'   \code{event_level}; three or more: multinomial in level order).
+#'   Character values are ordered as \code{sort(unique(outcome))}; logical
+#'   values as \code{FALSE}, \code{TRUE}. Other numeric codings (such as
+#'   \code{1}/\code{2}) are an error at \code{prep()}. The event level is not
+#'   announced during \code{prep()}; \code{tidy()} reports it in the column
+#'   \code{event_level}.
+#' @param event_level Which of the two ordered values of a factor, character
+#'   or logical binary outcome is the event: \code{"second"} (default) or
+#'   \code{"first"}. Ignored for numeric \code{0}/\code{1} and multinomial
+#'   outcomes. See \code{\link{obwoe}}.
 #' @param algorithm Character string specifying the binning algorithm to use.
 #'   Use \code{"auto"} (default) for automatic selection based on target type:
 #'   \code{"jedi"} for binary targets, \code{"jedi_mwoe"} for multinomial.
@@ -347,6 +358,7 @@ step_obwoe <- function(recipe,
                        role = "predictor",
                        trained = FALSE,
                        outcome = NULL,
+                       event_level = c("second", "first"),
                        algorithm = "auto",
                        min_bins = 2L,
                        max_bins = 10L,
@@ -360,6 +372,7 @@ step_obwoe <- function(recipe,
                        skip = FALSE,
                        id = recipes::rand_id("obwoe")) {
   output <- match.arg(output)
+  event_level <- match.arg(event_level)
 
 
   # Validate outcome (required for supervised binning)
@@ -468,7 +481,8 @@ step_obwoe <- function(recipe,
       control = control,
       binning_results = binning_results,
       skip = skip,
-      id = id
+      id = id,
+      event_level = event_level
     )
   )
 }
@@ -482,6 +496,8 @@ step_obwoe <- function(recipe,
 #'
 #' @inheritParams step_obwoe
 #' @param terms A list of quosures specifying the variables to transform.
+#' @param event_label Label of the event resolved at \code{prep()}, or
+#'   \code{NULL} before it.
 #'
 #' @return A step_obwoe object.
 #'
@@ -501,7 +517,9 @@ step_obwoe_new <- function(terms,
                            control,
                            binning_results,
                            skip,
-                           id) {
+                           id,
+                           event_level = "second",
+                           event_label = NULL) {
   recipes::step(
     subclass = "obwoe",
     terms = terms,
@@ -519,7 +537,9 @@ step_obwoe_new <- function(terms,
     control = control,
     binning_results = binning_results,
     skip = skip,
-    id = id
+    id = id,
+    event_level = event_level,
+    event_label = event_label
   )
 }
 
@@ -554,6 +574,13 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
 
   col_names <- setdiff(col_names, x$outcome)
 
+  # Resolve the outcome once; steps created without an event_level field use
+  # the second level.
+  event_level <- if (is.null(x$event_level)) "second" else x$event_level
+  tgt <- .ob_resolve_target(training[[x$outcome]],
+    name = x$outcome, event_level = event_level
+  )
+
   # Return early if no columns selected
   if (length(col_names) == 0L) {
     return(
@@ -573,27 +600,17 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
         control = x$control,
         binning_results = list(),
         skip = x$skip,
-        id = x$id
+        id = x$id,
+        event_level = event_level,
+        event_label = tgt$event_level
       )
     )
   }
 
-  # Resolve "auto" algorithm based on target type
+  # Resolve "auto" from the target type of the resolved outcome
   resolved_algorithm <- x$algorithm
   if (identical(resolved_algorithm, "auto")) {
-    target_vec <- training[[x$outcome]]
-    if (is.factor(target_vec)) {
-      # Count only the levels actually observed in the training data, not
-      # every level the factor declares. A declared-but-unobserved level
-      # (e.g. from a fixed factor() call upstream) otherwise pushes
-      # n_classes above 2 and silently switches the algorithm to
-      # "jedi_mwoe" (multiclass), which turns 'woe' into a matrix and
-      # corrupts bake()/tidy() downstream.
-      n_classes <- nlevels(droplevels(target_vec))
-    } else {
-      n_classes <- length(unique(target_vec[!is.na(target_vec)]))
-    }
-    resolved_algorithm <- if (n_classes > 2L) "jedi_mwoe" else "jedi"
+    resolved_algorithm <- if (tgt$type == "multinomial") "jedi_mwoe" else "jedi"
   }
 
   # Build control object with proper precedence
@@ -646,15 +663,17 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
     # Call obwoe for this feature
     res <- tryCatch(
       {
-        obwoe(
+        # The event is reported by tidy(), not by a message per feature.
+        .ob_quiet_event(obwoe(
           data = training[, c(col, x$outcome), drop = FALSE],
           target = x$outcome,
           feature = col,
           algorithm = resolved_algorithm,
           min_bins = x$min_bins,
           max_bins = x$max_bins,
-          control = final_control
-        )
+          control = final_control,
+          event_level = event_level
+        ))
       },
       error = function(e) {
         rlang::warn(
@@ -736,7 +755,9 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
     control = x$control,
     binning_results = binning_results,
     skip = x$skip,
-    id = x$id
+    id = x$id,
+    event_level = event_level,
+    event_label = tgt$event_level
   )
 }
 
@@ -1002,6 +1023,10 @@ print.step_obwoe <- function(x, width = max(20L, options()$width - 30L), ...) {
 #'   \item{bin}{Character. Bin label or interval.}
 #'   \item{woe}{Numeric. Weight of Evidence value for the bin.}
 #'   \item{iv}{Numeric. Information Value contribution of the bin.}
+#'   \item{event_level}{Character. Label of the outcome value treated as the
+#'     event (\code{"1"} for a numeric 0/1 outcome); \code{NA} for a
+#'     multinomial outcome, for an untrained step and for steps prepped
+#'     without this record.}
 #'   \item{id}{Character. Step identifier.}
 #' }
 #'
@@ -1009,6 +1034,12 @@ print.step_obwoe <- function(x, width = max(20L, options()$width - 30L), ...) {
 #' @method tidy step_obwoe
 #' @importFrom tibble tibble as_tibble
 tidy.step_obwoe <- function(x, ...) {
+  # Steps prepped without an event record report NA.
+  event <- if (length(x$event_label) == 1L) {
+    as.character(x$event_label)
+  } else {
+    NA_character_
+  }
   if (x$trained) {
     if (length(x$binning_results) == 0L) {
       # No features processed successfully
@@ -1018,6 +1049,7 @@ tidy.step_obwoe <- function(x, ...) {
           bin = character(0L),
           woe = numeric(0L),
           iv = numeric(0L),
+          event_level = character(0L),
           id = character(0L)
         )
       )
@@ -1034,6 +1066,7 @@ tidy.step_obwoe <- function(x, ...) {
         bin = res$bin,
         woe = res$woe,
         iv = if (length(res$iv) == n_bins) res$iv else rep(NA_real_, n_bins),
+        event_level = rep(event, n_bins),
         id = rep(x$id, n_bins)
       )
     })
@@ -1047,6 +1080,7 @@ tidy.step_obwoe <- function(x, ...) {
       bin = NA_character_,
       woe = NA_real_,
       iv = NA_real_,
+      event_level = NA_character_,
       id = x$id
     )
   }

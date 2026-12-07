@@ -20,7 +20,9 @@ step_obwoe_new(
   control,
   binning_results,
   skip,
-  id
+  id,
+  event_level = "second",
+  event_label = NULL
 )
 }
 \arguments{
@@ -36,9 +38,16 @@ step_obwoe_new(
 \item{outcome}{A character string specifying the name of the binary or
 multinomial response variable. This argument is \strong{required} as all
 binning algorithms are supervised. The outcome must exist in the training
-data provided to \code{prep()}. The outcome should be encoded as a factor
-(standard for tidymodels classification) or as integers 0/1 for binary,
-0/1/2/... for multinomial.}
+data provided to \code{prep()}. It is coded as in \code{\link{obwoe}}:
+numeric \code{0}/\code{1} (binary, event \code{1}), numeric
+\code{0, 1, ..., K-1} with \eqn{K \ge 3} (multinomial), or a factor,
+character or logical vector (two values: binary, event chosen by
+\code{event_level}; three or more: multinomial in level order).
+Character values are ordered as \code{sort(unique(outcome))}; logical
+values as \code{FALSE}, \code{TRUE}. Other numeric codings (such as
+\code{1}/\code{2}) are an error at \code{prep()}. The event level is not
+announced during \code{prep()}; \code{tidy()} reports it in the column
+\code{event_level}.}
 
 \item{algorithm}{Character string specifying the binning algorithm to use.
   Use \code{"auto"} (default) for automatic selection based on target type:
@@ -119,6 +128,14 @@ workflows.}
 
 \item{id}{A unique character string to identify this step. If not provided,
 a random identifier is generated.}
+
+\item{event_level}{Which of the two ordered values of a factor, character
+or logical binary outcome is the event: \code{"second"} (default) or
+\code{"first"}. Ignored for numeric \code{0}/\code{1} and multinomial
+outcomes. See \code{\link{obwoe}}.}
+
+\item{event_label}{Label of the event resolved at \code{prep()}, or
+\code{NULL} before it.}
 }
 \value{
 A step_obwoe object.

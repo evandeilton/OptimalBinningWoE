@@ -84,45 +84,6 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 }
 
 
-#' @title Internal: Resolve the Target into a 0/1 Event Vector
-#'
-#' @description
-#' Records which level was treated as the event, because getting this wrong
-#' inverts the score while leaving every other statistic — IV, KS, Gini, the
-#' coefficient signs — completely unchanged.
-#'
-#' @param y The raw target column.
-#'
-#' @return A list with \code{y} (integer 0/1) and \code{event_level}.
-#'
-#' @keywords internal
-.ob_resolve_target <- function(y) {
-  if (is.factor(y)) {
-    lev <- levels(y)
-    if (length(lev) != 2L) {
-      stop(sprintf(
-        "The target must have exactly two levels; found %d.", length(lev)
-      ))
-    }
-    return(list(y = as.integer(y) - 1L, event_level = lev[2L]))
-  }
-
-  if (is.logical(y)) {
-    return(list(y = as.integer(y), event_level = "TRUE"))
-  }
-
-  yi <- as.integer(y)
-  vals <- sort(unique(yi[!is.na(yi)]))
-  if (!identical(vals, c(0L, 1L))) {
-    stop(sprintf(
-      "A numeric target must be coded 0/1; found %s.",
-      paste(utils::head(vals, 5), collapse = ", ")
-    ))
-  }
-  list(y = yi, event_level = "1")
-}
-
-
 #' @title Automated Scorecard Pipeline
 #'
 #' @description
@@ -133,9 +94,13 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 #' a model committee, a validation team and a deployment engineer can each read.
 #'
 #' @param data A \code{data.frame} holding the development sample.
-#' @param target Character string naming the target column. Binary; a factor's
-#'   \strong{second} level is the event, and which level that was is recorded in
-#'   the result.
+#' @param target Character string naming the target column. Binary: numeric
+#'   \code{0}/\code{1} (event \code{1}), or a factor, character or logical
+#'   vector with two distinct values whose event is chosen by
+#'   \code{event_level} (character values are ordered as
+#'   \code{sort(unique(target))}, logical values as \code{FALSE},
+#'   \code{TRUE}). The event label is recorded in the result, and announced in
+#'   a message for a factor or character target. See \code{\link{obwoe}}.
 #' @param feature Character vector of candidate predictors. \code{NULL}
 #'   (default) uses every column except the target, the split column and
 #'   anything named in \code{exclude}.
@@ -171,6 +136,10 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 #'   \code{\link{control.obwoe_scorecard}}.
 #' @param seed Optional integer seed, for a reproducible split.
 #' @param verbose Logical. Report progress? Default \code{FALSE}.
+#' @param event_level Which of the two ordered values of a factor, character
+#'   or logical target is the event: \code{"second"} (default) or
+#'   \code{"first"}. Ignored for a numeric \code{0}/\code{1} target. Set it
+#'   here, not in \code{binning}.
 #'
 #' @return An object of class \code{"obwoe_scorecard"}: a list with
 #'   \describe{
@@ -318,7 +287,8 @@ obwoe_scorecard <- function(data,
                             engine_args = list(),
                             control = control.obwoe_scorecard(),
                             seed = NULL,
-                            verbose = FALSE) {
+                            verbose = FALSE,
+                            event_level = c("second", "first")) {
   call <- match.call()
   warn <- character(0)
   add_warning <- function(msg) warn <<- c(warn, msg)
@@ -344,6 +314,10 @@ obwoe_scorecard <- function(data,
     stop("'binning', 'screening' and 'engine_args' must be lists.")
   }
   .ob_check_names(binning, obwoe, "binning")
+  if ("event_level" %in% names(binning)) {
+    stop("Set 'event_level' as an argument of obwoe_scorecard(), not in 'binning'.")
+  }
+  event_level <- match.arg(event_level)
   .ob_check_names(screening, obwoe_select, "screening")
 
   # The workbook is written last but is checked first: a missing package or an
@@ -373,9 +347,17 @@ obwoe_scorecard <- function(data,
 
   if (!is.null(seed)) set.seed(as.integer(seed))
 
-  tgt <- .ob_resolve_target(data[[target]])
+  if (anyNA(data[[target]])) stop("The target contains missing values.")
+  tgt <- .ob_resolve_target(data[[target]],
+    name = target,
+    event_level = event_level, announce = TRUE
+  )
+  if (tgt$type != "binary") {
+    stop(sprintf(
+      "The target must have exactly two levels; found %d.", length(tgt$levels)
+    ))
+  }
   y_all <- tgt$y
-  if (anyNA(y_all)) stop("The target contains missing values.")
 
   split_col <- if (is.character(split) && length(split) == 1L &&
     split %in% names(data)) {
@@ -427,7 +409,9 @@ obwoe_scorecard <- function(data,
   bin_args <- utils::modifyList(
     list(data = train, target = target, feature = candidates), binning
   )
-  binning_fit <- do.call(obwoe, bin_args)
+  bin_args$event_level <- event_level
+  # The event was announced above; the inner obwoe() call stays quiet.
+  binning_fit <- .ob_quiet_event(do.call(obwoe, bin_args))
 
   n_failed <- sum(binning_fit$summary$error)
   if (n_failed > 0L) {
@@ -583,7 +567,7 @@ obwoe_scorecard <- function(data,
   scored <- lapply(names(samples), function(nm) {
     .ob_score_sample(
       samples[[nm]], nm, binning_fit, final, eng, fitted$model, scaling,
-      points, target, control, add_warning
+      points, target, control, add_warning, tgt$event_level, tgt$levels
     )
   })
   names(scored) <- names(samples)
@@ -866,7 +850,8 @@ obwoe_scorecard <- function(data,
 #' @title Internal: Score One Sample
 #' @keywords internal
 .ob_score_sample <- function(df, name, binning, features, eng, model, scaling,
-                             points, target, control, add_warning) {
+                             points, target, control, add_warning,
+                             event_level = "1", levels = c("0", "1")) {
   missing_cols <- setdiff(c(features, target), names(df))
   if (length(missing_cols) > 0L) {
     stop(sprintf(
@@ -884,7 +869,9 @@ obwoe_scorecard <- function(data,
   # neg_counts <- counts - pos_counts, which would charge every NA-target row
   # to the non-events and silently corrupt KS and AUC. A missing outcome is not
   # something a performance metric can be computed around.
-  y_sample <- .ob_resolve_target(df[[target]])$y
+  y_sample <- .ob_encode_event(df[[target]], target, event_level, levels,
+    sample = name
+  )
   if (anyNA(y_sample)) {
     stop(sprintf(
       "Sample '%s': the target '%s' contains %d missing value(s). Performance metrics cannot be computed for rows with an unknown outcome; drop or impute them before scoring.",

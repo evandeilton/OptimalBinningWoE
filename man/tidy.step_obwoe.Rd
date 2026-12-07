@@ -18,6 +18,10 @@ A tibble with columns:
   \item{bin}{Character. Bin label or interval.}
   \item{woe}{Numeric. Weight of Evidence value for the bin.}
   \item{iv}{Numeric. Information Value contribution of the bin.}
+  \item{event_level}{Character. Label of the outcome value treated as the
+    event (\code{"1"} for a numeric 0/1 outcome); \code{NA} for a
+    multinomial outcome, for an untrained step and for steps prepped
+    without this record.}
   \item{id}{Character. Step identifier.}
 }
 }

@@ -18,15 +18,20 @@ obwoe_scorecard(
   engine_args = list(),
   control = control.obwoe_scorecard(),
   seed = NULL,
-  verbose = FALSE
+  verbose = FALSE,
+  event_level = c("second", "first")
 )
 }
 \arguments{
 \item{data}{A \code{data.frame} holding the development sample.}
 
-\item{target}{Character string naming the target column. Binary; a factor's
-\strong{second} level is the event, and which level that was is recorded in
-the result.}
+\item{target}{Character string naming the target column. Binary: numeric
+\code{0}/\code{1} (event \code{1}), or a factor, character or logical
+vector with two distinct values whose event is chosen by
+\code{event_level} (character values are ordered as
+\code{sort(unique(target))}, logical values as \code{FALSE},
+\code{TRUE}). The event label is recorded in the result, and announced in
+a message for a factor or character target. See \code{\link{obwoe}}.}
 
 \item{feature}{Character vector of candidate predictors. \code{NULL}
 (default) uses every column except the target, the split column and
@@ -74,6 +79,11 @@ typically \code{iv_min}, \code{iv_max}, \code{require_monotonic},
 \item{seed}{Optional integer seed, for a reproducible split.}
 
 \item{verbose}{Logical. Report progress? Default \code{FALSE}.}
+
+\item{event_level}{Which of the two ordered values of a factor, character
+or logical target is the event: \code{"second"} (default) or
+\code{"first"}. Ignored for a numeric \code{0}/\code{1} target. Set it
+here, not in \code{binning}.}
 }
 \value{
 An object of class \code{"obwoe_scorecard"}: a list with

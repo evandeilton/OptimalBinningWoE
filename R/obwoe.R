@@ -12,9 +12,24 @@
 #'   and the response variable (target). All features to be binned must be present
 #'   in this data frame. The data frame should not contain list-columns.
 #' @param target Character string specifying the column name of the response
-#'   variable. Must be a binary outcome encoded as integers \code{0} (non-event)
-#'   and \code{1} (event), or a multinomial outcome encoded as integers
-#'   \code{0, 1, 2, ..., K}. Missing values in the target are not permitted.
+#'   variable. Accepted codings:
+#'   \itemize{
+#'     \item numeric \code{0}/\code{1}: binary, \code{1} is the event
+#'       (\code{event_level} has no effect);
+#'     \item numeric \code{0, 1, ..., K-1} with \eqn{K \ge 3}: multinomial;
+#'     \item factor, character or logical with two distinct values: binary,
+#'       the event chosen by \code{event_level}. Factor levels keep their
+#'       order (unused levels are dropped), character values are ordered as
+#'       \code{sort(unique(target))} (the order \code{factor()} uses, which
+#'       follows the collation of the current locale), and logical values are
+#'       ordered \code{FALSE}, \code{TRUE};
+#'     \item factor or character with three or more distinct values:
+#'       multinomial, coded \code{0, ..., K-1} in level order.
+#'   }
+#'   Any other numeric coding (for example \code{1}/\code{2}, \code{0}/\code{2}
+#'   or non-integer values) is an error, and so are missing values in the
+#'   target. For a factor or character target, \code{obwoe()} reports the
+#'   event level in a message, which \code{suppressMessages()} silences.
 #' @param feature Optional character vector specifying which columns to process.
 #'   If \code{NULL} (default), all columns except \code{target} are processed.
 #'   Features containing only missing values are automatically skipped with a warning.
@@ -44,6 +59,12 @@
 #' @param control A list of algorithm-specific control parameters created by
 #'   \code{\link{control.obwoe}}. Provides fine-grained control over convergence
 #'   thresholds, bin cutoffs, and other optimization parameters.
+#' @param event_level Which of the two ordered values of a factor, character
+#'   or logical binary target is the event (coded 1): \code{"second"}
+#'   (default) or \code{"first"}. Ignored for numeric \code{0}/\code{1} and
+#'   multinomial targets. The tidymodels package \pkg{yardstick} treats the
+#'   first level as the event by default; use \code{event_level = "first"} to
+#'   match it.
 #'
 #' @return An S3 object of class \code{"obwoe"} containing:
 #' \describe{
@@ -67,6 +88,10 @@
 #'     \code{error} (logical flag)}
 #'   \item{\code{target}}{Name of the target column}
 #'   \item{\code{target_type}}{Detected type: \code{"binary"} or \code{"multinomial"}}
+#'   \item{\code{event_level}}{Label of the event of a binary target (the
+#'     factor, character or logical value coded 1, or \code{"1"} for a numeric
+#'     0/1 target); \code{NA} for a multinomial target}
+#'   \item{\code{target_levels}}{Class labels in code order (\code{0, 1, ...})}
 #'   \item{\code{n_features}}{Number of features processed}
 #'   \item{\code{call}}{The matched function call for reproducibility}
 #' }
@@ -378,7 +403,8 @@ obwoe <- function(data,
                   min_bins = 2,
                   max_bins = 7,
                   algorithm = "auto",
-                  control = control.obwoe()) {
+                  control = control.obwoe(),
+                  event_level = c("second", "first")) {
   call <- match.call()
 
   # Input validation
@@ -434,38 +460,15 @@ obwoe <- function(data,
     }
   }
 
-  # Ensure target is integer-encoded (0, 1, ...)
-  # If it's a factor (standard for tidymodels classification), convert to 0-based integers
-  raw_target <- data[[target]]
-  if (is.factor(raw_target)) {
-    target_vec <- as.integer(raw_target) - 1L
-  } else {
-    # Not as.integer(): it truncated a target of 0.7 to class 0 silently.
-    target_vec <- .ob_integer_target(raw_target)
-  }
-
-  # [D2] The roxygen documentation states "Missing values in the target are
-  # not permitted", but this was never enforced: target-type detection just
-  # below silently drops NA via unique(target_vec[!is.na(target_vec)]), and
-  # every downstream binning call receives target_vec with the NAs intact.
-  if (anyNA(target_vec)) {
-    stop(sprintf(
-      "Target column '%s' contains missing values, which are not permitted.",
-      target
-    ))
-  }
-
-  # Detect target type
-  unique_targets <- sort(unique(target_vec[!is.na(target_vec)]))
-  if (length(unique_targets) == 2 && all(unique_targets %in% c(0L, 1L))) {
-    target_type <- "binary"
-  } else if (length(unique_targets) > 1 && all(unique_targets >= 0L)) {
-    # Could be binary with values other than 0/1, or true multinomial
-    # We treat any non-0/1 multi-level as multinomial to be safe
-    target_type <- "multinomial"
-  } else {
-    stop("Target must be binary (0/1) or multinomial (0,1,2,...). Factors are automatically converted.")
-  }
+  # Resolve the target into integer codes (0/1 binary, 0..K-1 multinomial)
+  # and record which value is the event.
+  event_level <- match.arg(event_level)
+  tgt <- .ob_resolve_target(data[[target]],
+    name = target,
+    event_level = event_level, announce = TRUE
+  )
+  target_vec <- tgt$y
+  target_type <- tgt$type
 
   # Select algorithm
   if (algorithm == "auto") {
@@ -588,6 +591,8 @@ obwoe <- function(data,
     summary = summary_data,
     target = target,
     target_type = target_type,
+    event_level = tgt$event_level,
+    target_levels = tgt$levels,
     n_features = length(feature),
     control = control,
     min_bins = min_bins,
@@ -599,6 +604,189 @@ obwoe <- function(data,
   class(out) <- "obwoe"
   return(out)
 }
+
+#' Resolve a target column into integer class codes
+#'
+#' @param y The raw target column.
+#' @param name Column name, used in messages.
+#' @param event_level \code{"second"} or \code{"first"}: which of the two
+#'   ordered values of a factor, character or logical target is the event.
+#' @param announce Logical. Emit the event-level message for factor and
+#'   character binary targets?
+#'
+#' @details
+#' Accepted codings:
+#' \itemize{
+#'   \item factor: unused levels are dropped; two levels give a binary target
+#'     whose event is chosen by \code{event_level}, three or more give a
+#'     multinomial target coded \code{0, ..., K-1} in level order;
+#'   \item character: as a factor with levels \code{sort(unique(y))};
+#'   \item logical: binary, levels ordered \code{FALSE}, \code{TRUE};
+#'   \item numeric: binary when the distinct values are exactly
+#'     \code{{0, 1}} (event \code{1}, \code{event_level} has no effect),
+#'     multinomial when they are exactly \code{0, 1, ..., K-1} with
+#'     \eqn{K \ge 3}; anything else is an error.
+#' }
+#' Missing values are an error.
+#'
+#' @return A list with \code{y} (integer codes), \code{type}
+#'   (\code{"binary"} or \code{"multinomial"}), \code{event_level} (label of
+#'   the event; \code{NA_character_} for a multinomial target) and
+#'   \code{levels} (class labels in code order).
+#' @keywords internal
+#' @noRd
+.ob_resolve_target <- function(y, name = "target",
+                               event_level = c("second", "first"),
+                               announce = FALSE) {
+  event_level <- match.arg(event_level)
+
+  if (anyNA(y)) {
+    stop(sprintf(
+      "Target column '%s' contains missing values, which are not permitted.",
+      name
+    ), call. = FALSE)
+  }
+
+  # Factor, character and logical targets carry labels; numeric ones carry codes.
+  if (is.factor(y) || is.character(y) || is.logical(y)) {
+    lev <- if (is.factor(y)) {
+      levels(droplevels(y))
+    } else if (is.logical(y)) {
+      c("FALSE", "TRUE")[c(FALSE, TRUE) %in% y]
+    } else {
+      sort(unique(y))
+    }
+    if (length(lev) < 2L) {
+      stop(sprintf(
+        "Target '%s' must have at least two distinct values; found only %s.",
+        name, if (length(lev) == 1L) sQuote(lev, FALSE) else "none"
+      ), call. = FALSE)
+    }
+    codes <- match(as.character(y), lev) - 1L
+
+    if (length(lev) == 2L) {
+      # Recode so that the chosen level is 1 (event) and the other is 0.
+      event_idx <- if (event_level == "second") 2L else 1L
+      event <- lev[event_idx]
+      yi <- as.integer(codes == (event_idx - 1L))
+      if (announce && !is.logical(y)) {
+        .ob_event_message(sprintf(
+          "Target '%s': event level is '%s' (event_level = \"%s\").",
+          name, event, event_level
+        ))
+      }
+      return(list(
+        y = yi, type = "binary", event_level = event,
+        levels = c(setdiff(lev, event), event)
+      ))
+    }
+    return(list(
+      y = as.integer(codes), type = "multinomial",
+      event_level = NA_character_, levels = lev
+    ))
+  }
+
+  if (!is.numeric(y)) {
+    stop(sprintf(
+      "Target '%s' must be a factor, character, logical or numeric vector; found class '%s'.",
+      name, class(y)[1L]
+    ), call. = FALSE)
+  }
+
+  vals <- sort(unique(as.vector(y)))
+  k <- length(vals)
+  # Exact comparison: codes must be the integers 0, 1, ..., K-1.
+  if (k >= 2L && isTRUE(all(vals == seq.int(0L, k - 1L)))) {
+    yi <- as.integer(y)
+    if (k == 2L) {
+      return(list(y = yi, type = "binary", event_level = "1", levels = c("0", "1")))
+    }
+    return(list(
+      y = yi, type = "multinomial", event_level = NA_character_,
+      levels = as.character(seq.int(0L, k - 1L))
+    ))
+  }
+  stop(sprintf(
+    "Target '%s' must be coded 0/1 (binary) or 0, 1, ..., K-1 (multinomial); found values %s.",
+    name, paste(as.character(utils::head(vals, 5L)), collapse = ", ")
+  ), call. = FALSE)
+}
+
+
+#' Emit the event-level message as a classed condition
+#'
+#' @param text Message text.
+#'
+#' @details
+#' The class \code{"obwoe_event_message"} lets callers that resolve the target
+#' themselves (\code{step_obwoe()}, \code{obwoe_scorecard()}) muffle the copy
+#' emitted by an inner \code{obwoe()} call.
+#'
+#' @return \code{NULL}, invisibly.
+#' @keywords internal
+#' @noRd
+.ob_event_message <- function(text) {
+  cond <- structure(
+    class = c("obwoe_event_message", "message", "condition"),
+    list(message = paste0(text, "\n"), call = NULL)
+  )
+  message(cond)
+  invisible(NULL)
+}
+
+
+#' Evaluate an expression without the event-level message
+#'
+#' @param expr Expression to evaluate.
+#'
+#' @return The value of \code{expr}.
+#' @keywords internal
+#' @noRd
+.ob_quiet_event <- function(expr) {
+  withCallingHandlers(expr, obwoe_event_message = function(m) {
+    invokeRestart("muffleMessage")
+  })
+}
+
+
+#' Encode a scoring sample's target with the training event
+#'
+#' @param y The raw target column of the sample.
+#' @param name Column name, used in messages.
+#' @param event_level The event label recorded at fit time.
+#' @param levels The training class labels.
+#' @param sample Sample name, used in messages.
+#'
+#' @details
+#' A sample may hold only one class, so the event is matched by label rather
+#' than re-derived from the values present. Every non-missing value must be
+#' one of the training labels, so a relabeled or recoded sample stops instead
+#' of being scored against the wrong event.
+#'
+#' @return Integer vector: 1 for the event, 0 otherwise, \code{NA} where
+#'   \code{y} is missing.
+#' @keywords internal
+#' @noRd
+.ob_encode_event <- function(y, name, event_level, levels, sample = "sample") {
+  if (!(is.factor(y) || is.character(y) || is.logical(y) || is.numeric(y))) {
+    stop(sprintf(
+      "Sample '%s': target '%s' must be a factor, character, logical or numeric vector; found class '%s'.",
+      sample, name, class(y)[1L]
+    ), call. = FALSE)
+  }
+  lab <- as.character(y)
+  unseen <- unique(lab[!is.na(lab) & !lab %in% levels])
+  if (length(unseen) > 0L) {
+    stop(sprintf(
+      "Sample '%s': target '%s' has value(s) %s not among the training levels %s.",
+      sample, name,
+      paste(sQuote(utils::head(unseen, 5L), FALSE), collapse = ", "),
+      paste(sQuote(levels, FALSE), collapse = ", ")
+    ), call. = FALSE)
+  }
+  as.integer(lab == event_level)
+}
+
 
 #' Recompute a total Information Value from bin counts
 #'
@@ -1070,6 +1258,13 @@ print.obwoe <- function(x, ...) {
   cat("===================================\n\n")
 
   cat("Target:", x$target, "(", x$target_type, ")\n")
+  # Objects fitted without a recorded event skip these lines.
+  if (identical(x$target_type, "binary") && length(x$event_level) == 1L &&
+    !is.na(x$event_level)) {
+    cat(sprintf("Event: %s\n", x$event_level))
+  } else if (identical(x$target_type, "multinomial") && length(x$target_levels) > 0L) {
+    cat(sprintf("Classes: %s\n", paste(x$target_levels, collapse = ", ")))
+  }
   cat("Features processed:", x$n_features, "\n\n")
 
   n_success <- sum(!x$summary$error)

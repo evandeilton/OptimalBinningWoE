@@ -11,7 +11,8 @@ obwoe(
   min_bins = 2,
   max_bins = 7,
   algorithm = "auto",
-  control = control.obwoe()
+  control = control.obwoe(),
+  event_level = c("second", "first")
 )
 }
 \arguments{
@@ -20,9 +21,24 @@ and the response variable (target). All features to be binned must be present
 in this data frame. The data frame should not contain list-columns.}
 
 \item{target}{Character string specifying the column name of the response
-variable. Must be a binary outcome encoded as integers \code{0} (non-event)
-and \code{1} (event), or a multinomial outcome encoded as integers
-\code{0, 1, 2, ..., K}. Missing values in the target are not permitted.}
+variable. Accepted codings:
+\itemize{
+  \item numeric \code{0}/\code{1}: binary, \code{1} is the event
+    (\code{event_level} has no effect);
+  \item numeric \code{0, 1, ..., K-1} with \eqn{K \ge 3}: multinomial;
+  \item factor, character or logical with two distinct values: binary,
+    the event chosen by \code{event_level}. Factor levels keep their
+    order (unused levels are dropped), character values are ordered as
+    \code{sort(unique(target))} (the order \code{factor()} uses, which
+    follows the collation of the current locale), and logical values are
+    ordered \code{FALSE}, \code{TRUE};
+  \item factor or character with three or more distinct values:
+    multinomial, coded \code{0, ..., K-1} in level order.
+}
+Any other numeric coding (for example \code{1}/\code{2}, \code{0}/\code{2}
+or non-integer values) is an error, and so are missing values in the
+target. For a factor or character target, \code{obwoe()} reports the
+event level in a message, which \code{suppressMessages()} silences.}
 
 \item{feature}{Optional character vector specifying which columns to process.
 If \code{NULL} (default), all columns except \code{target} are processed.
@@ -57,6 +73,13 @@ See Details for the complete algorithm taxonomy.}
 \item{control}{A list of algorithm-specific control parameters created by
 \code{\link{control.obwoe}}. Provides fine-grained control over convergence
 thresholds, bin cutoffs, and other optimization parameters.}
+
+\item{event_level}{Which of the two ordered values of a factor, character
+or logical binary target is the event (coded 1): \code{"second"}
+(default) or \code{"first"}. Ignored for numeric \code{0}/\code{1} and
+multinomial targets. The tidymodels package \pkg{yardstick} treats the
+first level as the event by default; use \code{event_level = "first"} to
+match it.}
 }
 \value{
 An S3 object of class \code{"obwoe"} containing:
@@ -81,6 +104,10 @@ An S3 object of class \code{"obwoe"} containing:
     \code{error} (logical flag)}
   \item{\code{target}}{Name of the target column}
   \item{\code{target_type}}{Detected type: \code{"binary"} or \code{"multinomial"}}
+  \item{\code{event_level}}{Label of the event of a binary target (the
+    factor, character or logical value coded 1, or \code{"1"} for a numeric
+    0/1 target); \code{NA} for a multinomial target}
+  \item{\code{target_levels}}{Class labels in code order (\code{0, 1, ...})}
   \item{\code{n_features}}{Number of features processed}
   \item{\code{call}}{The matched function call for reproducibility}
 }

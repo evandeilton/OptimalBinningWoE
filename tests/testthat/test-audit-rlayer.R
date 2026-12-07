@@ -327,7 +327,7 @@ test_that("obwoe() rejects malformed arguments with clear messages", {
   expect_error(obwoe(d1, "target"), "missing values")
   d2 <- d
   d2$target <- 0L
-  expect_error(obwoe(d2, "target"), "binary \\(0/1\\) or multinomial")
+  expect_error(obwoe(d2, "target"), "must be coded 0/1 \\(binary\\) or 0, 1, ..., K-1")
   expect_error(control.obwoe(bin_cutoff = 1), "between 0 and 1")
   # a plain list is accepted as control
   f <- obwoe(d, "target", feature = "a", control = list(bin_cutoff = 0.1))
@@ -558,13 +558,23 @@ test_that("step_obwoe() argument checks, degenerate columns and print paths", {
     names(b),
     c("a", "a_woe", "a_bin", "b", "c", "c_woe", "c_bin", "target")
   )
-  # a feature whose obwoe() call fails outright is skipped with a warning
+  # a missing outcome value stops prep()
   d3 <- d2
   d3$target[1] <- NA
-  expect_warning(
-    p3 <- recipes::prep(step_obwoe(recipes::recipe(target ~ ., data = d3), a,
+  expect_error(
+    recipes::prep(step_obwoe(recipes::recipe(target ~ ., data = d3), a,
       outcome = "target"
     ), training = d3),
+    "contains missing values"
+  )
+  # a feature whose obwoe() call fails outright is skipped with a warning
+  expect_warning(
+    p3 <- with_mocked_bindings(
+      recipes::prep(step_obwoe(recipes::recipe(target ~ ., data = d2), a,
+        outcome = "target"
+      ), training = d2),
+      obwoe = function(...) stop("binning failed")
+    ),
     "Failed to bin variable 'a'"
   )
   expect_length(p3$steps[[1]]$binning_results, 0L)
@@ -979,7 +989,7 @@ test_that("targets that are not integer class labels are rejected, not truncated
   expect_error(ob_categorical_cm(sample(letters[1:4], 200, TRUE), y + 0.5), "whole-number")
   expect_error(ob_numerical_jedi(x, ifelse(y == 1, "yes", "no")), "numeric class labels")
   df <- data.frame(x = x, target = y * 0.7)
-  expect_error(obwoe(df, "target"), "whole-number")
+  expect_error(obwoe(df, "target"), "must be coded 0/1 .*found values 0, 0.7")
   # Unambiguous encodings keep working and give the same fit.
   ref <- ob_numerical_ewb(x, y)
   expect_identical(ob_numerical_ewb(x, as.numeric(y))$cutpoints, ref$cutpoints)
