@@ -14,7 +14,7 @@ ob_numerical_dmiv(
   is_monotonic = TRUE,
   convergence_threshold = 1e-06,
   max_iterations = 1000,
-  bin_method = c("woe1", "woe"),
+  bin_method = c("woe", "woe1"),
   divergence_method = c("l2", "he", "kl", "tr", "klj", "sc", "js", "l1", "ln")
 )
 }
@@ -50,12 +50,17 @@ used: merging always continues until the number of bins reaches
 \item{max_iterations}{Integer. Safety limit for the maximum number of merging
 iterations. Defaults to 1000.}
 
-\item{bin_method}{Character string specifying the formula for Weight of Evidence calculation:
+\item{bin_method}{Character string specifying the formula of the returned
+\code{woe}, with \eqn{b_i} events and \eqn{g_i} non-events in bin \eqn{i}
+of \eqn{J}, and totals \eqn{B} and \eqn{G}:
 \itemize{
-  \item \code{"woe"}: Standard definition \eqn{\ln((p_i/P) / (n_i/N))}.
-  \item \code{"woe1"}: Zeng's definition \eqn{\ln(p_i / n_i)} (direct log odds).
+  \item \code{"woe"} (default): standard WoE with Laplace smoothing,
+    \eqn{\ln\{[(b_i + 0.5)/(B + 0.5J)] / [(g_i + 0.5)/(G + 0.5J)]\}}.
+  \item \code{"woe1"}: Zeng's log odds \eqn{\ln[(b_i + 0.5)/(g_i + 0.5)]},
+    which differs from WoE by about \eqn{\ln(G/B)}.
 }
-Defaults to \code{"woe1"}.}
+Within one binning the two differ by a constant, so the choice changes
+the returned \code{woe} but not the cut points or \code{iv}.}
 
 \item{divergence_method}{Character string specifying the divergence measure to maximize.
 Available options:

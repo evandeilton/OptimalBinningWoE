@@ -189,23 +189,49 @@ Wrinch and Jeffreys (1921); that Turing named the quantity informally in
 classified work at Bletchley Park in 1941; and that Good (1950) published and
 popularized the term. Kullback–Leibler divergence is its expectation.
 
-**Smoothing is not uniform across the package.** Most engines add a
+**What the engines optimize, and what `obwoe()` reports.** Each engine
+searches its partition with its own criterion and its own smoothing: most add a
 pseudo-count before taking the logarithm, but the constant, its scaling, and
-whether IV uses the same smoothed proportions as WoE all vary. Five engine
+whether IV uses the same smoothed proportions as WoE vary. Five engine
 variants — `ldb`, `lpdb`, `kmb`, numerical `dp` and categorical `cm` — compute
 WoE from *smoothed* proportions but weight it by the *raw* share difference, so
-their IV is \(\sum_i (e_i/E - n_i/N)\,\mathrm{WoE}_i^{\text{smoothed}}\). In `ldb`
-this is visible at `src/OBN_LDB_v5.cpp:125-158`: `calculateWOE()` divides by
-`total_pos + num_bins * ALPHA`, while `calculateIV()` takes the raw difference
-`pos / total_pos - neg / total_neg` and multiplies it by that WoE. Categorical
-`cm` does the same (`calculate_woe_iv()` and `calculate_woe()`,
-`src/OBC_CM_v5.cpp:788-809, 843-849`).
-Numerical `jedi` does not smooth at all: WoE and IV use raw shares, with
-\(10^{-10}\) standing in for an empty cell (`calculate_woe_iv()`,
-`src/OBN_JEDI_v5.cpp:362-381`). The effect is small at \(\alpha = 0.5\) and
-moderate \(n\), but it is real, and it means reported IV is not exactly the IV
-of the model whose WoE is reported, and that IVs of different engines are not
-comparable to the third decimal.
+their internal IV is \(\sum_i (e_i/E - n_i/N)\,\mathrm{WoE}_i^{\text{smoothed}}\).
+In `ldb` this is visible at `src/OBN_LDB_v5.cpp:125-158`: `calculateWOE()`
+divides by `total_pos + num_bins * ALPHA`, while `calculateIV()` takes the raw
+difference `pos / total_pos - neg / total_neg` and multiplies it by that WoE.
+Categorical `cm` does the same (`calculate_woe_iv()` and `calculate_woe()`,
+`src/OBC_CM_v5.cpp:788-809, 843-849`). Numerical `jedi` does not smooth at all:
+its WoE and IV use raw shares, with \(10^{-10}\) standing in for an empty cell
+(`calculate_woe_iv()`, `src/OBN_JEDI_v5.cpp:362-381`).
+
+These differences stay inside the search. Once an engine has returned its
+partition, `obwoe()` recounts the events \(e_j\) and non-events \(n_j\) of
+every bin from the data (the missing-value bin included, so \(J\) counts it)
+and reports WoE and IV with one convention for all engines, with
+\(a\) = `control.obwoe(woe_smoothing = 0.5)`:
+
+\[
+p_j = \frac{e_j + a}{E + aJ}, \quad q_j = \frac{n_j + a}{N + aJ}, \quad
+\mathrm{WoE}_j = \ln\frac{p_j}{q_j}, \quad
+\mathrm{IV} = \sum_j (p_j - q_j)\,\mathrm{WoE}_j .
+\]
+
+The same \(p_j\) and \(q_j\) enter WoE and IV, so the reported IV is the IV
+of the reported WoE, and two engines that return the same partition report the
+same values. `woe_smoothing = 0` gives the unsmoothed definition above (and
+`NA` where a bin has no events or no non-events). Each engine's own values stay
+available as `woe_engine`, `iv_engine` and `total_iv_engine`. On `duration`
+with `max_bins = 6`, four engines with four different internal conventions
+return the same cut points:
+
+```{r reported-iv}
+same_cuts <- t(sapply(c("dp", "fetb", "bb", "dmiv"), function(a) {
+  s <- obwoe(gc_data, target = "target", feature = "duration",
+             algorithm = a, max_bins = 6)$summary
+  c(total_iv = s$total_iv, total_iv_engine = s$total_iv_engine)
+}))
+round(same_cuts, 4)
+```
 
 ## Choosing an algorithm
 
@@ -564,14 +590,20 @@ nine divergences: Hellinger, KL, triangular, J-divergence, symmetric \(\chi^2\),
 Jensen–Shannon (Lin, 1991), L1, L2, L∞. Own parameters: `divergence_method`,
 `bin_method`, and `is_monotonic` on the numerical side.
 
-**`bin_method` defaults to `"woe1"`, which is not standard WoE.** Zeng's WOE1
-is \(\ln(e_i/n_i)\) — a per-bin log-odds with no normalization by the totals —
-so it differs from standard WoE by the constant \(\ln(E/N)\). IV is unaffected,
-because the offset cancels in the sum, and the code computes IV separately from
-the smoothed class distributions for exactly that reason
-(`src/OBN_DMIV_v5.cpp:790-822`). But the WoE values are not comparable with the
-other 27 engines, and a scorecard fitted on them carries a different intercept.
-Pass `bin_method = "woe"` to the wrapper for the standard definition.
+**`bin_method` selects the WoE the engine returns.** The default, `"woe"`, is
+standard WoE: Laplace-smoothed shares in the numerical engine, unsmoothed
+shares in the categorical one. `"woe1"` is Zeng's WOE1, \(\ln(e_i/n_i)\) — a
+per-bin log-odds with no normalization by the totals — so it differs from
+standard WoE by about the constant \(\ln(N/E)\) and a scorecard fitted on it
+carries a different intercept. In the numerical engine the choice changes
+neither the cut points nor the IV, which the code computes from the smoothed
+class distributions (`src/OBN_DMIV_v5.cpp:790-822`). The categorical engine
+sorts its bins by this WoE before merging and breaks ties in divergence by
+that order, so there `bin_method` sets the order of the bins and can change
+the level groups when divergences tie. `obwoe()` runs numerical `dmiv` with
+`"woe"` and categorical `dmiv` with `"woe1"`, which keeps the engine's
+partition; the WoE and IV it reports follow its own convention in either
+case, and the engine's WoE stays in `woe_engine`.
 
 *Merge rule (numerical).* The merge phase does not compare pairs: it finds the
 single bin with the smallest absolute divergence contribution and absorbs it into
@@ -580,7 +612,7 @@ met (`fit()`, `src/OBN_DMIV_v5.cpp:720-761`; the comment there calls this
 "Branch and Bound", but nothing is branched or bounded).
 
 *Attribution note.* The package presents the **smoothed** form
-\(\ln((e_i+0.5)/(n_i+0.5))\) as Zeng's (`R/obc_dmiv.R:44`). Zeng's published
+\(\ln((e_i+0.5)/(n_i+0.5))\) as Zeng's (`R/obc_dmiv.R:47`). Zeng's published
 WOE1 is unsmoothed; the pseudo-count is this package's own numerical-stability
 addition. In the numerical engine two divergence methods also behave globally
 rather than per bin — `l2` rescales each bin's share of the global norm, and

@@ -562,7 +562,11 @@ test_that("obwoe_gains() reports lift per bin, not the first bin's lift", {
 test_that("obwoe_gains() agrees with the C++ gains engine", {
   skip_if_no_german()
   df <- german_credit()
-  model <- obwoe(df, target = "target", feature = "duration", max_bins = 6)
+  # Unsmoothed WoE, the definition of the C++ gains engine.
+  model <- obwoe(df,
+    target = "target", feature = "duration", max_bins = 6,
+    control = control.obwoe(woe_smoothing = 0)
+  )
   res <- model$results$duration
 
   r_side <- obwoe_gains(model, feature = "duration", sort_by = "id")$table

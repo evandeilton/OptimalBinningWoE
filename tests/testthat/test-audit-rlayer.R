@@ -156,7 +156,7 @@ test_that("obwoe() summary has one typed row per feature", {
     c(feature = "character", type = "character", algorithm = "character",
       n_bins = "integer", total_iv = "numeric", converged = "logical",
       iterations = "integer", error = "logical", n_obs = "integer",
-      n_na = "integer", na_pct = "numeric")
+      n_na = "integer", na_pct = "numeric", total_iv_engine = "numeric")
   )
   expect_identical(.row_names_info(s), -4L)
   # errors are recorded as rows, not dropped
@@ -369,14 +369,6 @@ test_that("obwoe() records dispatch failures per feature", {
 })
 
 test_that("internal helpers cover their degenerate inputs", {
-  iv <- OptimalBinningWoE:::.ob_iv_from_counts
-  expect_equal(iv(c(10, 20), c(30, 5)), {
-    p <- (c(10, 20) + 0.5) / 31
-    q <- (c(30, 5) + 0.5) / 36
-    sum((p - q) * log(p / q))
-  })
-  expect_identical(iv(c(1, NA), c(2, 3)), NA_real_)
-  expect_identical(iv(c(0, 0), c(2, 3)), NA_real_)
   expect_identical(OptimalBinningWoE:::.ob_bin_separator(list()), "%;%")
   expect_identical(OptimalBinningWoE:::.ob_split_categories("a%;%", ""), strsplit("a%;%", ""))
   alg <- obwoe_algorithms()
@@ -864,17 +856,33 @@ test_that("points SQL and cutoff table reject what they cannot represent", {
   expect_error(ct(c(1, 2), c(0, NA)), "target value\\(s\\) are missing")
 })
 
-test_that("remaining fallbacks: IV from counts, all-NA cut points, SQL skips", {
+test_that("an engine result without IV is recounted; one without cut points is a bug", {
   d <- small_fit_data()
-  # an algorithm reporting neither total_iv nor a per-bin iv
+  # An algorithm reporting neither total_iv nor a per-bin iv, with wrong counts.
+  local_mocked_bindings(.dispatch_algorithm = function(...) {
+    list(bin = c("lo", "hi"), woe = c(-0.5, 0.5), count = c(10L, 12L),
+      count_pos = c(2L, 8L), count_neg = c(8L, 4L), cutpoints = 0)
+  })
+  f <- obwoe(d, "target", feature = "a")
+  r <- f$results$a
+  b <- c(sum(d$target[d$a <= 0]), sum(d$target[d$a > 0]))
+  n <- c(sum(d$a <= 0), sum(d$a > 0))
+  p <- (b + 0.5) / (sum(b) + 1)
+  q <- (n - b + 0.5) / (sum(n - b) + 1)
+  expect_identical(r$count, n)
+  expect_identical(r$count_pos, b)
+  expect_equal(f$summary$total_iv, sum((p - q) * log(p / q)), tolerance = 1e-12)
+  expect_identical(r$woe_engine, c(-0.5, 0.5))
+  expect_identical(r$iv_engine, c(NA_real_, NA_real_))
+  expect_identical(f$summary$total_iv_engine, NA_real_)
+
   local_mocked_bindings(.dispatch_algorithm = function(...) {
     list(bin = c("lo", "hi"), woe = c(-0.5, 0.5), count = c(10L, 12L),
       count_pos = c(2L, 8L), count_neg = c(8L, 4L))
   })
-  f <- obwoe(d, "target", feature = "a")
-  expect_equal(
-    f$summary$total_iv,
-    OptimalBinningWoE:::.ob_iv_from_counts(c(2L, 8L), c(8L, 4L))
+  expect_error(obwoe(d, "target", feature = "a"),
+    "Internal error in ob_numerical_jedi\\(\\): 2 bins for 0 cut points",
+    class = "obwoe_internal_error"
   )
 })
 

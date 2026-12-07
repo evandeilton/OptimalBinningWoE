@@ -82,14 +82,13 @@ test_that("dmiv reports iv and total_iv, consistent with an independent algorith
   ))
   expect_equal(f$summary$total_iv, g$summary$total_iv, tolerance = 0.5)
 
-  # IV must NOT be derived from bin.woe: the default bin_method "woe1" is a
-  # log-odds offset from standard WoE by log(TP/TN), so a woe-derived IV would
-  # be badly wrong. Confirm the reported IV matches the counts instead.
+  # The engine IV comes from the smoothed class shares, not from its WoE,
+  # whose "woe1" variant is a log odds offset from WoE by log(TP/TN).
   res <- f$results$a
   k <- length(res$count_pos)
   dp <- (res$count_pos + 0.5) / (sum(res$count_pos) + 0.5 * k)
   dn <- (res$count_neg + 0.5) / (sum(res$count_neg) + 0.5 * k)
-  expect_equal(res$iv, (dp - dn) * log(dp / dn), tolerance = 1e-8)
+  expect_equal(res$iv_engine, (dp - dn) * log(dp / dn), tolerance = 1e-8)
 })
 
 test_that("categorical dmiv also reports total_iv", {
@@ -385,8 +384,9 @@ test_that("cm categorical exposes total_iv at top level", {
 
   expect_true(is.numeric(r$total_iv))
   expect_equal(length(r$total_iv), 1L)
-  # metadata is kept for backward compatibility
-  expect_equal(r$total_iv, r$metadata$total_iv)
+  expect_equal(r$total_iv, sum(r$iv), tolerance = 1e-12)
+  # The engine's own total, also kept in its metadata.
+  expect_equal(r$total_iv_engine, r$metadata$total_iv)
 })
 
 # ---------------------------------------------------------------------------
@@ -394,13 +394,13 @@ test_that("cm categorical exposes total_iv at top level", {
 #
 # FIX 1 and the `converged` family were both cases of a defect fixed in one
 # engine and never replicated to its twin. This test is what stops that
-# recurring: for every algorithm with both variants, the reported WoE must
+# recurring: for every algorithm with both variants, the engine WoE must
 # match the reference log((pos_i/TP)/(neg_i/TN)) within a smoothing tolerance,
 # on BOTH sides.
 #
-# dmiv is excluded deliberately: its default bin_method is "woe1", Zeng's
-# log-odds ln((pos+0.5)/(neg+0.5)), which is standard WoE offset by the
-# constant ln(TP/TN). It is checked against its own definition instead.
+# dmiv is excluded: its "woe1" variant, Zeng's log-odds ln((pos+0.5)/(neg+0.5)),
+# is standard WoE offset by the constant ln(TP/TN). It is checked against its
+# own definitions instead.
 # jedi_mwoe is excluded because it returns a bins x classes matrix, not a
 # vector, so there is no single WoE column to compare.
 # ---------------------------------------------------------------------------
@@ -430,7 +430,7 @@ test_that("numerical and categorical variants agree on the WoE definition", {
       ((res$count_pos + 0.5) / (sum(res$count_pos) + 0.5 * k)) /
         ((res$count_neg + 0.5) / (sum(res$count_neg) + 0.5 * k))
     )
-    max(abs(res$woe - ref))
+    max(abs(res$woe_engine - ref))
   }
 
   both <- obwoe_algorithms()
@@ -455,21 +455,14 @@ test_that("dmiv matches its own woe1 definition on both variants", {
   cc <- sample(letters[1:8], n, TRUE)
   yc <- rbinom(n, 1, plogis(-1 + 0.9 * (cc %in% c("a", "b", "c"))))
 
-  for (tp in c("numerical", "categorical")) {
-    d <- if (tp == "numerical") {
-      data.frame(target = y, v = xc)
-    } else {
-      data.frame(target = yc, v = cc, stringsAsFactors = FALSE)
-    }
-    res <- suppressWarnings(suppressMessages(
-      obwoe(d, target = "target", feature = "v", algorithm = "dmiv")
-    ))$results$v
-
+  num_res <- ob_numerical_dmiv(xc, y, bin_method = "woe1")
+  cat_res <- ob_categorical_dmiv(cc, yc, bin_method = "woe1")
+  for (res in list(num_res, cat_res)) {
     # bin_method = "woe1": ln((pos + 0.5) / (neg + 0.5))
     expect_equal(
       res$woe,
       log((res$count_pos + 0.5) / (res$count_neg + 0.5)),
-      tolerance = 1e-6
+      tolerance = 1e-12
     )
   }
 })

@@ -69,6 +69,7 @@ Default is 7.}
 Use \code{"auto"} (default) for automatic selection based on target type:
 \code{"jedi"} for binary targets, \code{"jedi_mwoe"} for multinomial. This is
 a fixed rule, not a search: no algorithm is compared or chosen by IV.
+\code{"jedi_mwoe"} with a binary target is an error.
 See Details for the complete algorithm taxonomy.}
 
 \item{control}{A list of control parameters created by
@@ -105,12 +106,35 @@ An S3 object of class \code{"obwoe"} containing:
   \item{\code{results}}{Named list where each element contains the binning
     result for a single feature, including:
     \describe{
-      \item{\code{bin}}{Character vector of bin labels/intervals}
-      \item{\code{woe}}{Numeric vector of Weight of Evidence per bin}
-      \item{\code{iv}}{Numeric vector of Information Value contribution per bin}
+      \item{\code{id}}{Bin index, \code{1, ..., J}}
+      \item{\code{bin}}{Character vector of bin labels: intervals
+        \code{"(-Inf;7]"}, \code{"(7;10]"}, ..., \code{"(39;+Inf]"} for a
+        numerical feature, the categories of the bin joined by
+        \code{bin_separator} for a categorical one, and \code{"NA"} for
+        the missing-value bin}
+      \item{\code{woe}}{Numeric vector of Weight of Evidence per bin (see
+        "Weight of evidence and information value" in Details); a bins x
+        classes matrix for a multinomial target}
+      \item{\code{iv}}{Information Value contribution per bin, shaped as
+        \code{woe}}
+      \item{\code{total_iv}}{Sum of \code{iv} (over bins and classes)}
       \item{\code{count}}{Integer vector of observation counts per bin}
-      \item{\code{count_pos}}{Integer vector of positive (event) counts per bin}
-      \item{\code{count_neg}}{Integer vector of negative (non-event) counts per bin}
+      \item{\code{count_pos}}{Integer vector of positive (event) counts
+        per bin (binary target)}
+      \item{\code{count_neg}}{Integer vector of negative (non-event)
+        counts per bin (binary target)}
+      \item{\code{event_rate}}{\code{count_pos / count} (binary target)}
+      \item{\code{class_counts}, \code{class_rates}}{Bins x classes
+        matrices of counts and within-bin class shares (multinomial
+        target)}
+      \item{\code{woe_engine}, \code{iv_engine}}{WoE and IV per bin as
+        the engine computed them, \code{NA} in the missing-value bin. For
+        categorical \code{dmiv}, \code{woe_engine} is the engine's log odds
+        (\code{bin_method = "woe1"}; see "Weight of evidence and
+        information value" in Details)}
+      \item{\code{total_iv_engine}}{The engine's total IV: its own
+        \code{total_iv} when it reports one, otherwise the sum of
+        \code{iv_engine}}
       \item{\code{cutpoints}}{Numeric vector of bin boundaries (numerical
         only); the missing-value bin has no cut point}
       \item{\code{is_na_bin}}{Logical vector, \code{TRUE} only for the
@@ -123,14 +147,18 @@ An S3 object of class \code{"obwoe"} containing:
       \item{\code{converged}}{Logical indicating algorithm convergence}
       \item{\code{iterations}}{Integer count of optimization iterations}
     }
+    Other per-bin fields of an engine (for example \code{woe_se},
+    \code{woe_lower} and \code{woe_upper} of \code{orbe}, or
+    \code{divergence} of \code{dmiv}) are kept as the engine returned
+    them, with \code{NA} for the missing-value bin.
   }
   \item{\code{summary}}{Data frame with one row per feature containing:
     \code{feature} (name), \code{type} (numerical/categorical),
     \code{algorithm} (used), \code{n_bins} (count, the missing-value bin
-    included), \code{total_iv} (sum), \code{converged},
+    included), \code{total_iv} (sum of \code{iv}), \code{converged},
     \code{iterations}, \code{error} (logical flag), \code{n_obs} (rows),
-    \code{n_na} (missing values) and \code{na_pct} (share of missing
-    values, \code{n_na / n_obs})}
+    \code{n_na} (missing values), \code{na_pct} (share of missing
+    values, \code{n_na / n_obs}) and \code{total_iv_engine}}
   \item{\code{target}}{Name of the target column}
   \item{\code{target_type}}{Detected type: \code{"binary"} or \code{"multinomial"}}
   \item{\code{event_level}}{Label of the event of a binary target (the
@@ -172,8 +200,54 @@ The Information Value (IV) quantifies the total predictive power of a binning:
 
 \deqn{IV = \sum_{i=1}^{k} (p_i - n_i) \times WoE_i = \sum_{i=1}^{k} (p_i - n_i) \times \ln\left(\frac{p_i}{n_i}\right)}
 
-where \eqn{k} is the number of bins. IV is equivalent to the Kullback-Leibler
-divergence between the event and non-event distributions.
+where \eqn{k} is the number of bins. IV is the symmetrized
+Kullback-Leibler divergence (Jeffreys divergence) between the event and
+non-event distributions. The values \code{obwoe()} reports add a smoothing
+constant to these shares; see the next section.
+}
+
+\subsection{Weight of evidence and information value}{
+
+Every algorithm searches the partition with its own criterion, but the
+reported WoE and IV follow one convention, computed after the search from
+the final bins and the data. With \eqn{b_j} events and \eqn{g_j}
+non-events in bin \eqn{j = 1, \dots, J} (\eqn{J} counts the
+missing-value bin when there is one), \eqn{B = \sum_j b_j},
+\eqn{G = \sum_j g_j} and the smoothing constant
+\eqn{a} = \code{control.obwoe(woe_smoothing = 0.5)}:
+
+\deqn{p_j = \frac{b_j + a}{B + aJ}, \qquad q_j = \frac{g_j + a}{G + aJ},}{
+  p_j = (b_j + a) / (B + a J),  q_j = (g_j + a) / (G + a J),}
+\deqn{WoE_j = \ln(p_j / q_j), \qquad IV_j = (p_j - q_j)\, WoE_j,
+  \qquad \mathrm{total\_iv} = \sum_j IV_j.}{
+  WoE_j = ln(p_j / q_j),  IV_j = (p_j - q_j) WoE_j,  total_iv = sum_j IV_j.}
+
+A positive WoE marks a bin whose event rate is above the overall rate.
+The event is the target value 1, or the level chosen by
+\code{event_level}. Counts are recounted from the data, with numerical
+bins taken as the intervals \eqn{(c_{j-1}, c_j]} of the cut points, as
+\code{\link{obwoe_apply}} and \code{\link{obwoe_sql}} apply them. With
+\code{woe_smoothing = 0} the shares are unsmoothed; a bin without events
+or without non-events then has \code{NA} WoE and IV, \code{total_iv} is
+\code{NA}, and a warning names the feature.
+
+The values each engine computes for itself, under its own smoothing, are
+kept in \code{woe_engine}, \code{iv_engine} and \code{total_iv_engine}
+(for \code{orbe}, \code{woe_engine} is the posterior-mean WoE that goes
+with \code{woe_lower} and \code{woe_upper}). \code{obwoe()} runs
+numerical \code{dmiv} with \code{bin_method = "woe"} and categorical
+\code{dmiv} with \code{bin_method = "woe1"}: the categorical engine
+orders its bins by its own WoE before merging, so \code{bin_method} can
+change its groups, and \code{"woe1"} keeps the engine's partition. Its
+\code{woe_engine} is then a log odds; the reported \code{woe} follows the
+convention above in every case. \code{algorithm_args = list(bin_method = )}
+overrides the choice.
+
+For a multinomial target (\code{jedi_mwoe}), class \eqn{k} is taken as
+the event and all other classes as non-events, which gives bins x classes
+matrices \code{woe} and \code{iv}; \code{total_iv} is the sum over bins
+and classes. \code{jedi_mwoe} requires a target with three or more
+classes.
 }
 
 \subsection{Algorithm Taxonomy}{

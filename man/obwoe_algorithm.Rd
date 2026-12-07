@@ -4,12 +4,18 @@
 \alias{obwoe_algorithm}
 \title{Binning Algorithm Parameter}
 \usage{
-obwoe_algorithm(values = NULL)
+obwoe_algorithm(values = NULL, outcome_type = c("binary", "multinomial"))
 }
 \arguments{
 \item{values}{A character vector of algorithm names to include in the
-parameter space. If \code{NULL} (default), includes all 29 algorithms
-(29 specific algorithms plus \code{"auto"}).}
+parameter space. If \code{NULL} (default), the set is chosen by
+\code{outcome_type}.}
+
+\item{outcome_type}{Outcome the step is tuned for, used only when
+\code{values} is \code{NULL}: \code{"binary"} (default) gives
+\code{"auto"} and every algorithm id except \code{"jedi_mwoe"}, which
+requires three or more classes; \code{"multinomial"} gives \code{"auto"}
+and the ids that support a multinomial target (\code{"jedi_mwoe"}).}
 }
 \value{
 A \code{dials} qualitative parameter object.
@@ -39,8 +45,11 @@ When tuning with mixed feature types, consider restricting \code{values}
 to universal algorithms only.
 }
 \examples{
-# Default: all algorithms
+# Default: every algorithm for a binary outcome
 obwoe_algorithm()
+
+# Multinomial outcome
+obwoe_algorithm(outcome_type = "multinomial")
 
 # Restrict to universal algorithms for mixed data
 obwoe_algorithm(values = c("jedi", "mob", "dp", "cm"))

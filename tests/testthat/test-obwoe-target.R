@@ -51,10 +51,18 @@ test_that("event_level = 'first' gives the bad = 1 coding", {
   woe_bad <- fit_woe(cd, "bad", "Seniority")
   expect_equal(woe_first, woe_bad, tolerance = 1e-12)
 
-  # First bin of Seniority holds the shortest tenure and the highest bad rate.
-  expected_first_bin_woe <- 0.762
+  # First bin of Seniority holds the shortest tenure and the highest bad rate;
+  # its WoE is the closed form with a = 0.5 over the J bins.
+  r <- suppressMessages(obwoe(cd, "bad", "Seniority", algorithm = "jedi"))$results$Seniority
+  b <- r$count_pos
+  g <- r$count_neg
+  J <- length(b)
+  expected_first_bin_woe <- log(
+    ((b[1] + 0.5) / (sum(b) + 0.5 * J)) / ((g[1] + 0.5) / (sum(g) + 0.5 * J))
+  )
   expect_gt(woe_first[1], 0)
-  expect_equal(woe_first[1], expected_first_bin_woe, tolerance = 1e-3)
+  expect_equal(woe_first[1], expected_first_bin_woe, tolerance = 1e-12)
+  expect_equal(woe_first[1], 0.760, tolerance = 1e-3)
 
   m <- suppressMessages(obwoe(cd, "Status", "Seniority", event_level = "first"))
   expect_identical(m$event_level, "bad")
@@ -72,8 +80,8 @@ test_that("the credit_data example: factor, 0/1 and 1/2 codings", {
   w1 <- f1$results$Seniority$woe
   w2 <- f2$results$Seniority$woe
 
-  expect_equal(round(w1, 3), c(-0.762, 0.019, 0.123, 0.415, 0.782, 1.295))
-  expect_equal(round(w2, 3), c(0.762, -0.019, -0.123, -0.415, -0.782, -1.295))
+  expect_equal(round(w1, 3), c(-0.760, 0.019, 0.122, 0.414, 0.778, 1.289))
+  expect_equal(round(w2, 3), c(0.760, -0.019, -0.122, -0.414, -0.778, -1.289))
   # Same partition; swapping the event flips the sign of every bin.
   expect_identical(f1$results$Seniority$cutpoints, f2$results$Seniority$cutpoints)
   expect_equal(w1, -w2, tolerance = 1e-12)

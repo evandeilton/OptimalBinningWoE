@@ -1,9 +1,10 @@
 # Rare categorical levels are pooled into "(other)" before the engine runs;
 # sample-size and cardinality warnings.
 
+# Categorical algorithms for a binary target.
 pool_algorithms <- function() {
   al <- obwoe_algorithms()
-  al$algorithm[al$categorical]
+  al$algorithm[al$categorical & !al$multinomial]
 }
 
 # Messages of the warnings raised by `expr`, and its value.
@@ -42,10 +43,6 @@ test_that("2000 random levels: every engine reports one bin with the warnings", 
     expect_identical(r$other_label, "(other)")
     # All levels are rare, so the feature is degenerate: one bin, no IV.
     expect_identical(r$bin, "(other)", info = a)
-    if (is.matrix(r$woe)) {
-      # Same shapes as the multinomial engine: a per-class total.
-      expect_identical(r$total_iv, c(0, 0), info = a)
-    }
     expect_equal(r$count, 5000, info = a)
     expect_equal(fit$summary$total_iv, 0, info = a)
     expect_true(any(grepl(

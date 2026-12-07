@@ -260,7 +260,12 @@ one is also callable directly as `ob_numerical_*()` or `ob_categorical_*()`.
 ## Interpreting Information Value
 
 The package grades IV with the bands from Siddiqi (2006), and
-`obwoe_select()` acts on them.
+`obwoe_select()` acts on them. The bands apply to the IV that `obwoe()`
+reports for every algorithm, computed in-sample from the final bins: with
+$b_j$ of the $B$ events and $g_j$ of the $G$ non-events in bin $j$ of $J$,
+$p_j = (b_j + 0.5)/(B + 0.5J)$, $q_j = (g_j + 0.5)/(G + 0.5J)$ and
+$\mathrm{IV} = \sum_j (p_j - q_j)\ln(p_j/q_j)$ (the constant 0.5 is
+`control.obwoe(woe_smoothing = )`; see `?obwoe`).
 
 | IV | Band | Reading |
 |---|---|---|

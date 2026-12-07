@@ -345,7 +345,7 @@ test_that("dp with 'none' equals the direct call, numerical and categorical", {
       extra = list(monotonic_trend = tr)
     )
     expect_identical(via$results$amount$cutpoints, direct$cutpoints, info = tr)
-    expect_identical(via$results$amount$count, direct$count, info = tr)
+    expect_equal(via$results$amount$count, direct$count, tolerance = 0, info = tr)
 
     via_c <- obwoe(gc, "target", "purpose",
       algorithm = "dp",
@@ -372,7 +372,7 @@ test_that("every mapped trend reaches the engine as its own argument", {
         extra = stats::setNames(list(map[[a]]$values[[tr]]), map[[a]]$argument)
       )
       expect_identical(via$results$x$cutpoints, direct$cutpoints, info = paste(a, tr))
-      expect_identical(via$results$x$count, direct$count, info = paste(a, tr))
+      expect_equal(via$results$x$count, direct$count, tolerance = 0, info = paste(a, tr))
     }
   }
   # "none" lifts the constraint on these U-shaped data: more bins than "auto".

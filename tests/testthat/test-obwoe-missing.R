@@ -16,9 +16,10 @@ miss_closed_woe <- function(b, g, B, G, J, a = 0.5) {
   log(((b + a) / (B + a * J)) / ((g + a) / (G + a * J)))
 }
 
+# Algorithms of one feature type for a binary target.
 miss_algorithms <- function(type) {
   al <- obwoe_algorithms()
-  al$algorithm[al[[type]]]
+  al$algorithm[al[[type]] & !al$multinomial]
 }
 
 # Fit one feature; engine diagnostics (monotonicity notes) are not under test.
@@ -45,30 +46,21 @@ test_that("numerical Income: every engine gets a last NA bin with the closed-for
     expect_equal(r$count[J], 381, info = a)
     # The cut points describe the J - 1 intervals only.
     expect_length(unique(r$cutpoints), J - 2L)
-    if (is.matrix(r$woe)) {
-      # Multinomial engine: class 1 (the event) against the rest.
-      expect_equal(unname(r$class_counts[J, ]), c(164, 217), info = a)
-      expect_equal(r$woe[J, 2], miss_closed_woe(217, 164, B, G, J),
-        tolerance = 1e-12, info = a
-      )
-      expect_equal(r$woe[J, 1], miss_closed_woe(164, 217, G, B, J),
-        tolerance = 1e-12, info = a
-      )
-    } else {
-      expect_equal(r$count_pos[J], 217, info = a)
-      expect_equal(r$count_neg[J], 164, info = a)
-      expect_equal(r$woe[J], miss_closed_woe(217, 164, B, G, J),
-        tolerance = 1e-12, info = a
-      )
-      p <- 217.5 / (B + 0.5 * J)
-      q <- 164.5 / (G + 0.5 * J)
-      expect_equal(r$iv[J], (p - q) * log(p / q), tolerance = 1e-12, info = a)
-      expect_equal(r$total_iv, sum(r$iv), tolerance = 1e-12, info = a)
-    }
+    expect_equal(r$count_pos[J], 217, info = a)
+    expect_equal(r$count_neg[J], 164, info = a)
+    expect_equal(r$woe[J], miss_closed_woe(217, 164, B, G, J),
+      tolerance = 1e-12, info = a
+    )
+    p <- 217.5 / (B + 0.5 * J)
+    q <- 164.5 / (G + 0.5 * J)
+    expect_equal(r$iv[J], (p - q) * log(p / q), tolerance = 1e-12, info = a)
+    expect_equal(r$total_iv, sum(r$iv), tolerance = 1e-12, info = a)
   }
-  r <- miss_fit(cd, "Income", "jedi")$results$Income
+  fit <- miss_fit(cd, "Income", "jedi")
+  r <- fit$results$Income
   expect_equal(r$woe[length(r$bin)], 1.2144, tolerance = 1e-4)
   expect_identical(r$cutpoints, c(68, 86, 103, 138, 156))
+  expect_equal(fit$summary$total_iv, 0.3920, tolerance = 1e-4)
 })
 
 test_that("cut points with missing values equal those on the non-missing rows", {
@@ -103,8 +95,7 @@ test_that("categorical Home: every engine gets a last NA bin with 6 rows", {
     # No other bin holds a missing value.
     parts <- strsplit(r$bin[-J], "%;%", fixed = TRUE)
     expect_false(any(vapply(parts, function(p) "NA" %in% p, TRUE)), info = a)
-    woe_na <- if (is.matrix(r$woe)) r$woe[J, 2] else r$woe[J]
-    expect_equal(woe_na, miss_closed_woe(b_na, g_na, B, G, J),
+    expect_equal(r$woe[J], miss_closed_woe(b_na, g_na, B, G, J),
       tolerance = 1e-12, info = a
     )
   }

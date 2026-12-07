@@ -38,14 +38,19 @@
 #'   Defaults to 1000. When it is used up before the convergence tolerance is
 #'   met, \code{converged} is \code{FALSE}; merging still continues until
 #'   \code{max_bins} is satisfied, since \code{max_bins} is a hard constraint.
-#' @param bin_method Character string specifying the Weight of Evidence
-#'   calculation method. Must be one of:
+#' @param bin_method Character string specifying the formula of the returned
+#'   \code{woe}, with \eqn{b_i} events and \eqn{g_i} non-events in bin
+#'   \eqn{i}, and totals \eqn{B} and \eqn{G}. Must be one of:
 #'   \describe{
-#'     \item{\code{"woe"}}{Traditional WoE: \eqn{\ln\left(\frac{p_i/P}{n_i/N}\right)}}
-#'     \item{\code{"woe1"}}{Smoothed WoE (Zeng): \eqn{\ln\left(\frac{g_i + 0.5}{b_i + 0.5}\right)}}
+#'     \item{\code{"woe"}}{(default) standard WoE without smoothing,
+#'       \eqn{\ln[(b_i/B)/(g_i/G)]}, each share floored at \eqn{10^{-10}}}
+#'     \item{\code{"woe1"}}{Zeng's log odds \eqn{\ln[(b_i + 0.5)/(g_i + 0.5)]},
+#'       which differs from WoE by about \eqn{\ln(G/B)}}
 #'   }
-#'   The smoothed variant provides numerical stability for sparse bins.
-#'   Defaults to \code{"woe1"}.
+#'   The bins are ordered by this WoE before they are merged, and ties in
+#'   divergence go to the first pair in that order, so the value can change
+#'   the level groups when divergences tie, and it sets the order of the
+#'   returned bins. \code{\link{obwoe}} uses \code{"woe1"}.
 #' @param divergence_method Character string specifying the divergence measure
 #'   used for determining bin similarity. Must be one of:
 #'   \describe{
@@ -213,7 +218,7 @@ ob_categorical_dmiv <- function(feature, target,
                                 bin_separator = "%;%",
                                 convergence_threshold = 1e-6,
                                 max_iterations = 1000,
-                                bin_method = "woe1",
+                                bin_method = "woe",
                                 divergence_method = "l2") {
   # Input preprocessing
   if (!is.character(feature)) {

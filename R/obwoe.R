@@ -55,6 +55,7 @@
 #'   Use \code{"auto"} (default) for automatic selection based on target type:
 #'   \code{"jedi"} for binary targets, \code{"jedi_mwoe"} for multinomial. This is
 #'   a fixed rule, not a search: no algorithm is compared or chosen by IV.
+#'   \code{"jedi_mwoe"} with a binary target is an error.
 #'   See Details for the complete algorithm taxonomy.
 #' @param control A list of control parameters created by
 #'   \code{\link{control.obwoe}}, or a plain named list of its arguments
@@ -87,12 +88,35 @@
 #'   \item{\code{results}}{Named list where each element contains the binning
 #'     result for a single feature, including:
 #'     \describe{
-#'       \item{\code{bin}}{Character vector of bin labels/intervals}
-#'       \item{\code{woe}}{Numeric vector of Weight of Evidence per bin}
-#'       \item{\code{iv}}{Numeric vector of Information Value contribution per bin}
+#'       \item{\code{id}}{Bin index, \code{1, ..., J}}
+#'       \item{\code{bin}}{Character vector of bin labels: intervals
+#'         \code{"(-Inf;7]"}, \code{"(7;10]"}, ..., \code{"(39;+Inf]"} for a
+#'         numerical feature, the categories of the bin joined by
+#'         \code{bin_separator} for a categorical one, and \code{"NA"} for
+#'         the missing-value bin}
+#'       \item{\code{woe}}{Numeric vector of Weight of Evidence per bin (see
+#'         "Weight of evidence and information value" in Details); a bins x
+#'         classes matrix for a multinomial target}
+#'       \item{\code{iv}}{Information Value contribution per bin, shaped as
+#'         \code{woe}}
+#'       \item{\code{total_iv}}{Sum of \code{iv} (over bins and classes)}
 #'       \item{\code{count}}{Integer vector of observation counts per bin}
-#'       \item{\code{count_pos}}{Integer vector of positive (event) counts per bin}
-#'       \item{\code{count_neg}}{Integer vector of negative (non-event) counts per bin}
+#'       \item{\code{count_pos}}{Integer vector of positive (event) counts
+#'         per bin (binary target)}
+#'       \item{\code{count_neg}}{Integer vector of negative (non-event)
+#'         counts per bin (binary target)}
+#'       \item{\code{event_rate}}{\code{count_pos / count} (binary target)}
+#'       \item{\code{class_counts}, \code{class_rates}}{Bins x classes
+#'         matrices of counts and within-bin class shares (multinomial
+#'         target)}
+#'       \item{\code{woe_engine}, \code{iv_engine}}{WoE and IV per bin as
+#'         the engine computed them, \code{NA} in the missing-value bin. For
+#'         categorical \code{dmiv}, \code{woe_engine} is the engine's log odds
+#'         (\code{bin_method = "woe1"}; see "Weight of evidence and
+#'         information value" in Details)}
+#'       \item{\code{total_iv_engine}}{The engine's total IV: its own
+#'         \code{total_iv} when it reports one, otherwise the sum of
+#'         \code{iv_engine}}
 #'       \item{\code{cutpoints}}{Numeric vector of bin boundaries (numerical
 #'         only); the missing-value bin has no cut point}
 #'       \item{\code{is_na_bin}}{Logical vector, \code{TRUE} only for the
@@ -105,14 +129,18 @@
 #'       \item{\code{converged}}{Logical indicating algorithm convergence}
 #'       \item{\code{iterations}}{Integer count of optimization iterations}
 #'     }
+#'     Other per-bin fields of an engine (for example \code{woe_se},
+#'     \code{woe_lower} and \code{woe_upper} of \code{orbe}, or
+#'     \code{divergence} of \code{dmiv}) are kept as the engine returned
+#'     them, with \code{NA} for the missing-value bin.
 #'   }
 #'   \item{\code{summary}}{Data frame with one row per feature containing:
 #'     \code{feature} (name), \code{type} (numerical/categorical),
 #'     \code{algorithm} (used), \code{n_bins} (count, the missing-value bin
-#'     included), \code{total_iv} (sum), \code{converged},
+#'     included), \code{total_iv} (sum of \code{iv}), \code{converged},
 #'     \code{iterations}, \code{error} (logical flag), \code{n_obs} (rows),
-#'     \code{n_na} (missing values) and \code{na_pct} (share of missing
-#'     values, \code{n_na / n_obs})}
+#'     \code{n_na} (missing values), \code{na_pct} (share of missing
+#'     values, \code{n_na / n_obs}) and \code{total_iv_engine}}
 #'   \item{\code{target}}{Name of the target column}
 #'   \item{\code{target_type}}{Detected type: \code{"binary"} or \code{"multinomial"}}
 #'   \item{\code{event_level}}{Label of the event of a binary target (the
@@ -146,8 +174,54 @@
 #'
 #' \deqn{IV = \sum_{i=1}^{k} (p_i - n_i) \times WoE_i = \sum_{i=1}^{k} (p_i - n_i) \times \ln\left(\frac{p_i}{n_i}\right)}
 #'
-#' where \eqn{k} is the number of bins. IV is equivalent to the Kullback-Leibler
-#' divergence between the event and non-event distributions.
+#' where \eqn{k} is the number of bins. IV is the symmetrized
+#' Kullback-Leibler divergence (Jeffreys divergence) between the event and
+#' non-event distributions. The values \code{obwoe()} reports add a smoothing
+#' constant to these shares; see the next section.
+#' }
+#'
+#' \subsection{Weight of evidence and information value}{
+#'
+#' Every algorithm searches the partition with its own criterion, but the
+#' reported WoE and IV follow one convention, computed after the search from
+#' the final bins and the data. With \eqn{b_j} events and \eqn{g_j}
+#' non-events in bin \eqn{j = 1, \dots, J} (\eqn{J} counts the
+#' missing-value bin when there is one), \eqn{B = \sum_j b_j},
+#' \eqn{G = \sum_j g_j} and the smoothing constant
+#' \eqn{a} = \code{control.obwoe(woe_smoothing = 0.5)}:
+#'
+#' \deqn{p_j = \frac{b_j + a}{B + aJ}, \qquad q_j = \frac{g_j + a}{G + aJ},}{
+#'   p_j = (b_j + a) / (B + a J),  q_j = (g_j + a) / (G + a J),}
+#' \deqn{WoE_j = \ln(p_j / q_j), \qquad IV_j = (p_j - q_j)\, WoE_j,
+#'   \qquad \mathrm{total\_iv} = \sum_j IV_j.}{
+#'   WoE_j = ln(p_j / q_j),  IV_j = (p_j - q_j) WoE_j,  total_iv = sum_j IV_j.}
+#'
+#' A positive WoE marks a bin whose event rate is above the overall rate.
+#' The event is the target value 1, or the level chosen by
+#' \code{event_level}. Counts are recounted from the data, with numerical
+#' bins taken as the intervals \eqn{(c_{j-1}, c_j]} of the cut points, as
+#' \code{\link{obwoe_apply}} and \code{\link{obwoe_sql}} apply them. With
+#' \code{woe_smoothing = 0} the shares are unsmoothed; a bin without events
+#' or without non-events then has \code{NA} WoE and IV, \code{total_iv} is
+#' \code{NA}, and a warning names the feature.
+#'
+#' The values each engine computes for itself, under its own smoothing, are
+#' kept in \code{woe_engine}, \code{iv_engine} and \code{total_iv_engine}
+#' (for \code{orbe}, \code{woe_engine} is the posterior-mean WoE that goes
+#' with \code{woe_lower} and \code{woe_upper}). \code{obwoe()} runs
+#' numerical \code{dmiv} with \code{bin_method = "woe"} and categorical
+#' \code{dmiv} with \code{bin_method = "woe1"}: the categorical engine
+#' orders its bins by its own WoE before merging, so \code{bin_method} can
+#' change its groups, and \code{"woe1"} keeps the engine's partition. Its
+#' \code{woe_engine} is then a log odds; the reported \code{woe} follows the
+#' convention above in every case. \code{algorithm_args = list(bin_method = )}
+#' overrides the choice.
+#'
+#' For a multinomial target (\code{jedi_mwoe}), class \eqn{k} is taken as
+#' the event and all other classes as non-events, which gives bins x classes
+#' matrices \code{woe} and \code{iv}; \code{total_iv} is the sum over bins
+#' and classes. \code{jedi_mwoe} requires a target with three or more
+#' classes.
 #' }
 #'
 #' \subsection{Algorithm Taxonomy}{
@@ -602,17 +676,18 @@ obwoe <- function(data,
     n_obs = integer(),
     n_na = integer(),
     na_pct = numeric(),
+    total_iv_engine = numeric(),
     stringsAsFactors = FALSE
   )
 
   min_level_count <- .ob_control_value(control, "min_level_count")
   woe_smoothing <- .ob_control_value(control, "woe_smoothing")
   n_classes <- length(tgt$levels)
-  # Engines for multinomial targets report WoE and IV as bins x classes
-  # matrices, also when the target has two classes.
   algo_info <- .get_algorithm_registry()[[algorithm]]
-  multi_out <- identical(target_type, "multinomial") ||
-    isTRUE(algo_info$multinomial)
+  # Two mirrored class columns would count the same information twice.
+  if (identical(algorithm, "jedi_mwoe") && identical(target_type, "binary")) {
+    stop(.ob_mwoe_binary_message(), call. = FALSE)
+  }
   # A single-level categorical feature gets one bin only where the algorithm
   # could bin it; otherwise the dispatcher reports the incompatibility.
   single_ok <- isTRUE(algo_info$categorical) &&
@@ -620,6 +695,7 @@ obwoe <- function(data,
   n_rows <- length(target_vec)
   many_levels <- integer(0)
   single_bin <- stats::setNames(character(0), character(0))
+  undefined_woe <- character(0)
 
   for (feat_i in seq_along(feature)) {
     col <- feature[feat_i]
@@ -646,7 +722,7 @@ obwoe <- function(data,
     } else if (feat_type == "categorical" && n_distinct < 2L && single_ok) {
       # Cause: one level in the data, or one level left after pooling.
       single_bin[col] <- if (prep$n_levels < 2L) "data" else "pooled"
-      .ob_single_bin(prep$x[1L], y_obs, multi_out, n_classes)
+      .ob_single_bin(prep$x[1L], y_obs)
     } else {
       tryCatch(
         {
@@ -670,12 +746,21 @@ obwoe <- function(data,
 
     has_error <- !is.null(result$error)
     if (!has_error) {
-      result <- .ob_add_na_bin(
-        result, target_vec[prep$miss], target_vec, multi_out, n_classes,
-        woe_smoothing,
-        all_bins = isTRUE(result$single_bin)
+      # Counts, labels, WoE and IV of the final partition, from the raw rows.
+      x_all <- if (feat_type == "numerical") {
+        rep(NA_real_, n_rows)
+      } else {
+        rep(NA_character_, n_rows)
+      }
+      x_all[!prep$miss] <- prep$x
+      result <- .ob_finalize_bins(
+        result, x_all, target_vec, feat_type, control,
+        algorithm = algorithm,
+        n_classes = if (identical(target_type, "multinomial")) n_classes else 2L
       )
-      result$single_bin <- NULL
+      if (woe_smoothing == 0 && anyNA(result$woe)) {
+        undefined_woe <- c(undefined_woe, col)
+      }
       if (feat_type == "categorical") {
         result$pooled_levels <- prep$pooled_levels
         result$other_label <- prep$other_label
@@ -689,48 +774,32 @@ obwoe <- function(data,
 
     results[[col]] <- result
 
-    # Calculate total_iv, in decreasing order of preference:
-    #   1. the scalar `total_iv` the algorithm reported;
-    #   2. the per-bin `iv` vector (or, for multiclass, the bins x classes
-    #      matrix, whose total is the sum over every class);
-    #   3. a fallback recomputed from count_pos / count_neg, so that an
-    #      algorithm reporting neither field still gets a correct total.
-    total_iv_val <- NA_real_
-    if (!has_error) {
-      n_bin <- if (!is.null(result$bin)) length(result$bin) else NA_integer_
-      if (!is.null(result$total_iv) && length(result$total_iv) == 1) {
-        total_iv_val <- result$total_iv
-      } else if (is.matrix(result$iv) && is.numeric(result$iv)) {
-        # Multiclass (e.g. jedi_mwoe) returns a bins x classes matrix. The
-        # intended scalar summary is the total across all classes; this branch
-        # makes that deliberate rather than a side effect of is.numeric()
-        # being TRUE for matrices.
-        total_iv_val <- sum(result$iv, na.rm = TRUE)
-      } else if (!is.null(result$iv) && is.numeric(result$iv) &&
-        !is.na(n_bin) && length(result$iv) == n_bin) {
-        total_iv_val <- sum(result$iv, na.rm = TRUE)
-      } else if (is.numeric(result$count_pos) && is.numeric(result$count_neg) &&
-        length(result$count_pos) == length(result$count_neg) &&
-        length(result$count_pos) > 0L) {
-        total_iv_val <- .ob_iv_from_counts(result$count_pos, result$count_neg)
-      }
-    }
-
     n_na <- sum(prep$miss)
     summary_rows[[feat_i]] <- data.frame(
       feature = col,
       type = feat_type,
       algorithm = algorithm,
-      n_bins = if (!has_error && !is.null(result$bin)) length(result$bin) else NA_integer_,
-      total_iv = total_iv_val,
+      n_bins = if (!has_error) length(result$bin) else NA_integer_,
+      total_iv = if (!has_error) result$total_iv else NA_real_,
       converged = if (!has_error && !is.null(result$converged)) result$converged else NA,
       iterations = if (!has_error && !is.null(result$iterations)) result$iterations else NA_integer_,
       error = has_error,
       n_obs = n_rows,
       n_na = n_na,
       na_pct = if (n_rows > 0L) n_na / n_rows else NA_real_,
+      total_iv_engine = if (!has_error) result$total_iv_engine else NA_real_,
       stringsAsFactors = FALSE
     )
+  }
+
+  if (length(undefined_woe) > 0L) {
+    .ob_warn(sprintf(
+      paste(
+        "woe_smoothing = 0 leaves WoE undefined in bins without events or",
+        "non-events for: %s. Use woe_smoothing > 0."
+      ),
+      paste(undefined_woe, collapse = ", ")
+    ), "obwoe_undefined_woe", features = undefined_woe)
   }
 
   .ob_sample_warnings(
@@ -953,42 +1022,6 @@ obwoe <- function(data,
 }
 
 
-#' Recompute a total Information Value from bin counts
-#'
-#' Last-resort fallback for algorithms that report neither a scalar
-#' \code{total_iv} nor a per-bin \code{iv} vector. Uses the standard definition
-#' \code{sum((dist_pos - dist_neg) * log(dist_pos / dist_neg))} with the same
-#' 0.5 pseudo-count smoothing the C++ engines apply, which also guards the
-#' zero-count bins that would otherwise produce infinite terms.
-#'
-#' @param count_pos Integer vector of per-bin event counts.
-#' @param count_neg Integer vector of per-bin non-event counts.
-#'
-#' @return A length-one numeric, or \code{NA_real_} when either class total is
-#'   zero (the IV is undefined then, and must not be reported as 0).
-#' @keywords internal
-#' @noRd
-.ob_iv_from_counts <- function(count_pos, count_neg) {
-  pos <- as.numeric(count_pos)
-  neg <- as.numeric(count_neg)
-  if (anyNA(pos) || anyNA(neg)) {
-    return(NA_real_)
-  }
-  total_pos <- sum(pos)
-  total_neg <- sum(neg)
-  # A degenerate target has no Information Value to report. Returning 0 here
-  # would assert "no predictive power" about something that was never
-  # measurable, so return NA instead.
-  if (!is.finite(total_pos) || !is.finite(total_neg) ||
-    total_pos <= 0 || total_neg <= 0) {
-    return(NA_real_)
-  }
-  k <- length(pos)
-  dist_pos <- (pos + 0.5) / (total_pos + k * 0.5)
-  dist_neg <- (neg + 0.5) / (total_neg + k * 0.5)
-  sum((dist_pos - dist_neg) * log(dist_pos / dist_neg))
-}
-
 #' Read the bin separator a model was fitted with
 #'
 #' @param obj An \code{obwoe} object.
@@ -1102,7 +1135,8 @@ obwoe <- function(data,
       pooled_levels = character(0), other_label = NA_character_
     ))
   }
-  xc <- as.character(x)
+  # The engines read bytes, so every level is passed as UTF-8.
+  xc <- enc2utf8(as.character(x))
   literal <- !is.na(xc) & xc == "NA"
   miss <- is.na(xc) | literal
   xs <- xc[!miss]
@@ -1172,144 +1206,252 @@ obwoe <- function(data,
 #'
 #' @param label The only level left after pooling.
 #' @param y Target codes of the non-missing rows.
-#' @param multi Report bins x classes matrices (multinomial engines)?
-#' @param n_classes Number of target classes.
 #'
-#' @return An engine-like result with one bin; WoE and IV are filled in by
-#'   \code{.ob_add_na_bin(all_bins = TRUE)}.
+#' @return An engine-like result with one bin and no engine WoE or IV;
+#'   counts, WoE and IV are filled in by \code{.ob_finalize_bins()}.
 #' @keywords internal
 #' @noRd
-.ob_single_bin <- function(label, y, multi, n_classes) {
-  out <- list(
-    id = 1L, bin = label, woe = 0, iv = 0, count = length(y),
-    converged = TRUE, iterations = 0L, single_bin = TRUE
+.ob_single_bin <- function(label, y) {
+  list(
+    id = 1L, bin = label, woe = NA_real_, iv = NA_real_, count = length(y),
+    converged = TRUE, iterations = 0L
   )
-  if (multi) {
-    # Same shapes as the multinomial engine: matrices and a per-class total.
-    out$class_counts <- matrix(tabulate(y + 1L, n_classes), nrow = 1L)
-    out$woe <- matrix(0, 1L, n_classes)
-    out$iv <- matrix(0, 1L, n_classes)
-    out$total_iv <- rep(0, n_classes)
-  } else {
-    out$count_pos <- sum(y == 1L)
-    out$count_neg <- sum(y == 0L)
-  }
-  out
 }
 
 
-# Per-bin fields of engine results: vectors, and matrices with one row per bin.
-.ob_bin_vector_fields <- function() {
+# Engine per-bin fields passed through unchanged, with NA for the
+# missing-value bin. Counts, rates, WoE and IV are recomputed instead.
+.ob_engine_bin_fields <- function() {
   c(
-    "id", "bin", "woe", "iv", "count", "count_pos", "count_neg",
-    "event_rate", "rate", "divergence", "woe_se", "woe_lower", "woe_upper",
+    "rate", "divergence", "woe_se", "woe_lower", "woe_upper",
     "bin_lower", "bin_upper", "centroids"
   )
 }
 
 
-#' Append the missing-value bin to an engine result
+# Bin of each value for the intervals (lower, upper] of sorted cut points:
+# 1 for (-Inf, cp[1]], length(cp) + 1 for (cp[k], +Inf). Shared by fitting
+# and scoring so that both place a value in the same bin.
+.ob_interval_index <- function(v, cutpoints) {
+  findInterval(v, cutpoints, left.open = TRUE) + 1L
+}
+
+
+#' Labels of the numerical bins
 #'
-#' @param result Engine result for the non-missing rows.
-#' @param y_miss Target codes of the missing rows.
-#' @param y_all Target codes of all rows.
-#' @param multi Bins x classes matrices (multinomial engines)?
-#' @param n_classes Number of target classes.
-#' @param a Smoothing constant (\code{woe_smoothing}).
-#' @param all_bins Compute WoE and IV of every bin, not only of the
-#'   missing-value bin.
+#' @param cutpoints Sorted, distinct, finite cut points.
 #'
 #' @details
-#' When there are missing rows, one bin labeled \code{"NA"} is appended last
-#' with their counts. Its WoE and IV follow the reporting convention with
-#' \eqn{J} counting it and the totals \eqn{B}, \eqn{G} taken over all rows
-#' (one class against the rest for a multinomial target). \code{is_na_bin}
-#' flags it and is added in every case. \code{cutpoints} is left unchanged.
+#' Bins are labeled \code{"(-Inf;c1]"}, \code{"(c1;c2]"}, ...,
+#' \code{"(ck;+Inf]"}. Each cut point is printed with
+#' \code{format(digits = 15, drop0trailing = TRUE, trim = TRUE)}; when two
+#' cut points print alike, the digits are raised (up to 17, which tells any
+#' two doubles apart) for every cut point of the feature. A fixed
+#' scientific-notation penalty of 10 (in place of the \code{scipen} option)
+#' keeps ordinary magnitudes such as \code{1e5} or \code{0.0001} in fixed
+#' notation and leaves extreme ones such as \code{1e-20} scientific.
 #'
-#' @return The result with the bin appended and \code{total_iv} updated.
+#' @return A character vector of \code{length(cutpoints) + 1} labels.
 #' @keywords internal
 #' @noRd
-.ob_add_na_bin <- function(result, y_miss, y_all, multi, n_classes,
-                           a, all_bins = FALSE) {
-  J0 <- length(result$bin)
-  has_na <- length(y_miss) > 0L
-  result$is_na_bin <- c(rep(FALSE, J0), if (has_na) TRUE)
-  if (!has_na && !all_bins) {
-    return(result)
-  }
-  J <- J0 + has_na
-  multi <- isTRUE(multi) || is.matrix(result$woe)
-
-  if (multi) {
-    cc_na <- tabulate(y_miss + 1L, n_classes)
-    cc <- rbind(as.matrix(result$class_counts), if (has_na) cc_na)
-    tot <- tabulate(y_all + 1L, n_classes)
-    N <- length(y_all)
-    rows <- if (all_bins) seq_len(J) else J
-    woe_na <- matrix(NA_real_, length(rows), n_classes)
-    iv_na <- woe_na
-    for (k in seq_len(n_classes)) {
-      n_j <- rowSums(cc)[rows]
-      w <- .ob_woe_iv(cc[rows, k], n_j - cc[rows, k], a,
-        B = tot[k], G = N - tot[k], J = J
-      )
-      woe_na[, k] <- w$woe
-      iv_na[, k] <- w$iv
-    }
-  } else {
-    b_na <- sum(y_miss == 1L)
-    g_na <- sum(y_miss == 0L)
-    b <- c(result$count_pos, if (has_na) b_na)
-    g <- c(result$count_neg, if (has_na) g_na)
-    rows <- if (all_bins) seq_len(J) else J
-    w <- .ob_woe_iv(b[rows], g[rows], a,
-      B = sum(y_all == 1L), G = sum(y_all == 0L), J = J
+.ob_interval_labels <- function(cutpoints) {
+  # Penalty 10: fixed notation unless it is more than 10 characters wider.
+  fmt <- function(d) {
+    vapply(cutpoints, format, character(1),
+      digits = d, drop0trailing = TRUE, trim = TRUE, scientific = 10L
     )
   }
+  s <- character(0)
+  for (d in 15:17) {
+    s <- fmt(d)
+    if (!anyDuplicated(s)) break
+  }
+  sprintf("(%s;%s]", c("-Inf", s), c(s, "+Inf"))
+}
 
-  if (has_na) {
-    n_na <- length(y_miss)
-    for (f in intersect(.ob_bin_vector_fields(), names(result))) {
-      v <- result[[f]]
-      if (is.matrix(v) || length(v) != J0) next
-      add <- switch(f,
-        id = if (J0 > 0L) max(v) + 1L else 1L,
-        bin = "NA",
-        count = n_na,
-        count_pos = b_na,
-        count_neg = g_na,
-        event_rate = ,
-        rate = if (multi) NA_real_ else b_na / n_na,
-        NA
-      )
-      result[[f]] <- c(v, add)
+
+# Internal error for an engine result that does not describe a partition.
+.ob_engine_bug <- function(algorithm, feat_type, detail) {
+  cond <- structure(
+    class = c("obwoe_internal_error", "error", "condition"),
+    list(
+      message = sprintf(
+        "Internal error in %s(): %s. Please report this as a bug.",
+        .ob_engine_name(algorithm, feat_type), detail
+      ),
+      call = NULL
+    )
+  )
+  stop(cond)
+}
+
+
+#' Final reporting pass of one fitted feature
+#'
+#' @param result Engine result for the non-missing rows, or the result of
+#'   \code{.ob_single_bin()}.
+#' @param x Feature values of all rows as the engine received them (pooled
+#'   levels as one level), \code{NA} for the missing rows.
+#' @param y Target codes of all rows.
+#' @param feat_type \code{"numerical"} or \code{"categorical"}.
+#' @param control A \code{control.obwoe()} object.
+#' @param algorithm Algorithm id, used in error messages.
+#' @param n_classes Number of target classes; three or more give bins x
+#'   classes matrices.
+#'
+#' @details
+#' The partition is read from the engine output and never changed:
+#' numerical bins are the intervals \code{(lower, upper]} of
+#' \code{cutpoints}, categorical bins the level sets of the labels split by
+#' \code{bin_separator}. A result whose bins do not match its cut points, or
+#' whose labels do not partition the training levels, is an internal error.
+#' Counts are recounted from \code{x} and \code{y}; a missing-value bin
+#' labeled \code{"NA"} is appended last when \code{x} has missing values.
+#' WoE and IV follow the reporting convention (\code{.ob_woe_iv()}) over all
+#' \eqn{J} bins, one class against the rest for a multinomial target, and
+#' \code{total_iv} is their sum (over bins and classes). The engine's own
+#' values are kept as \code{woe_engine}, \code{iv_engine} and
+#' \code{total_iv_engine}; the engine fields of
+#' \code{.ob_engine_bin_fields()} pass through with \code{NA} for the
+#' missing-value bin.
+#'
+#' @return The finalized result.
+#' @keywords internal
+#' @noRd
+.ob_finalize_bins <- function(result, x, y, feat_type, control,
+                              algorithm = "", n_classes = 2L) {
+  a <- .ob_control_value(control, "woe_smoothing")
+  sep <- .ob_control_value(control, "bin_separator")
+  multi <- n_classes > 2L
+  miss <- is.na(x)
+  xo <- x[!miss]
+  yo <- y[!miss]
+  J0 <- length(result$bin)
+
+  # Partition of the non-missing rows, as scoring will apply it.
+  if (feat_type == "numerical") {
+    cp <- if (is.null(result$cutpoints)) numeric(0) else as.numeric(result$cutpoints)
+    if (!all(is.finite(cp)) || is.unsorted(cp, strictly = TRUE)) {
+      .ob_engine_bug(algorithm, feat_type, "cut points are not finite and strictly increasing")
     }
-    if (multi) {
-      result$class_counts <- cc
-      if (!is.null(result$class_rates)) {
-        result$class_rates <- rbind(
-          as.matrix(result$class_rates), cc_na / n_na
-        )
-      }
-      result$woe <- rbind(as.matrix(result$woe), rep(NA_real_, n_classes))
-      result$iv <- rbind(as.matrix(result$iv), rep(NA_real_, n_classes))
+    if (J0 != length(cp) + 1L) {
+      .ob_engine_bug(algorithm, feat_type, sprintf(
+        "%d bins for %d cut points", J0, length(cp)
+      ))
     }
+    idx <- .ob_interval_index(xo, cp)
+    labels <- .ob_interval_labels(cp)
+  } else {
+    labels <- as.character(result$bin)
+    parts <- .ob_split_categories(labels, sep)
+    keys <- unlist(parts, use.names = FALSE)
+    owner <- rep.int(seq_len(J0), lengths(parts))
+    lev <- unique(xo)
+    if (any(grepl(sep, lev, fixed = TRUE))) {
+      stop(sprintf(
+        "Levels contain the bin separator '%s'; set another one with control.obwoe(bin_separator = ).",
+        sep
+      ), call. = FALSE)
+    }
+    dup <- unique(keys[duplicated(keys)])
+    if (length(dup) > 0L) {
+      .ob_engine_bug(algorithm, feat_type, sprintf(
+        "level(s) %s in more than one bin", paste(sQuote(dup, FALSE), collapse = ", ")
+      ))
+    }
+    lost <- setdiff(lev, keys)
+    if (J0 == 0L || length(lost) > 0L) {
+      .ob_engine_bug(algorithm, feat_type, sprintf(
+        "level(s) %s in no bin", paste(sQuote(utils::head(lost, 5L), FALSE), collapse = ", ")
+      ))
+    }
+    idx <- owner[match(xo, keys)]
   }
 
+  # Recount every bin, then the missing-value bin, from the raw rows.
+  has_na <- any(miss)
+  J <- J0 + has_na
+  bin_of <- integer(length(x))
+  bin_of[!miss] <- idx
+  bin_of[miss] <- J
+  count <- tabulate(bin_of, J)
+
+  pad <- function(v) if (has_na) c(v, NA) else v
+  pad_rows <- function(m) if (has_na) rbind(m, NA) else m
+
+  # Engine values, kept beside the reported ones (NA in the missing-value
+  # bin); the engine total is its scalar total_iv, else the sum of its IV.
+  te <- result$total_iv
   if (multi) {
-    result$woe[rows, ] <- woe_na
-    result$iv[rows, ] <- iv_na
-    result$total_iv <- if (length(result$total_iv) == n_classes) {
-      colSums(result$iv)
-    } else {
-      sum(result$iv)
+    shape <- function(m) {
+      if (is.null(m) || length(m) != J0 * n_classes) {
+        return(matrix(NA_real_, J0, n_classes))
+      }
+      matrix(as.numeric(m), J0, n_classes)
+    }
+    woe_engine <- shape(result$woe)
+    iv_engine <- shape(result$iv)
+  } else {
+    vec <- function(v) {
+      if (is.null(v) || length(v) != J0) rep(NA_real_, J0) else as.numeric(v)
+    }
+    woe_engine <- vec(result$woe)
+    iv_engine <- vec(result$iv)
+  }
+  total_iv_engine <- if (is.numeric(te) && length(te) == 1L) {
+    as.numeric(te)
+  } else if (multi && is.numeric(te) && length(te) == n_classes) {
+    sum(te)
+  } else {
+    sum(iv_engine)
+  }
+
+  out <- result
+  out$id <- seq_len(J)
+  out$bin <- c(labels, if (has_na) "NA")
+  out$count <- count
+  if (multi) {
+    cc <- vapply(seq_len(n_classes), function(k) {
+      tabulate(bin_of[y == k - 1L], J)
+    }, numeric(J))
+    cc <- matrix(cc, J, n_classes)
+    out$count_pos <- NULL
+    out$count_neg <- NULL
+    out$event_rate <- NULL
+    out$class_counts <- cc
+    out$class_rates <- cc / ifelse(count > 0L, count, NA_real_)
+    woe <- iv <- matrix(NA_real_, J, n_classes)
+    for (k in seq_len(n_classes)) {
+      w <- .ob_woe_iv(cc[, k], count - cc[, k], a)
+      woe[, k] <- w$woe
+      iv[, k] <- w$iv
     }
   } else {
-    result$woe[rows] <- w$woe
-    result$iv[rows] <- w$iv
-    result$total_iv <- sum(result$iv)
+    b <- tabulate(bin_of[y == 1L], J)
+    g <- count - b
+    out$count_pos <- b
+    out$count_neg <- g
+    out$event_rate <- ifelse(count > 0L, b / count, NA_real_)
+    w <- .ob_woe_iv(b, g, a)
+    woe <- w$woe
+    iv <- w$iv
   }
-  result
+  out$woe <- woe
+  out$iv <- iv
+  out$total_iv <- sum(iv)
+  out$woe_engine <- if (multi) pad_rows(woe_engine) else pad(woe_engine)
+  out$iv_engine <- if (multi) pad_rows(iv_engine) else pad(iv_engine)
+  out$total_iv_engine <- total_iv_engine
+  for (f in intersect(.ob_engine_bin_fields(), names(result))) {
+    v <- result[[f]]
+    if (is.matrix(v) && nrow(v) == J0) {
+      out[[f]] <- pad_rows(v)
+    } else if (!is.matrix(v) && length(v) == J0) {
+      out[[f]] <- pad(v)
+    }
+  }
+  out$is_na_bin <- c(rep(FALSE, J0), if (has_na) TRUE)
+  out
 }
 
 
@@ -1467,10 +1609,10 @@ obwoe <- function(data,
     if (length(cp) + 1L != length(keep)) {
       return(NULL)
     }
-    idx <- keep[findInterval(v, cp, left.open = TRUE) + 1L]
+    idx <- keep[.ob_interval_index(v, cp)]
     unseen <- rep(FALSE, length(v))
   } else {
-    x <- as.character(vals)
+    x <- enc2utf8(as.character(vals))
     miss <- is.na(x) | x == "NA"
     parts <- .ob_split_categories(bins, sep)
     parts[setdiff(seq_along(bins), keep)] <- list(character(0))
@@ -1531,17 +1673,21 @@ obwoe <- function(data,
   if (feat_type == "categorical" && !info$categorical) {
     stop(sprintf("Algorithm '%s' does not support categorical features.", algo))
   }
-  # Only the multinomial engines accept a target with more than two classes.
+  # Only the multinomial engines accept a target with more than two classes,
+  # and they require one.
   if (identical(target_type, "multinomial") && !isTRUE(info$multinomial)) {
     stop(sprintf(
       "Algorithm '%s' does not support a multinomial target.", algo
     ))
   }
+  if (isTRUE(info$multinomial) && !identical(target_type, "multinomial")) {
+    stop(.ob_mwoe_binary_message(), call. = FALSE)
+  }
 
   # Prepare arguments
   args <- list(
     target = target_vec,
-    feature = if (feat_type == "categorical") as.character(feat_vec) else as.numeric(feat_vec),
+    feature = if (feat_type == "categorical") enc2utf8(as.character(feat_vec)) else as.numeric(feat_vec),
     min_bins = min_bins,
     max_bins = max_bins,
     bin_cutoff = control$bin_cutoff,
@@ -1574,6 +1720,14 @@ obwoe <- function(data,
     args[names(extra)] <- extra
   }
 
+  # Numerical dmiv returns standard WoE as its engine WoE. The categorical
+  # engine orders its bins by its WoE before merging, so bin_method can
+  # change its groups; it keeps "woe1" there.
+  if (identical(algo, "dmiv") && "bin_method" %in% fn_args &&
+    !"bin_method" %in% names(algorithm_args)) {
+    args$bin_method <- if (feat_type == "numerical") "woe" else "woe1"
+  }
+
   # The requested monotonic trend, as the engine's own argument.
   mono <- .ob_monotonic_args(
     algo, feat_type,
@@ -1585,6 +1739,14 @@ obwoe <- function(data,
   do.call(fn, args)
 }
 
+
+# Error message for jedi_mwoe with a binary target.
+.ob_mwoe_binary_message <- function() {
+  paste(
+    "Algorithm 'jedi_mwoe' requires a target with three or more classes;",
+    "use 'jedi' for a binary target."
+  )
+}
 
 # Name of the engine function of an algorithm for one feature type.
 .ob_engine_name <- function(algorithm, feat_type) {
@@ -3218,7 +3380,7 @@ obwoe_apply <- function(data,
       }
     } else {
       # Categorical: direct mapping
-      feat_char <- as.character(feat_vec)
+      feat_char <- enc2utf8(as.character(feat_vec))
 
       # [C-03] Value used for a MISSING (NA) categorical input: the fitted
       # bin whose categories include one of the tokens the categorical

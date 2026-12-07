@@ -802,9 +802,10 @@ test_that("obwoe_algorithm returns valid dials parameter", {
   param <- obwoe_algorithm()
 
   expect_s3_class(param, "qual_param")
-  expect_true(length(param$values) == 30L)
+  expect_true(length(param$values) == 29L)
   expect_true("auto" %in% param$values)
   expect_true("jedi" %in% param$values)
+  expect_false("jedi_mwoe" %in% param$values)
 })
 
 test_that("obwoe_algorithm accepts custom values", {
