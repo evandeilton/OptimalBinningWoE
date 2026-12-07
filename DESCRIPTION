@@ -51,6 +51,7 @@ Suggests:
     glmnet,
     generics,
     knitr,
+    modeldata,
     rmarkdown,
     tidymodels,
     workflows,
