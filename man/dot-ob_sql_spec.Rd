@@ -11,8 +11,8 @@
 }
 \value{
 A named list; each element holds \code{type}, \code{bin},
-  \code{woe}, \code{iv}, \code{cutpoints}, \code{is_na_bin},
-  \code{other_label} and \code{error}.
+  \code{woe}, \code{iv}, \code{total_iv}, \code{cutpoints},
+  \code{is_na_bin}, \code{other_label} and \code{error}.
 }
 \description{
 Accepts an \code{"obwoe"} object, a prepped \code{"step_obwoe"} step, or a

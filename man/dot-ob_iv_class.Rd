@@ -4,18 +4,24 @@
 \alias{.ob_iv_class}
 \title{Internal: Siddiqi Information Value Strength Classification}
 \usage{
-.ob_iv_class(iv)
+.ob_iv_class(iv, error = is.na(iv))
 }
 \arguments{
 \item{iv}{Numeric vector of total Information Values.}
+
+\item{error}{Logical vector: did the binning of the feature fail? A
+missing IV is \code{"Error"} for a failed feature and \code{"Undefined"}
+otherwise (\code{woe_smoothing = 0} with a bin lacking events or
+non-events).}
 }
 \value{
 A factor with levels \code{"Unpredictive"}, \code{"Weak"},
-  \code{"Medium"}, \code{"Strong"}, \code{"Suspicious"}, \code{"Error"}.
+  \code{"Medium"}, \code{"Strong"}, \code{"Suspicious"},
+  \code{"Undefined"}, \code{"Error"}.
 }
 \description{
-Vectorised classification of Information Value into the strength bands
-popularised by Siddiqi (2006). Shared by \code{\link{summary.obwoe}} and
+Vectorized classification of Information Value into the strength bands
+popularized by Siddiqi (2006). Shared by \code{\link{summary.obwoe}} and
 \code{\link{obwoe_select}} so both report identical labels.
 }
 \keyword{internal}

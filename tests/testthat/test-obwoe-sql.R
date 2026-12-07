@@ -795,3 +795,135 @@ test_that("obwoe_apply() reproduces obwoe_sql()'s IS NULL WoE for a real missing
   )
   expect_equal(unname(r_woe2), -1.25)
 })
+
+test_that("DuckDB reads every cut point and WoE literal as the fitted double", {
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  set.seed(14)
+  x <- runif(1500)
+  y <- rbinom(1500, 1, plogis(-1 + 2 * x))
+  m <- obwoe(data.frame(x = x, y = y), "y", "x", algorithm = "jedi")
+  cp <- m$results$x$cutpoints
+  # A training value equal to a cut point whose 17-digit decimal DuckDB would
+  # read as DECIMAL and round to the next double.
+  hit <- which(cp == 0.22500109602697194)
+  expect_length(hit, 1L)
+  expect_true(cp[hit] %in% x)
+  nd <- data.frame(x = c(cp, x))
+  ap <- obwoe_apply(nd, m)
+  expect_identical(ap$x_bin[hit], m$results$x$bin[hit])
+
+  con <- duck_connect()
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  DBI::dbWriteTable(con, "t", nd)
+  sql <- as.character(obwoe_sql(m, table = "t", dialect = "duckdb", output = "both"))
+  expect_match(sql, "x <= 0.22500109602697194e0", fixed = TRUE)
+  got <- DBI::dbGetQuery(con, sql)
+  expect_identical(got$x_bin, ap$x_bin)
+  expect_identical(got$x_woe, ap$x_woe)
+  for (eb in c(TRUE, FALSE)) {
+    got <- DBI::dbGetQuery(con, as.character(obwoe_sql(m,
+      table = "t", dialect = "duckdb", output = "woe", explicit_bounds = eb
+    )))
+    expect_identical(got$x_woe, ap$x_woe)
+  }
+
+  # German credit, numerical and categorical features with missing values.
+  skip_if_no_german()
+  df <- german_with_na()
+  fit <- obwoe(df, "target", c("duration", "amount", "age", "purpose", "savings"))
+  ref <- obwoe_apply(df, fit)
+  DBI::dbWriteTable(con, "g", df)
+  got <- DBI::dbGetQuery(con, as.character(obwoe_sql(fit,
+    table = "g", dialect = "duckdb", output = "both"
+  )))
+  for (f in c("duration", "amount", "age", "purpose", "savings")) {
+    expect_identical(got[[paste0(f, "_bin")]], ref[[paste0(f, "_bin")]], info = f)
+    expect_identical(got[[paste0(f, "_woe")]], ref[[paste0(f, "_woe")]], info = f)
+  }
+})
+
+test_that("numeric literals of every dialect read back as the identical double", {
+  set.seed(77)
+  bits <- as.raw(sample(0:255, 8 * 3000, TRUE))
+  v <- readBin(bits, "double", n = 3000, size = 8)
+  v <- c(
+    v[is.finite(v)], runif(500), rnorm(500) * 1e4, (1:50) / 8, 1:50, -(1:50),
+    0, -0, 2^53, 2^53 + 2, 1e22, .Machine$double.xmax, -.Machine$double.xmax,
+    .Machine$double.xmin, 5e-324, -5e-324, 2.2250738585072009e-308,
+    0.22500109602697194
+  )
+  normal <- abs(v) >= .Machine$double.xmin
+  dialects <- eval(formals(obwoe_sql)$dialect)
+  for (dl in dialects) {
+    lit <- OptimalBinningWoE:::.ob_sql_num(v, d = OptimalBinningWoE:::.ob_sql_dialect(dl))
+    expect_equal(as.numeric(lit), v, tolerance = sql_read_tolerance(), info = dl)
+    expect_identical(sql_read_number(lit[normal]), v[normal], info = dl)
+    # Only DuckDB literals carry an exponent.
+    expect_identical(all(endsWith(lit, "e0")), dl == "duckdb", info = dl)
+    expect_identical(any(grepl("e", lit, fixed = TRUE)), dl == "duckdb", info = dl)
+  }
+  expect_identical(
+    OptimalBinningWoE:::.ob_sql_num(c(NA, -Inf, Inf, -0, 3, 2.3),
+      d = OptimalBinningWoE:::.ob_sql_dialect("duckdb")
+    ),
+    c("NULL", "-1e308", "1e308", "0e0", "3e0", "2.3e0")
+  )
+  expect_identical(
+    OptimalBinningWoE:::.ob_sql_num(c(pi, -0.0001), digits = 3,
+      d = OptimalBinningWoE:::.ob_sql_dialect("duckdb")
+    ),
+    c("3.142e0", "0e0")
+  )
+
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  con <- duck_connect()
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  lit <- OptimalBinningWoE:::.ob_sql_num(v, d = OptimalBinningWoE:::.ob_sql_dialect("duckdb"))
+  got <- unlist(lapply(split(lit, ceiling(seq_along(lit) / 500)), function(l) {
+    q <- paste(sprintf("SELECT %d AS i, %s AS v", seq_along(l), l), collapse = " UNION ALL ")
+    r <- DBI::dbGetQuery(con, paste0("SELECT v, typeof(v) AS ty FROM (", q, ") ORDER BY i"))
+    expect_true(all(r$ty == "DOUBLE"))
+    r$v
+  }), use.names = FALSE)
+  expect_identical(got, v)
+})
+
+test_that("BigQuery compares categorical levels as strings", {
+  set.seed(2)
+  d <- data.frame(y = rbinom(800, 1, 0.3), code = sample(0:3, 800, TRUE))
+  d$y[d$code == 3] <- rbinom(sum(d$code == 3), 1, 0.7)
+  m <- obwoe(transform(d, code = factor(code)), "y", "code", algorithm = "jedi")
+  sql <- as.character(obwoe_sql(m, style = "case", comment = FALSE, dialect = "bigquery"))
+  lines <- trimws(strsplit(sql, "\n", fixed = TRUE)[[1]])
+  expect_match(lines[2], "^WHEN code IS NULL THEN ")
+  expect_match(lines[3], "^WHEN CAST\\(code AS STRING\\) = 'NA' THEN ")
+  cmp <- grep("^WHEN CAST", lines[-(1:3)], value = TRUE)
+  expect_length(cmp, length(m$results$code$bin))
+  expect_true(all(grepl("^WHEN CAST\\(code AS STRING\\) (= '[0-3]'|IN \\(('[0-3]'(, )?)+\\)) THEN ", cmp)))
+  # Other dialects compare the column as it is.
+  ansi <- as.character(obwoe_sql(m, style = "case", comment = FALSE, dialect = "ansi"))
+  expect_identical(lengths(regmatches(ansi, gregexpr("CAST(", ansi, fixed = TRUE))), 1L)
+  expect_match(ansi, "WHEN code (= '[0-3]'|IN \\()")
+  # The cast comparisons score as R does.
+  ref <- obwoe_apply(data.frame(code = d$code), m)$code_woe
+  expect_identical(sql_eval_case_num(sql, d$code, "code"), ref)
+})
+
+test_that("the points SQL runs in DuckDB and reproduces the card exactly", {
+  skip_if_no_german()
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  df <- german_credit()
+  sc <- suppressMessages(suppressWarnings(obwoe_scorecard(df,
+    target = "target", seed = 11,
+    screening = list(top_n = 6)
+  )))
+  con <- duck_connect()
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  DBI::dbWriteTable(con, "app", df)
+  sql <- OptimalBinningWoE:::.ob_points_sql(sc, table = "app", dialect = "duckdb")
+  got <- DBI::dbGetQuery(con, sql)
+  expect_identical(got$score, unname(predict(sc, df, type = "card")))
+})

@@ -525,7 +525,7 @@ test_that("obwoe_gains() orders numeric groups by value, not as text", {
   expect_equal(g$metrics$ks, 49.95525, tolerance = 1e-6)
   w <- data.frame(t = y, x_woe = c(-3.1, -2, -1.8, 0.1)[x %% 4 + 1])
   gw <- obwoe_gains(w, target = "t", feature = "x", use_column = "woe")
-  expect_identical(gw$table$woe, c(-3.1, -2, -1.8, 0.1))
+  expect_identical(gw$table$bin, c("-3.1", "-2", "-1.8", "0.1"))
 })
 
 test_that("engine resolution: custom engines and missing packages", {

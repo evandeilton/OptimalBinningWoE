@@ -571,7 +571,7 @@
 #' print(result_mixed$summary[, c("feature", "type", "error")])
 #' }
 #'
-#' @importFrom graphics abline axis barplot legend lines mtext par plot.new segments text title
+#' @importFrom graphics abline axis barplot legend lines matplot mtext par plot.new segments text title
 #' @importFrom stats median quantile sd
 #' @export
 obwoe <- function(data,
@@ -1102,6 +1102,78 @@ obwoe <- function(data,
     return(k)
   }
   NA_integer_
+}
+
+
+#' Reported bins of one fitted binary feature
+#'
+#' @param res One entry of \code{obj$results}.
+#' @param summary_iv The feature's \code{total_iv} in \code{obj$summary},
+#'   used when \code{res} stores no total.
+#'
+#' @details
+#' Results carrying \code{is_na_bin} hold the WoE, IV and total IV of the
+#' reporting convention, read as they are. Results without it report their
+#' stored \code{woe}, \code{iv} and total IV
+#' (\code{res$total_iv}, else \code{summary_iv}, else the sum of \code{iv});
+#' their missing-value bin is a trailing numerical \code{"NA"} bin or a
+#' categorical bin labeled \code{"NA"}.
+#'
+#' @return A list with \code{id}, \code{bin}, \code{count},
+#'   \code{count_pos}, \code{count_neg}, \code{woe}, \code{iv},
+#'   \code{is_na_bin} (one per bin, in stored order) and \code{total_iv}.
+#' @keywords internal
+#' @noRd
+.ob_reported_bins <- function(res, summary_iv = NULL) {
+  bins <- as.character(res$bin)
+  k <- length(bins)
+  per_bin <- function(v) {
+    if (length(v) == k && !is.matrix(v)) as.numeric(v) else rep(NA_real_, k)
+  }
+  iv <- per_bin(res$iv)
+  flag <- res$is_na_bin
+  if (length(flag) == k) {
+    flag <- as.logical(flag)
+  } else if (identical(res$type, "numerical")) {
+    flag <- seq_len(k) %in% .ob_numeric_na_bin(bins, res$cutpoints)
+  } else {
+    flag <- bins == "NA"
+  }
+  list(
+    id = if (length(res$id) == k) as.numeric(res$id) else as.numeric(seq_len(k)),
+    bin = bins,
+    count = per_bin(res$count),
+    count_pos = per_bin(res$count_pos),
+    count_neg = per_bin(res$count_neg),
+    woe = per_bin(res$woe),
+    iv = iv,
+    is_na_bin = flag,
+    total_iv = .ob_total_iv(res, summary_iv)
+  )
+}
+
+
+#' Total IV of one fitted feature
+#'
+#' @param res One entry of \code{obj$results} or of a step's results.
+#' @param summary_iv The feature's \code{total_iv} in \code{obj$summary}.
+#'
+#' @return The stored scalar \code{res$total_iv}, else \code{summary_iv},
+#'   else the sum of the stored \code{iv} (bins and classes), \code{NA}
+#'   when any term is undefined or nothing is stored.
+#' @keywords internal
+#' @noRd
+.ob_total_iv <- function(res, summary_iv = NULL) {
+  if (is.numeric(res$total_iv) && length(res$total_iv) == 1L) {
+    return(as.numeric(res$total_iv))
+  }
+  if (is.numeric(summary_iv) && length(summary_iv) == 1L) {
+    return(as.numeric(summary_iv))
+  }
+  if (length(res$iv) == 0L) {
+    return(NA_real_)
+  }
+  sum(as.numeric(res$iv))
 }
 
 
@@ -2487,15 +2559,20 @@ print.obwoe <- function(x, ...) {
 #' @return An S3 object of class \code{"summary.obwoe"} containing:
 #' \describe{
 #'   \item{\code{feature_summary}}{Data frame with per-feature statistics including
-#'     IV classification (Unpredictive/Weak/Medium/Strong/Suspicious)}
+#'     IV classification (Unpredictive/Weak/Medium/Strong/Suspicious;
+#'     Undefined for a missing IV of a successful feature, Error for a
+#'     failed feature)}
 #'   \item{\code{aggregate}}{Named list of aggregate statistics:
 #'     \describe{
 #'       \item{\code{n_features}}{Total features processed}
 #'       \item{\code{n_successful}}{Features without errors}
 #'       \item{\code{n_errors}}{Features with errors}
-#'       \item{\code{total_iv_sum}}{Sum of all feature IVs}
-#'       \item{\code{mean_iv}}{Mean IV across features}
-#'       \item{\code{median_iv}}{Median IV across features}
+#'       \item{\code{n_undefined_iv}}{Successful features whose IV is
+#'         undefined (\code{woe_smoothing = 0} with a bin lacking events or
+#'         non-events)}
+#'       \item{\code{total_iv_sum}}{Sum of the defined feature IVs}
+#'       \item{\code{mean_iv}}{Mean of the defined feature IVs}
+#'       \item{\code{median_iv}}{Median of the defined feature IVs}
 #'       \item{\code{mean_bins}}{Mean number of bins}
 #'       \item{\code{iv_range}}{Min and max IV values}
 #'     }
@@ -2551,33 +2628,9 @@ summary.obwoe <- function(object, sort_by = "iv", decreasing = TRUE, ...) {
   summ <- object$summary
   successful <- summ[!summ$error, ]
 
-  # Classify IV using Siddiqi thresholds
-  classify_iv <- function(iv) {
-    if (is.na(iv)) {
-      return("Error")
-    }
-    if (iv < 0.02) {
-      return("Unpredictive")
-    }
-    if (iv < 0.10) {
-      return("Weak")
-    }
-    if (iv < 0.30) {
-      return("Medium")
-    }
-    if (iv < 0.50) {
-      return("Strong")
-    }
-    return("Suspicious")
-  }
-
-  summ$iv_class <- sapply(summ$total_iv, classify_iv)
-  summ$iv_class <- factor(summ$iv_class,
-    levels = c(
-      "Unpredictive", "Weak", "Medium",
-      "Strong", "Suspicious", "Error"
-    )
-  )
+  # Siddiqi bands, shared with obwoe_select(); a missing IV of a successful
+  # feature is "Undefined", of a failed one "Error".
+  summ$iv_class <- .ob_iv_class(summ$total_iv, summ$error)
 
   # Sort
   sort_col <- switch(sort_by,
@@ -2605,10 +2658,13 @@ summary.obwoe <- function(object, sort_by = "iv", decreasing = TRUE, ...) {
     # power" about features that simply have no IV recorded. Report NA instead.
     has_iv <- any(is.finite(ivs))
 
+    # IV statistics are over the features with a defined IV; the others
+    # (woe_smoothing = 0 with a bin lacking events or non-events) are counted.
     aggregate <- list(
       n_features = nrow(summ),
       n_successful = nrow(successful),
       n_errors = sum(summ$error),
+      n_undefined_iv = sum(is.na(ivs)),
       total_iv_sum = if (has_iv) sum(ivs, na.rm = TRUE) else NA_real_,
       mean_iv = if (has_iv) mean(ivs, na.rm = TRUE) else NA_real_,
       median_iv = if (has_iv) median(ivs, na.rm = TRUE) else NA_real_,
@@ -2625,6 +2681,7 @@ summary.obwoe <- function(object, sort_by = "iv", decreasing = TRUE, ...) {
       n_features = nrow(summ),
       n_successful = 0,
       n_errors = sum(summ$error),
+      n_undefined_iv = 0L,
       total_iv_sum = NA_real_,
       mean_iv = NA_real_,
       median_iv = NA_real_,
@@ -2668,11 +2725,16 @@ print.summary.obwoe <- function(x, ...) {
   ))
 
   if (x$aggregate$n_successful > 0) {
+    n_undef <- x$aggregate$n_undefined_iv
+    if (length(n_undef) != 1L) n_undef <- 0L
     if (is.na(x$aggregate$total_iv_sum)) {
       cat("  Total IV: NA\n")
-      cat("  Note: no Information Value was reported for any feature, so the\n")
-      cat("        IV statistics are unavailable. This is not the same as an\n")
-      cat("        IV of zero -- nothing was measured.\n")
+      # With undefined IVs the line below says why; otherwise none was stored.
+      if (n_undef == 0L) {
+        cat("  Note: no Information Value was reported for any feature, so the\n")
+        cat("        IV statistics are unavailable. This is not the same as an\n")
+        cat("        IV of zero -- nothing was measured.\n")
+      }
     } else {
       cat(sprintf("  Total IV: %.4f\n", x$aggregate$total_iv_sum))
       cat(sprintf(
@@ -2683,6 +2745,12 @@ print.summary.obwoe <- function(x, ...) {
       cat(sprintf(
         "  IV Range: [%.4f, %.4f]\n",
         x$aggregate$iv_range["min"], x$aggregate$iv_range["max"]
+      ))
+    }
+    if (n_undef > 0L) {
+      cat(sprintf(
+        "  Undefined IV: %d feature%s, left out of the IV statistics\n",
+        n_undef, if (n_undef == 1L) "" else "s"
       ))
     }
     if (is.na(x$aggregate$mean_bins)) {
@@ -2894,6 +2962,15 @@ plot.obwoe <- function(x, type = c("iv", "woe", "bins"),
 }
 
 
+# Colors of the classes of a multinomial target, recycled past eight.
+.ob_class_palette <- function(k) {
+  rep_len(c(
+    "#1B9E77", "#D95F02", "#7570B3", "#E7298A",
+    "#66A61E", "#E6AB02", "#A6761D", "#666666"
+  ), k)
+}
+
+
 #' @keywords internal
 .plot_woe_profile <- function(x, feature, ...) {
   if (is.null(feature)) {
@@ -2935,19 +3012,34 @@ plot.obwoe <- function(x, type = c("iv", "woe", "bins"),
     # Truncate long bin names
     bins <- substr(bins, 1, 15)
 
-    # Colors based on WoE sign
-    colors <- ifelse(woe >= 0, "#4CAF50", "#F44336")
-
-    bp <- barplot(woe,
-      names.arg = bins,
-      las = 2,
-      col = colors,
-      border = NA,
-      ylab = "Weight of Evidence",
-      main = feat,
-      cex.names = 0.7,
-      ...
-    )
+    if (is.matrix(woe)) {
+      # Multinomial: one bar per class (one against the rest) in each bin.
+      cls <- colnames(woe)
+      if (is.null(cls)) cls <- x$target_levels
+      if (length(cls) != ncol(woe)) cls <- paste("class", seq_len(ncol(woe)) - 1L)
+      pal <- .ob_class_palette(ncol(woe))
+      barplot(t(woe),
+        beside = TRUE, names.arg = bins, las = 2, col = pal, border = NA,
+        ylab = "Weight of Evidence", main = feat, cex.names = 0.7, ...
+      )
+      legend("topright", legend = cls, fill = pal, border = NA, bty = "n", cex = 0.7)
+    } else {
+      # Colors by WoE sign; the missing-value bin is gray.
+      colors <- ifelse(woe >= 0, "#4CAF50", "#F44336")
+      if (length(res$is_na_bin) == length(woe)) {
+        colors[as.logical(res$is_na_bin)] <- "gray60"
+      }
+      barplot(woe,
+        names.arg = bins,
+        las = 2,
+        col = colors,
+        border = NA,
+        ylab = "Weight of Evidence",
+        main = feat,
+        cex.names = 0.7,
+        ...
+      )
+    }
 
     abline(h = 0, lty = 1, col = "gray30")
   }
@@ -2976,8 +3068,13 @@ plot.obwoe <- function(x, type = c("iv", "woe", "bins"),
 
   bins <- res$bin
   counts <- res$count
-  count_pos <- res$count_pos
-  event_rate <- count_pos / counts
+  # Event rate per bin; one column per class for a multinomial target.
+  event_rate <- if (is.matrix(res$class_counts)) {
+    res$class_counts / ifelse(counts > 0, counts, NA_real_)
+  } else {
+    res$count_pos / ifelse(counts > 0, counts, NA_real_)
+  }
+  multi <- is.matrix(event_rate)
 
   # Truncate bin names
   bins <- substr(bins, 1, 12)
@@ -2999,13 +3096,21 @@ plot.obwoe <- function(x, type = c("iv", "woe", "bins"),
 
   # Overlay event rate
   par(new = TRUE)
-  plot(bp, event_rate,
+  rate_col <- if (multi) {
+    .ob_class_palette(ncol(event_rate))
+  } else {
+    "#F44336"
+  }
+  matplot(bp, event_rate,
     type = "b",
     pch = 19,
-    col = "#F44336",
+    lty = 1,
+    col = rate_col,
     axes = FALSE,
     xlab = "",
     ylab = "",
+    xlim = par("usr")[1:2],
+    xaxs = "i",
     ylim = c(0, max(event_rate, na.rm = TRUE) * 1.2)
   )
 
@@ -3013,12 +3118,19 @@ plot.obwoe <- function(x, type = c("iv", "woe", "bins"),
   mtext("Event Rate", side = 4, line = 2.5, col = "#F44336")
 
   # Legend
+  rate_lab <- if (multi) {
+    cls <- x$target_levels
+    if (length(cls) != ncol(event_rate)) cls <- seq_len(ncol(event_rate)) - 1L
+    paste("Rate", cls)
+  } else {
+    "Event Rate"
+  }
   legend("topright",
-    legend = c("Count", "Event Rate"),
-    fill = c("#2196F3", NA),
+    legend = c("Count", rate_lab),
+    fill = c("#2196F3", rep(NA, length(rate_lab))),
     border = NA,
-    pch = c(NA, 19),
-    col = c(NA, "#F44336"),
+    pch = c(NA, rep(19, length(rate_lab))),
+    col = c(NA, rate_col),
     bty = "n",
     cex = 0.8
   )
@@ -3462,6 +3574,26 @@ obwoe_apply <- function(data,
 #'   \item Any \code{data.frame} with a grouping variable (e.g., score deciles)
 #' }
 #'
+#' For an \code{"obwoe"} object the counts, WoE, IV and total IV are the
+#' fitted values (see \code{\link{obwoe}}, section "Weight of evidence and
+#' information value"), so \code{metrics$total_iv} equals
+#' \code{summary(obj)} and \code{\link{obwoe_select}}. Objects whose results
+#' lack \code{is_na_bin} report their stored \code{woe}, \code{iv} and total
+#' IV.
+#' Only binary targets are supported: a feature fitted on a multinomial
+#' target is an error.
+#'
+#' For a \code{data.frame}, the table's WoE and IV (and the total IV) are
+#' computed from the event and non-event counts of the groups in \code{obj}
+#' by the same formula, with smoothing
+#' \code{woe_smoothing} (\eqn{a}) and \eqn{J} the number of groups:
+#' \eqn{p_j = (n_{j,1} + a) / (N_1 + a J)}, \eqn{q_j = (n_{j,0} + a) / (N_0 + a J)},
+#' \eqn{WoE_j = \ln(p_j / q_j)}, \eqn{IV_j = (p_j - q_j) WoE_j}. Grouping the
+#' training rows by the \code{<feature>_bin} column of
+#' \code{\link{obwoe_apply}} therefore reproduces the fitted WoE, IV and total
+#' IV when the model was fitted with the same smoothing; on other data they
+#' are that sample's own WoE and IV, not the fitted ones.
+#'
 #' @param obj Input object: an \code{"obwoe"} object, a \code{data.frame} from
 #'   \code{\link{obwoe_apply}}, or any \code{data.frame} containing a grouping
 #'   variable and target values.
@@ -3482,33 +3614,47 @@ obwoe_apply <- function(data,
 #'   }
 #' @param sort_by Character string specifying sort order for bins:
 #'   \describe{
-#'     \item{\code{"id"}}{The algorithm's own internal bin order - default.
-#'       For a \code{data.frame}, the groups' natural order: factor levels,
-#'       ascending value for a numeric column (earlier versions sorted numeric
-#'       values as text), alphabetical order otherwise.}
+#'     \item{\code{"id"}}{The bin order of the fit (default), with the
+#'       missing-value bin last. For a \code{data.frame}, the groups' natural
+#'       order: factor levels, ascending value for a numeric column,
+#'       alphabetical order otherwise.}
 #'     \item{\code{"woe"}}{Descending WoE (highest risk first)}
 #'     \item{\code{"event_rate"}}{Descending event rate}
 #'     \item{\code{"bin"}}{The bins' natural (level) order if \code{obj} is a
 #'       factor column, alphabetical order of the bin labels otherwise}
 #'   }
-#'   \strong{Note:} the default is \code{"id"}, not \code{"woe"} -- kept as-is
-#'   in 1.13.1 to avoid changing existing callers' output; only this
-#'   documentation was wrong before.
+#'   The order sets the rows of \code{table} and its cumulative columns; it
+#'   does not affect \code{metrics}.
 #' @param n_groups Integer. For continuous variables (e.g., scores), the number
 #'   of groups (deciles) to create. Default is \code{NULL} (use existing groups).
 #'   Set to 10 for standard decile analysis.
+#' @param woe_smoothing Non-negative number. Smoothing constant of the WoE and
+#'   IV computed for a \code{data.frame}; default \code{0.5}, the default of
+#'   \code{\link{control.obwoe}}. \code{0} gives the unsmoothed values, with
+#'   \code{NA} WoE and IV (and \code{NA} total IV and metrics) for a group
+#'   without events or non-events. Ignored for an \code{"obwoe"} object,
+#'   whose fitted values are used.
 #'
 #' @return An S3 object of class \code{"obwoe_gains"} containing:
 #' \describe{
 #'   \item{\code{table}}{Data frame with 18 statistics per bin (see Details)}
 #'   \item{\code{metrics}}{Named list of global performance metrics:
 #'     \describe{
-#'       \item{\code{ks}}{Kolmogorov-Smirnov statistic (\%)}
-#'       \item{\code{gini}}{Gini coefficient (\%)}
-#'       \item{\code{auc}}{Area Under ROC Curve}
+#'       \item{\code{ks}}{Kolmogorov-Smirnov statistic of the score
+#'         (percent)}
+#'       \item{\code{gini}}{Gini coefficient, \eqn{100 (2 AUC - 1)}
+#'         (percent)}
+#'       \item{\code{auc}}{AUC of the score, where a larger score indicates
+#'         a higher event rate (proportion); the score is the WoE for an
+#'         \code{"obwoe"} object (see Details for a \code{data.frame})}
 #'       \item{\code{total_iv}}{Total Information Value}
-#'       \item{\code{ks_bin}}{Bin where maximum KS occurs}
+#'       \item{\code{ks_bin}}{Bin where the maximum KS occurs, bins sorted by
+#'         decreasing score}
 #'     }
+#'     \code{auc}, \code{gini}, \code{ks} and \code{ks_bin} are \code{NA}
+#'     when the score of a non-empty bin is undefined (a WoE with
+#'     \code{woe_smoothing = 0} and a bin lacking events or non-events) or
+#'     the target has one class.
 #'   }
 #'   \item{\code{feature}}{Feature/variable name analyzed}
 #'   \item{\code{n_bins}}{Number of bins/groups}
@@ -3539,14 +3685,15 @@ obwoe_apply <- function(data,
 #'   \code{count_pct} \tab \eqn{n_i / N} \tab Proportion of total population \cr
 #'   \code{pos_count} \tab \eqn{n_{i,1}} \tab Event count (Bad, target=1) \cr
 #'   \code{neg_count} \tab \eqn{n_{i,0}} \tab Non-event count (Good, target=0) \cr
+#'   \code{is_na_bin} \tab - \tab \code{TRUE} for the missing-value bin \cr
 #'   \code{pos_rate} \tab \eqn{n_{i,1} / n_i} \tab Event rate (Bad rate) in bin \cr
 #'   \code{neg_rate} \tab \eqn{n_{i,0} / n_i} \tab Non-event rate (Good rate) \cr
 #'   \code{pos_pct} \tab \eqn{n_{i,1} / N_1} \tab Distribution of events \cr
 #'   \code{neg_pct} \tab \eqn{n_{i,0} / N_0} \tab Distribution of non-events \cr
 #'   \code{odds} \tab \eqn{n_{i,1} / n_{i,0}} \tab Odds of event \cr
 #'   \code{log_odds} \tab \eqn{\ln(\text{odds})} \tab Log-odds (logit) \cr
-#'   \code{woe} \tab \eqn{\ln(p_i / q_i)} \tab Weight of Evidence \cr
-#'   \code{iv} \tab \eqn{(p_i - q_i) \cdot WoE_i} \tab Information Value contribution \cr
+#'   \code{woe} \tab \eqn{\ln(p_i / q_i)} \tab Weight of Evidence (fitted value) \cr
+#'   \code{iv} \tab \eqn{(p_i - q_i) \cdot WoE_i} \tab Information Value contribution (fitted value) \cr
 #'   \code{cum_pos_pct} \tab \eqn{\sum_{j \le i} p_j} \tab Cumulative events captured \cr
 #'   \code{cum_neg_pct} \tab \eqn{\sum_{j \le i} q_j} \tab Cumulative non-events \cr
 #'   \code{ks} \tab \eqn{|F_1(i) - F_0(i)|} \tab KS statistic at bin \cr
@@ -3557,9 +3704,37 @@ obwoe_apply <- function(data,
 #'
 #' \subsection{Global Performance Metrics}{
 #'
+#' The metrics describe a score that is constant within each bin, with a
+#' larger score indicating a higher event rate. They are computed from the
+#' bins sorted by decreasing score, the missing-value bin included; bins with
+#' equal score are merged, so a tie between an event and a non-event counts
+#' one half. The score is:
+#' \itemize{
+#'   \item for an \code{"obwoe"} object, the fitted WoE;
+#'   \item for a \code{<feature>_bin} column, the deployed WoE of the bin,
+#'     read from the \code{<feature>_woe} column of the same
+#'     \code{\link{obwoe_apply}} output (an error if it is not constant
+#'     within a bin). Without that column, the WoE computed from the counts of
+#'     \code{obj}, which uses the sample's own labels: on data not used for
+#'     fitting it ranks the bins by their observed event rate and overstates
+#'     the AUC of the deployed score;
+#'   \item for a numeric column (a score, or a \code{<feature>_woe} column),
+#'     the value of the group;
+#'   \item for quantile groups (\code{n_groups}) and ordered factors, the
+#'     group order (\code{G01 < G02 < ...}, the order of the score);
+#'   \item for character columns and unordered factors, which have no order
+#'     of their own, the WoE of the group computed from its counts. This
+#'     ranks the groups by their observed event rate, the most favorable
+#'     order, so the AUC is an upper bound for any score on those groups.
+#' }
+#' A score where larger values mean a lower event rate, such as a credit
+#' score where higher is safer, has an AUC below 0.5 and a negative Gini;
+#' its discrimination is \eqn{1 - AUC}.
+#'
 #' \strong{Kolmogorov-Smirnov (KS) Statistic}:
 #' Maximum absolute difference between cumulative distributions of events
-#' and non-events. Measures the model's ability to separate populations.
+#' and non-events, accumulated by decreasing score. The \code{ks} column of
+#' \code{table} follows the display order instead.
 #'
 #' \deqn{KS = \max_i |F_1(i) - F_0(i)|}
 #'
@@ -3572,19 +3747,26 @@ obwoe_apply <- function(data,
 #'   > 75\% \tab Excellent (verify for data leakage)
 #' }
 #'
-#' \strong{Gini Coefficient}:
-#' Measure of inequality between event and non-event distributions.
-#' Equivalent to 2*AUC - 1, representing the area between the Lorenz
-#' curve and the line of equality.
-#'
-#' \deqn{Gini = 2 \times AUC - 1}
-#'
 #' \strong{Area Under ROC Curve (AUC)}:
-#' Probability that a randomly chosen event is ranked higher than a
-#' randomly chosen non-event. Computed via the trapezoidal rule.
+#' AUC of the score, where a larger score indicates a higher event rate:
+#' the probability that a randomly chosen event has a larger score than a
+#' randomly chosen non-event, ties counted one half. For an \code{"obwoe"}
+#' object it is the AUC of the WoE score. It equals the trapezoidal area under
+#' the ROC curve of the bins sorted by decreasing score and the Mann-Whitney
+#' statistic of the binned score on the observations.
+#'
+#' \deqn{AUC = \frac{1}{N_1 N_0} \sum_{i} n_{i,1}
+#'   \left( \sum_{j : s_j < s_i} n_{j,0} + \tfrac{1}{2} n_{i,0} \right)}
+#'
+#' \strong{Gini Coefficient}:
+#' \deqn{Gini = 2 \times AUC - 1,}
+#' reported in percent; negative when the score ranks events below
+#' non-events.
 #'
 #' \strong{Total Information Value (IV)}:
-#' Sum of IV contributions across all bins. See \code{\link{obwoe}} for
+#' For an \code{"obwoe"} object, the fitted total IV (the sum of the
+#' \code{iv} column). For a \code{data.frame}, the sum of the \code{iv}
+#' column computed from the grouped counts. See \code{\link{obwoe}} for
 #' interpretation guidelines.
 #' }
 #'
@@ -3700,9 +3882,14 @@ obwoe_gains <- function(obj,
                         feature = NULL,
                         use_column = c("auto", "bin", "woe", "direct"),
                         sort_by = c("id", "woe", "event_rate", "bin"),
-                        n_groups = NULL) {
+                        n_groups = NULL,
+                        woe_smoothing = 0.5) {
   use_column <- match.arg(use_column)
   sort_by <- match.arg(sort_by)
+  .ob_check_number(woe_smoothing, "woe_smoothing")
+  if (woe_smoothing < 0) {
+    stop("'woe_smoothing' must be >= 0.", call. = FALSE)
+  }
 
   # ------------------------------------------------------------------------#
   # 1. Input Validation and Data Extraction
@@ -3732,17 +3919,23 @@ obwoe_gains <- function(obj,
     if (is.null(res) || !is.null(res$error)) {
       stop(sprintf("Feature '%s' has no valid binning results in the provided object.", feature))
     }
+    if (is.matrix(res$woe) || is.null(res$count_pos)) {
+      n_cls <- if (is.matrix(res$woe)) ncol(res$woe) else length(obj$target_levels)
+      stop(sprintf(
+        "obwoe_gains() supports binary targets; feature '%s' was fitted on a %d-class target.",
+        feature, n_cls
+      ), call. = FALSE)
+    }
 
-    # Extract pre-calculated bin vectors
-    id <- res$id
-    bins <- res$bin
-    woe <- res$woe
-    counts <- res$count
-    pos_counts <- res$count_pos
-    neg_counts <- res$count_neg
-
-    # Pass to builder (sorting happens inside)
-    gt <- .build_gains_table(bins, counts, pos_counts, neg_counts, woe, sort_by, id)
+    # Counts, WoE, IV and total IV as fitted; never recomputed here.
+    summ_iv <- obj$summary$total_iv[match(feature, obj$summary$feature)]
+    rb <- .ob_reported_bins(res, summ_iv)
+    gt <- .build_gains_table(rb$bin, rb$count, rb$count_pos, rb$count_neg,
+      rb$woe, sort_by, rb$id,
+      iv = rb$iv, is_na_bin = rb$is_na_bin
+    )
+    total_iv <- rb$total_iv
+    rank_score <- NULL
   } else if (is.data.frame(obj)) {
     # Case B: Input is a data.frame (e.g., from obwoe_apply or bake)
     # -------------------------------------------------------------#
@@ -3776,21 +3969,15 @@ obwoe_gains <- function(obj,
       }
     }
 
-    # Determine grouping column and WoE source
+    # Grouping column; WoE and IV are computed from the grouped counts.
     group_col <- NULL
-    woe_source <- NULL
 
     if (use_column == "direct") {
       group_col <- feature
-      woe_source <- NULL # Will calculate empirical WoE
     } else if (use_column == "woe") {
       group_col <- paste0(feature, "_woe")
-      woe_source <- "woe" # Use the grouping column itself as WoE
     } else if (use_column == "bin") {
       group_col <- paste0(feature, "_bin")
-      # Try to find corresponding WoE column
-      check_woe <- paste0(feature, "_woe")
-      woe_source <- if (check_woe %in% names(obj)) obj[[check_woe]] else NULL
     } else {
       # "auto": Try _bin, then _woe, then direct
       c_bin <- paste0(feature, "_bin")
@@ -3798,13 +3985,10 @@ obwoe_gains <- function(obj,
 
       if (c_bin %in% names(obj)) {
         group_col <- c_bin
-        woe_source <- if (c_woe %in% names(obj)) obj[[c_woe]] else NULL
       } else if (c_woe %in% names(obj)) {
         group_col <- c_woe
-        woe_source <- "woe"
       } else if (feature %in% names(obj)) {
         group_col <- feature
-        woe_source <- NULL
       } else {
         stop(sprintf("Could not automatically locate columns for feature '%s'.", feature))
       }
@@ -3820,6 +4004,7 @@ obwoe_gains <- function(obj,
     }
 
     group_vec <- obj[[group_col]]
+    quantiled <- FALSE
 
     # Quantile Grouping (Deciles/Percentiles) if requested
     if (!is.null(n_groups) && is.numeric(group_vec)) {
@@ -3831,20 +4016,13 @@ obwoe_gains <- function(obj,
         warning("Insufficient unique values to create groups. Treating as discrete.")
         group_vec <- as.character(group_vec)
       } else {
-        # If the grouping variable is itself the WoE (use_column == "woe"),
-        # capture its original numeric values before it gets replaced below
-        # by quantile-group labels ("G01", "G02", ...). Otherwise the
-        # sentinel string "woe" would survive regrouping and later be
-        # coerced with as.numeric(), producing NA WoE / zero IV.
-        if (identical(woe_source, "woe")) {
-          woe_source <- group_vec
-        }
         # Create ordered factor for quantiles
         group_vec <- cut(group_vec,
           breaks = breaks,
           include.lowest = TRUE,
           labels = paste0("G", formatC(1:(length(breaks) - 1), width = 2, flag = "0"))
         )
+        quantiled <- TRUE
       }
     }
 
@@ -3883,34 +4061,53 @@ obwoe_gains <- function(obj,
     pos_counts <- as.vector(tapply(target_vec, f_bins, function(x) sum(x == 1, na.rm = TRUE), default = 0))
     neg_counts <- counts - pos_counts
 
-    # Resolve WoE per bin
-    if (identical(woe_source, "woe")) {
-      # The grouping variable itself is the WoE (numeric). Go through
-      # as.character() first: if 'bins' is a factor (see above), a bare
-      # as.numeric() on a factor returns the integer level codes, not the
-      # numeric value the label represents.
-      woe <- as.numeric(as.character(bins))
-    } else if (!is.null(woe_source) && is.numeric(woe_source)) {
-      # Average the auxiliary WoE column
-      woe <- as.vector(tapply(woe_source, f_bins, mean, na.rm = TRUE, default = 0))
-    } else {
-      # Calculate empirical WoE from counts
-      total_pos <- max(sum(pos_counts), 1)
-      total_neg <- max(sum(neg_counts), 1)
-
-      # Simple protection against log(0)
-      # (Ideally, bins should not be empty of one class, but we must handle it)
-      p_pos <- ifelse(pos_counts == 0, 0.5, pos_counts) / total_pos
-      p_neg <- ifelse(neg_counts == 0, 0.5, neg_counts) / total_neg
-
-      woe <- log(p_pos / p_neg)
-    }
+    # WoE and IV of the reporting convention over the groups, so grouping the
+    # training rows by a fitted "<feature>_bin" column reproduces the fit.
+    wi <- .ob_woe_iv(pos_counts, neg_counts, woe_smoothing)
+    woe <- wi$woe
 
     # Create id vector for data.frame case (sequential ordering)
     id <- seq_along(bins)
 
+    # A "<feature>_bin" column labels the missing-value bin "NA".
+    bin_col <- identical(group_col, paste0(feature, "_bin"))
+    na_group <- if (bin_col) {
+      as.character(bins) == "NA"
+    } else {
+      rep(FALSE, length(bins))
+    }
+
+    # Score that ranks the groups for AUC and KS: for bin labels the deployed
+    # "<feature>_woe" of the bin (else the in-sample WoE from the counts), the
+    # group's own value for a numeric column (a score or a WoE column), the
+    # group order for quantile groups and ordered factors, and the WoE from
+    # the counts for unordered groups.
+    woe_col <- paste0(feature, "_woe")
+    rank_score <- if (bin_col && woe_col %in% names(obj) && is.numeric(obj[[woe_col]])) {
+      per_bin <- split(obj[[woe_col]], f_bins)
+      one <- vapply(per_bin, function(v) length(unique(v)) == 1L, logical(1))
+      if (!all(one)) {
+        stop(sprintf(
+          "Column '%s' is not constant within the bins of '%s' (bin %s); the two columns must come from the same obwoe_apply() call.",
+          woe_col, group_col, sQuote(names(per_bin)[!one][1L], FALSE)
+        ), call. = FALSE)
+      }
+      vapply(per_bin, `[`, numeric(1), 1L, USE.NAMES = FALSE)
+    } else if (bin_col) {
+      NULL
+    } else if (quantiled || is.ordered(group_vec)) {
+      as.numeric(id)
+    } else if (is.numeric(group_vec)) {
+      as.numeric(as.character(bins))
+    } else {
+      NULL
+    }
+
     # Pass aggregated vectors to builder
-    gt <- .build_gains_table(bins, counts, pos_counts, neg_counts, woe, sort_by, id)
+    gt <- .build_gains_table(bins, counts, pos_counts, neg_counts, woe, sort_by, id,
+      iv = wi$iv, is_na_bin = na_group
+    )
+    total_iv <- sum(wi$iv)
   } else {
     stop("Argument 'obj' must be an 'obwoe' object or a 'data.frame'.")
   }
@@ -3919,29 +4116,19 @@ obwoe_gains <- function(obj,
   # 3. Global Metric Calculation (Post-Construction)
   # ------------------------------------------------------------------------#
 
-  # Note: KS and cum_pos_pct are already correctly calculated in the ordered table 'gt'
-
-  ks <- max(gt$ks, na.rm = TRUE)
-  total_iv <- sum(gt$iv, na.rm = TRUE)
-
-  # Calculate Gini Coefficient (Area Between Lorenz Curve and Equality)
-  # Gini = 2*AUC - 1
-  cum_neg <- c(0, gt$cum_neg_pct)
-  cum_pos <- c(0, gt$cum_pos_pct)
-
-  # Trapezoidal rule for AUC
-  auc <- sum(diff(cum_neg) * (head(cum_pos, -1) + tail(cum_pos, -1))) / 2
-  gini <- abs(2 * auc - 1)
-
-  # Identify bin with max KS
-  ks_bin <- gt$bin[which.max(gt$ks)]
+  # AUC, Gini and KS of the ranking score (the WoE unless the groups carry a
+  # score of their own), from the groups sorted by decreasing score (shared
+  # with obwoe_select()); the display order of the table plays no part.
+  score <- if (is.null(rank_score)) gt$woe else rank_score[gt$id]
+  disc <- .ob_auc_ks_binned(gt$pos_count, gt$neg_count, score)
+  ks_bin <- if (is.na(disc$ks_index)) NA_character_ else as.character(gt$bin[disc$ks_index])
 
   result <- list(
     table = gt,
     metrics = list(
-      ks = ks * 100, # Percentage
-      gini = gini * 100, # Percentage
-      auc = auc,
+      ks = disc$ks * 100, # percent
+      gini = disc$gini * 100, # percent
+      auc = disc$auc,
       total_iv = total_iv,
       ks_bin = ks_bin
     ),
@@ -3956,7 +4143,8 @@ obwoe_gains <- function(obj,
 
 
 #' @keywords internal
-.build_gains_table <- function(bins, counts, pos_counts, neg_counts, woe, sort_by, id) {
+.build_gains_table <- function(bins, counts, pos_counts, neg_counts, woe, sort_by, id,
+                               iv = NULL, is_na_bin = rep(FALSE, length(bins))) {
   # 1. Create Temporary Data Frame for Safe Sorting
   # ---------------------------------------------#
   df <- data.frame(
@@ -3966,8 +4154,11 @@ obwoe_gains <- function(obj,
     pos_count = pos_counts,
     neg_count = neg_counts,
     woe = woe,
+    is_na_bin = as.logical(is_na_bin),
     stringsAsFactors = FALSE # Avoid converting bins to factors prematurely
   )
+  # Fitted per-bin IV, sorted with its bin; NULL computes it from 'woe'.
+  if (!is.null(iv)) df$iv_fit <- as.numeric(iv)
 
   # Pre-calculate event rate for sorting purposes
   df$pos_rate <- ifelse(df$count > 0, df$pos_count / df$count, 0)
@@ -4030,10 +4221,15 @@ obwoe_gains <- function(obj,
   df$odds <- ifelse(df$neg_count > 0, df$pos_count / df$neg_count, NA)
   df$log_odds <- ifelse(!is.na(df$odds) & df$odds > 0, log(df$odds), 0)
 
-  # Information Value (IV)
-  # Formula: (Dist_Event - Dist_NonEvent) * WoE
-  term <- (df$pos_pct - df$neg_pct) * df$woe
-  df$iv <- ifelse(is.finite(term), term, 0)
+  # Information Value: the fitted value when supplied, otherwise
+  # (Dist_Event - Dist_NonEvent) * WoE.
+  if (is.null(df$iv_fit)) {
+    term <- (df$pos_pct - df$neg_pct) * df$woe
+    df$iv <- ifelse(is.finite(term), term, 0)
+  } else {
+    df$iv <- df$iv_fit
+    df$iv_fit <- NULL
+  }
 
   # 5. Calculate Cumulative Metrics (Correctly Ordered)
   # ---------------------------------------------------#

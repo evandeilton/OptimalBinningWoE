@@ -32,8 +32,9 @@ test_that("Information Value reproduces published German Credit figures", {
   skip_if_no_german()
   df <- german_credit()
 
-  # Attributes the optimiser keeps ungrouped (one bin per category), so the IV
-  # must equal the textbook value for the full cross-tabulation.
+  # Attributes the optimizer keeps ungrouped (one bin per category), so the
+  # unsmoothed IV (woe_smoothing = 0) must equal the textbook value for the
+  # full cross-tabulation.
   reference <- c(
     status = 0.66601,
     credit_history = 0.29323,
@@ -51,7 +52,10 @@ test_that("Information Value reproduces published German Credit figures", {
     people_liable = 0.00004
   )
 
-  model <- obwoe(df, target = "target", feature = names(reference), max_bins = 12)
+  model <- obwoe(df,
+    target = "target", feature = names(reference), max_bins = 12,
+    control = control.obwoe(woe_smoothing = 0)
+  )
   sel <- as.data.frame(obwoe_select(model, sort_by = "feature"))
 
   got <- sel$total_iv[match(names(reference), sel$feature)]
@@ -71,11 +75,17 @@ test_that("IV, KS, AUC and Gini match an independent raw-data computation", {
   for (f in sel$feature[!sel$error]) {
     woe <- scored[[paste0(f, "_woe")]]
 
-    # IV from the observation-level cross-tabulation
+    # IV from the observation-level cross-tabulation of the bins, with the
+    # default smoothing of 0.5 per cell
+    tbin <- table(factor(scored[[paste0(f, "_bin")]], levels = model$results[[f]]$bin), y)
+    k <- nrow(tbin)
+    q1 <- (tbin[, "1"] + 0.5) / (sum(tbin[, "1"]) + 0.5 * k)
+    q0 <- (tbin[, "0"] + 0.5) / (sum(tbin[, "0"]) + 0.5 * k)
+    iv_ref <- sum((q1 - q0) * log(q1 / q0))
+
     tb <- table(woe, y)
     p1 <- tb[, "1"] / sum(tb[, "1"])
     p0 <- tb[, "0"] / sum(tb[, "0"])
-    iv_ref <- sum((p1 - p0) * log(p1 / p0))
 
     # KS on the WoE-ordered cumulative distributions
     o <- order(as.numeric(rownames(tb)))

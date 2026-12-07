@@ -12,8 +12,11 @@
 #' @param dialect Character string naming the dialect.
 #'
 #' @return A list with \code{open}, \code{close}, \code{escape_backslash},
-#'   \code{create_view} and \code{string_type} (the type a column is cast
-#'   to for a comparison with a string literal).
+#'   \code{create_view}, \code{string_type} (the type a column is cast
+#'   to for a comparison with a string literal), \code{double_exponent}
+#'   (numeric literals carry an exponent so they are read as DOUBLE),
+#'   \code{cast_levels} (categorical levels are compared as text) and
+#'   \code{trim_na} (the \code{'NA'} test ignores trailing blanks).
 #'
 #' @keywords internal
 .ob_sql_dialect <- function(dialect) {
@@ -59,6 +62,13 @@
     "sqlite" = "TEXT",
     "VARCHAR"
   )
+  # DuckDB reads a decimal literal as DECIMAL, whose conversion to DOUBLE is
+  # not correctly rounded; a literal with an exponent is read as DOUBLE.
+  d$double_exponent <- identical(dialect, "duckdb")
+  # BigQuery does not compare an INT64 column with a STRING literal.
+  d$cast_levels <- identical(dialect, "bigquery")
+  # Oracle pads a CHAR(n) value with blanks, which survive the cast.
+  d$trim_na <- identical(dialect, "oracle")
   d
 }
 
@@ -195,14 +205,32 @@
 #' its 80-bit division rounded down to 64 bits disagrees with the correctly
 #' rounded one about twice in every hundred thousand values.
 #'
+#' For a dialect with \code{double_exponent} (DuckDB) the literal gets the
+#' suffix \code{e0}: DuckDB reads a plain decimal as DECIMAL and converts it
+#' to the nearest DOUBLE only approximately, but reads a literal with an
+#' exponent as DOUBLE, correctly rounded.
+#'
 #' @param x Numeric vector.
 #' @param digits Optional integer. When supplied, values are written with that
 #'   many decimal places instead of at full precision.
+#' @param d Optional dialect list from \code{\link{.ob_sql_dialect}}.
 #'
 #' @return Character vector of SQL numeric literals.
 #'
 #' @keywords internal
-.ob_sql_num <- function(x, digits = NULL) {
+.ob_sql_num <- function(x, digits = NULL, d = NULL) {
+  out <- .ob_sql_num_plain(x, digits)
+  if (isTRUE(d$double_exponent)) {
+    # Finite values only: NULL stays NULL and +/-1e308 has its exponent.
+    plain <- out != "NULL" & !grepl("e", out, fixed = TRUE)
+    out[plain] <- paste0(out[plain], "e0")
+  }
+  out
+}
+
+
+# Decimal literal of .ob_sql_num() before any dialect suffix.
+.ob_sql_num_plain <- function(x, digits = NULL) {
   v <- as.numeric(x)
   out <- character(length(v))
   if (length(v) == 0L) {
@@ -265,24 +293,26 @@
 #' @param obj The input object.
 #'
 #' @return A named list; each element holds \code{type}, \code{bin},
-#'   \code{woe}, \code{iv}, \code{cutpoints}, \code{is_na_bin},
-#'   \code{other_label} and \code{error}.
+#'   \code{woe}, \code{iv}, \code{total_iv}, \code{cutpoints},
+#'   \code{is_na_bin}, \code{other_label} and \code{error}.
 #'
 #' @keywords internal
 .ob_sql_spec <- function(obj) {
   if (inherits(obj, "obwoe")) {
-    out <- lapply(obj$results, function(r) {
+    summ_iv <- obj$summary$total_iv[match(names(obj$results), obj$summary$feature)]
+    out <- Map(function(r, siv) {
       list(
         type = r$type,
         bin = r$bin,
         woe = r$woe,
         iv = r$iv,
+        total_iv = .ob_total_iv(r, siv),
         cutpoints = r$cutpoints,
         is_na_bin = r$is_na_bin,
         other_label = r$other_label,
         error = if (!is.null(r$error)) as.character(r$error)[1L] else NULL
       )
-    })
+    }, obj$results, if (length(summ_iv)) summ_iv else list(NULL))
     names(out) <- names(obj$results)
     return(out)
   }
@@ -307,7 +337,8 @@
     out <- lapply(obj$binning_results, function(r) {
       list(
         type = r$type, bin = r$bin, woe = r$woe, iv = r$iv,
-        cutpoints = r$cutpoints, is_na_bin = r$is_na_bin,
+        total_iv = .ob_total_iv(r), cutpoints = r$cutpoints,
+        is_na_bin = r$is_na_bin,
         other_label = r$other_label, error = NULL
       )
     })
@@ -351,9 +382,10 @@
   lines <- c("CASE")
   lines <- c(lines, sprintf("%sWHEN %s IS NULL THEN %s", indent, col, null_value))
   if (cat_flagged) {
+    na_test <- sprintf("CAST(%s AS %s)", col, d$string_type)
+    if (isTRUE(d$trim_na)) na_test <- sprintf("RTRIM(%s)", na_test)
     lines <- c(lines, sprintf(
-      "%sWHEN CAST(%s AS %s) = %s THEN %s", indent, col, d$string_type,
-      .ob_sql_str("NA", d), null_value
+      "%sWHEN %s = %s THEN %s", indent, na_test, .ob_sql_str("NA", d), null_value
     ))
   }
 
@@ -368,7 +400,7 @@
       ))
     }
 
-    lit <- .ob_sql_num(cp)
+    lit <- .ob_sql_num(cp, d = d)
 
     for (i in seq_len(k - 1L)) {
       pred <- if (explicit_bounds && i > 1L) {
@@ -400,6 +432,8 @@
   parts <- .ob_split_categories(spec$bin, bin_separator)
   if (isTRUE(trim_categories)) parts <- lapply(parts, trimws)
   if (cat_flagged && !is.na(sp$na)) parts[[sp$na]] <- character(0)
+  # Levels are strings; a dialect that does not coerce compares the column as text.
+  if (isTRUE(d$cast_levels)) col <- sprintf("CAST(%s AS %s)", col, d$string_type)
 
   for (i in seq_along(parts)) {
     cats <- parts[[i]]
@@ -558,7 +592,12 @@
 #' removed, so a value that is exact in binary still reads short. Rounding a
 #' boundary such as \code{4049.5} to fewer digits would silently move
 #' observations between bins, so exactness is the default; scientific notation
-#' is avoided because dialects differ on how they type such literals.
+#' is avoided because dialects differ on how they type such literals. The
+#' exception is DuckDB, which reads a plain decimal literal as DECIMAL and
+#' converts it to DOUBLE without correct rounding, enough to move a value
+#' equal to a cut point into the next bin: for \code{dialect = "duckdb"}
+#' every cut point and WoE literal carries the suffix \code{e0}
+#' (\code{0.225e0}), which DuckDB reads as the identical DOUBLE.
 #' }
 #'
 #' \subsection{NULL handling}{
@@ -576,12 +615,16 @@
 #' to an interval bin or to \code{ELSE}; it reaches the missing-value bin only
 #' where the database stores it as \code{NULL} (SQLite does). Convert
 #' \code{NaN} to \code{NULL} before scoring. For a categorical feature the
-#' string \code{'NA'} shares the \code{IS NULL} value; the column is cast to the dialect's string type for
-#' that comparison (\code{VARCHAR}; \code{CHAR} on MySQL and MariaDB;
-#' \code{STRING} on Spark, Hive, Databricks and BigQuery;
-#' \code{NVARCHAR(MAX)} on SQL Server; \code{VARCHAR2(4000)} on Oracle;
-#' \code{VARCHAR(MAX)} on Redshift; \code{TEXT} on SQLite), so a numeric
-#' column holding category codes does not convert \code{'NA'} to a number. The
+#' string \code{'NA'} shares the \code{IS NULL} value; the column is cast to
+#' the dialect's string type for that comparison (\code{VARCHAR}; \code{CHAR}
+#' on MySQL and MariaDB; \code{STRING} on Spark, Hive, Databricks and
+#' BigQuery; \code{NVARCHAR(MAX)} on SQL Server; \code{VARCHAR2(4000)} on
+#' Oracle, inside \code{RTRIM()} so that a blank-padded \code{CHAR(n)} value
+#' matches; \code{VARCHAR(MAX)} on Redshift; \code{TEXT} on SQLite), so a
+#' numeric column holding category codes does not convert \code{'NA'} to a
+#' number. BigQuery does not compare an \code{INT64} column with a string
+#' literal at all, so there every category comparison casts the column to
+#' \code{STRING}. The
 #' \code{ELSE} branch of a categorical feature catches categories in no bin
 #' and returns the value of the bin holding the pooled rare levels, or
 #' \code{unseen_value} when there is none.
@@ -857,12 +900,12 @@ obwoe_sql <- function(obj,
 
     make_expr <- function(kind) {
       vals <- switch(kind,
-        "woe" = .ob_sql_num(woe, digits),
+        "woe" = .ob_sql_num(woe, digits, d),
         "bin" = .ob_sql_str(bins, d),
         "index" = .ob_sql_num(seq_len(k))
       )
       fallback <- switch(kind,
-        "woe" = .ob_sql_num(na_value, digits),
+        "woe" = .ob_sql_num(na_value, digits, d),
         "bin" = "NULL",
         "index" = "NULL"
       )
@@ -872,7 +915,7 @@ obwoe_sql <- function(obj,
         else_val <- if (!is.na(other_idx)) {
           vals[other_idx]
         } else if (identical(kind, "woe")) {
-          .ob_sql_num(unseen_value, digits)
+          .ob_sql_num(unseen_value, digits, d)
         } else {
           "NULL"
         }
@@ -903,7 +946,8 @@ obwoe_sql <- function(obj,
 
     meta[[feat]] <- list(
       type = spec$type, n_bins = k,
-      iv = if (!is.null(spec$iv)) sum(as.numeric(spec$iv), na.rm = TRUE) else NA_real_
+      # The fitted total IV; NA (printed "-") when undefined or not stored.
+      iv = if (length(spec$total_iv) == 1L) as.numeric(spec$total_iv) else NA_real_
     )
   }
 

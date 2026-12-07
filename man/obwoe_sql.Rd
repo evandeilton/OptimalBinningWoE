@@ -192,7 +192,12 @@ significant digits that identify an IEEE 754 double uniquely, trailing zeros
 removed, so a value that is exact in binary still reads short. Rounding a
 boundary such as \code{4049.5} to fewer digits would silently move
 observations between bins, so exactness is the default; scientific notation
-is avoided because dialects differ on how they type such literals.
+is avoided because dialects differ on how they type such literals. The
+exception is DuckDB, which reads a plain decimal literal as DECIMAL and
+converts it to DOUBLE without correct rounding, enough to move a value
+equal to a cut point into the next bin: for \code{dialect = "duckdb"}
+every cut point and WoE literal carries the suffix \code{e0}
+(\code{0.225e0}), which DuckDB reads as the identical DOUBLE.
 }
 
 \subsection{NULL handling}{
@@ -210,12 +215,16 @@ it is a value rather than \code{NULL}, so the comparison branches assign it
 to an interval bin or to \code{ELSE}; it reaches the missing-value bin only
 where the database stores it as \code{NULL} (SQLite does). Convert
 \code{NaN} to \code{NULL} before scoring. For a categorical feature the
-string \code{'NA'} shares the \code{IS NULL} value; the column is cast to the dialect's string type for
-that comparison (\code{VARCHAR}; \code{CHAR} on MySQL and MariaDB;
-\code{STRING} on Spark, Hive, Databricks and BigQuery;
-\code{NVARCHAR(MAX)} on SQL Server; \code{VARCHAR2(4000)} on Oracle;
-\code{VARCHAR(MAX)} on Redshift; \code{TEXT} on SQLite), so a numeric
-column holding category codes does not convert \code{'NA'} to a number. The
+string \code{'NA'} shares the \code{IS NULL} value; the column is cast to
+the dialect's string type for that comparison (\code{VARCHAR}; \code{CHAR}
+on MySQL and MariaDB; \code{STRING} on Spark, Hive, Databricks and
+BigQuery; \code{NVARCHAR(MAX)} on SQL Server; \code{VARCHAR2(4000)} on
+Oracle, inside \code{RTRIM()} so that a blank-padded \code{CHAR(n)} value
+matches; \code{VARCHAR(MAX)} on Redshift; \code{TEXT} on SQLite), so a
+numeric column holding category codes does not convert \code{'NA'} to a
+number. BigQuery does not compare an \code{INT64} column with a string
+literal at all, so there every category comparison casts the column to
+\code{STRING}. The
 \code{ELSE} branch of a categorical feature catches categories in no bin
 and returns the value of the bin holding the pooled rare levels, or
 \code{unseen_value} when there is none.

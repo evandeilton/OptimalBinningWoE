@@ -1110,10 +1110,10 @@ print.step_obwoe <- function(x, width = max(20L, options()$width - 30L), ...) {
       per_feature_iv <- vapply(
         x$binning_results,
         function(r) {
-          if (!is.null(r$total_iv) && !is.na(r$total_iv)) {
-            r$total_iv
-          } else if (!is.null(r$iv) && any(is.finite(r$iv))) {
-            sum(r$iv, na.rm = TRUE)
+          if (length(r$total_iv) == 1L) {
+            as.numeric(r$total_iv)
+          } else if (length(r$iv) > 0L) {
+            sum(r$iv)
           } else {
             NA_real_
           }
@@ -1122,13 +1122,17 @@ print.step_obwoe <- function(x, width = max(20L, options()$width - 30L), ...) {
       )
 
       if (any(is.finite(per_feature_iv))) {
+        # The total is over the features with a defined IV; the others are
+        # counted.
+        n_undef <- sum(is.na(per_feature_iv))
         cat(
           sprintf(
-            "%s [trained, %d feature%s, total IV=%.4f, algorithm='%s']\n",
+            "%s [trained, %d feature%s, total IV=%.4f%s, algorithm='%s']\n",
             title,
             n_features,
             if (n_features == 1L) "" else "s",
             sum(per_feature_iv, na.rm = TRUE),
+            if (n_undef > 0L) sprintf(" (%d undefined)", n_undef) else "",
             x$algorithm
           )
         )
@@ -1184,7 +1188,11 @@ print.step_obwoe <- function(x, width = max(20L, options()$width - 30L), ...) {
 #'   \item{terms}{Character. Feature name.}
 #'   \item{bin}{Character. Bin label or interval.}
 #'   \item{woe}{Numeric. Weight of Evidence value for the bin.}
-#'   \item{iv}{Numeric. Information Value contribution of the bin.}
+#'   \item{iv}{Numeric. Information Value contribution of the bin, as fitted
+#'     by \code{\link{obwoe}}; its sum over a feature's bins is the feature's
+#'     total IV. For a multinomial outcome \code{woe} and \code{iv} are
+#'     matrix columns with one column per class.}
+#'   \item{is_na_bin}{Logical. \code{TRUE} for the missing-value bin.}
 #'   \item{event_level}{Character. Label of the outcome value treated as the
 #'     event (\code{"1"} for a numeric 0/1 outcome); \code{NA} for a
 #'     multinomial outcome, for an untrained step and for steps prepped
@@ -1211,6 +1219,7 @@ tidy.step_obwoe <- function(x, ...) {
           bin = character(0L),
           woe = numeric(0L),
           iv = numeric(0L),
+          is_na_bin = logical(0L),
           event_level = character(0L),
           id = character(0L)
         )
@@ -1222,12 +1231,17 @@ tidy.step_obwoe <- function(x, ...) {
       res <- x$binning_results[[feat]]
 
       n_bins <- length(res$bin)
+      # Fitted values as stored; without is_na_bin, a trailing numerical
+      # "NA" bin or a categorical "NA" bin is the missing-value bin.
+      rb <- .ob_reported_bins(res)
 
       tibble::tibble(
         terms = rep(feat, n_bins),
         bin = res$bin,
         woe = res$woe,
-        iv = if (length(res$iv) == n_bins) res$iv else rep(NA_real_, n_bins),
+        # bins x classes matrix for a multinomial outcome, like woe
+        iv = if (is.matrix(res$iv) && nrow(res$iv) == n_bins) res$iv else rb$iv,
+        is_na_bin = rb$is_na_bin,
         event_level = rep(event, n_bins),
         id = rep(x$id, n_bins)
       )
@@ -1242,6 +1256,7 @@ tidy.step_obwoe <- function(x, ...) {
       bin = NA_character_,
       woe = NA_real_,
       iv = NA_real_,
+      is_na_bin = NA,
       event_level = NA_character_,
       id = x$id
     )

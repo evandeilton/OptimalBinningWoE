@@ -5,18 +5,24 @@
 #' @title Internal: Siddiqi Information Value Strength Classification
 #'
 #' @description
-#' Vectorised classification of Information Value into the strength bands
-#' popularised by Siddiqi (2006). Shared by \code{\link{summary.obwoe}} and
+#' Vectorized classification of Information Value into the strength bands
+#' popularized by Siddiqi (2006). Shared by \code{\link{summary.obwoe}} and
 #' \code{\link{obwoe_select}} so both report identical labels.
 #'
 #' @param iv Numeric vector of total Information Values.
+#' @param error Logical vector: did the binning of the feature fail? A
+#'   missing IV is \code{"Error"} for a failed feature and \code{"Undefined"}
+#'   otherwise (\code{woe_smoothing = 0} with a bin lacking events or
+#'   non-events).
 #'
 #' @return A factor with levels \code{"Unpredictive"}, \code{"Weak"},
-#'   \code{"Medium"}, \code{"Strong"}, \code{"Suspicious"}, \code{"Error"}.
+#'   \code{"Medium"}, \code{"Strong"}, \code{"Suspicious"},
+#'   \code{"Undefined"}, \code{"Error"}.
 #'
 #' @keywords internal
-.ob_iv_class <- function(iv) {
-  out <- rep("Error", length(iv))
+.ob_iv_class <- function(iv, error = is.na(iv)) {
+  error <- as.logical(error)
+  out <- ifelse(!is.na(error) & error, "Error", "Undefined")
   ok <- !is.na(iv)
   out[ok & iv < 0.02] <- "Unpredictive"
   out[ok & iv >= 0.02 & iv < 0.10] <- "Weak"
@@ -25,7 +31,7 @@
   out[ok & iv >= 0.50] <- "Suspicious"
   factor(out, levels = c(
     "Unpredictive", "Weak", "Medium",
-    "Strong", "Suspicious", "Error"
+    "Strong", "Suspicious", "Undefined", "Error"
   ))
 }
 
@@ -112,59 +118,66 @@
 #' @title Internal: Area Under the ROC Curve for a Binned Score
 #'
 #' @description
-#' Exact tie-corrected AUC of a score that is constant within each bin. Bins
-#' sharing the same score value are merged before accumulation, so the result
-#' equals both the trapezoidal area under the binned ROC curve and the
-#' normalised Mann-Whitney U statistic.
+#' AUC, Gini and KS of a score that is constant within each bin, for the
+#' event class: a larger score indicates a higher event rate. Bins are sorted
+#' by decreasing score and bins sharing a score are merged, so a tie between
+#' an event and a non-event counts one half. The AUC equals the trapezoidal
+#' area under the binned ROC curve and the normalized Mann-Whitney U
+#' statistic of the score on the observations.
 #'
 #' \deqn{AUC = \frac{1}{N_1 N_0} \sum_{i} n_{1,i}
-#'   \left( \sum_{j : s_j < s_i} n_{0,j} + \tfrac{1}{2} n_{0,i} \right)}
+#'   \left( \sum_{j : s_j < s_i} n_{0,j} + \tfrac{1}{2} n_{0,i} \right),
+#'   \qquad Gini = 2\,AUC - 1}
 #'
 #' @param pos Integer/numeric vector of event counts per bin.
 #' @param neg Integer/numeric vector of non-event counts per bin.
-#' @param score Numeric vector giving the score attached to each bin. Higher
-#'   values must indicate higher event propensity.
+#' @param score Numeric vector giving the score attached to each bin.
 #'
-#' @return A list with \code{auc}, \code{gini} and \code{ks}, or \code{NA}
-#'   components when the target is degenerate.
+#' @details
+#' Empty bins carry no observation and are ignored. Infinite scores rank
+#' first or last. When a non-empty bin has a missing score (a WoE left
+#' undefined by \code{woe_smoothing = 0}), or the target has a single class,
+#' every metric is \code{NA}.
+#'
+#' @return A list with \code{auc}, \code{gini}, \code{ks} (proportions) and
+#'   \code{ks_index}, the bin (in input order) closing the group at which the
+#'   cumulative distributions, accumulated by decreasing score, are farthest
+#'   apart.
 #'
 #' @keywords internal
 .ob_auc_ks_binned <- function(pos, neg, score) {
-  # Empty bins carry no information; NaN scores cannot be ordered. Infinite
-  # scores (degenerate bins) are kept: they rank first or last, as they should.
-  keep <- (pos + neg) > 0 & !is.na(score)
-  pos <- pos[keep]
-  neg <- neg[keep]
-  score <- score[keep]
-
-  n1 <- sum(pos)
-  n0 <- sum(neg)
-
-  if (length(pos) == 0L || n1 <= 0 || n0 <= 0) {
-    return(list(auc = NA_real_, gini = NA_real_, ks = NA_real_))
+  none <- list(auc = NA_real_, gini = NA_real_, ks = NA_real_, ks_index = NA_integer_)
+  pos <- as.numeric(pos)
+  neg <- as.numeric(neg)
+  score <- as.numeric(score)
+  used <- which((pos + neg) > 0)
+  if (length(used) == 0L || anyNA(score[used])) {
+    return(none)
+  }
+  n1 <- sum(pos[used])
+  n0 <- sum(neg[used])
+  if (n1 <= 0 || n0 <= 0) {
+    return(none)
   }
 
-  ord <- order(score)
+  # Decreasing score; ties keep the input order. Equality is tested directly
+  # rather than through diff(), so +/-Inf is handled correctly.
+  ord <- used[order(-score[used], used)]
   s <- score[ord]
-  p <- pos[ord]
-  g <- neg[ord]
+  m <- length(s)
+  grp <- if (m == 1L) 1L else cumsum(c(TRUE, s[-1L] != s[-m]))
+  p <- as.vector(rowsum(pos[ord], grp, reorder = FALSE))
+  g <- as.vector(rowsum(neg[ord], grp, reorder = FALSE))
+  last <- ord[cumsum(tabulate(grp))]
 
-  # Merge bins carrying identical scores (ties must not be split). Equality is
-  # tested directly rather than through diff(), so +/-Inf is handled correctly.
-  grp <- if (length(s) == 1L) {
-    1L
-  } else {
-    cumsum(c(TRUE, s[-1L] != s[-length(s)]))
-  }
-  p <- as.vector(rowsum(p, grp, reorder = FALSE))
-  g <- as.vector(rowsum(g, grp, reorder = FALSE))
+  # Non-events in groups ranked below each group, plus half of its own.
+  g_below <- n0 - cumsum(g)
+  auc <- sum(p * (g_below + 0.5 * g)) / (n1 * n0)
 
-  cum_g_below <- cumsum(g) - g
-  auc <- sum(p * (cum_g_below + 0.5 * g)) / (n1 * n0)
+  sep <- abs(cumsum(p) / n1 - cumsum(g) / n0)
+  top <- which.max(sep)
 
-  ks <- max(abs(cumsum(p) / n1 - cumsum(g) / n0))
-
-  list(auc = auc, gini = 2 * auc - 1, ks = ks)
+  list(auc = auc, gini = 2 * auc - 1, ks = sep[top], ks_index = last[top])
 }
 
 
@@ -262,12 +275,15 @@
 #' @param res A single feature result from an \code{"obwoe"} object.
 #' @param feature Feature name.
 #' @param bin_separator Separator used inside merged categorical bin labels.
+#' @param summary_iv The feature's \code{total_iv} in the model summary, used
+#'   for results that store no total (see \code{.ob_reported_bins()}).
 #'
 #' @return A list with \code{summary} (a named list of scalars) and
 #'   \code{bins} (a named list of equal-length columns, or \code{NULL}).
 #'
 #' @keywords internal
-.ob_feature_metrics <- function(res, feature, bin_separator = "%;%") {
+.ob_feature_metrics <- function(res, feature, bin_separator = "%;%",
+                                summary_iv = NULL) {
   base_row <- list(
     feature = feature,
     type = NA_character_,
@@ -325,27 +341,24 @@
     return(list(summary = base_row, bins = NULL))
   }
 
-  bins <- as.character(res$bin)
-  cnt <- as.numeric(res$count)
-  pos <- as.numeric(res$count_pos)
-  neg <- as.numeric(res$count_neg)
-  woe <- as.numeric(res$woe)
-  k <- length(bins)
-
-  if (k == 0L || length(cnt) != k || length(pos) != k || length(neg) != k ||
-    length(woe) != k) {
+  k <- length(res$bin)
+  if (k == 0L || length(res$count) != k || length(res$count_pos) != k ||
+    length(res$count_neg) != k || length(res$woe) != k) {
     base_row$error_msg <- "Inconsistent bin vectors returned by the binning algorithm."
     return(list(summary = base_row, bins = NULL))
   }
 
-  id <- if (!is.null(res$id)) as.numeric(res$id) else seq_len(k)
-  ord <- order(id)
-  bins <- bins[ord]
-  cnt <- cnt[ord]
-  pos <- pos[ord]
-  neg <- neg[ord]
-  woe <- woe[ord]
-  id <- id[ord]
+  # Reported counts, WoE and IV, read as stored and never recomputed.
+  rb <- .ob_reported_bins(res, summary_iv)
+  ord <- order(rb$id)
+  bins <- rb$bin[ord]
+  cnt <- rb$count[ord]
+  pos <- rb$count_pos[ord]
+  neg <- rb$count_neg[ord]
+  woe <- rb$woe[ord]
+  iv <- rb$iv[ord]
+  is_na_bin <- rb$is_na_bin[ord]
+  id <- rb$id[ord]
 
   n_obs <- sum(cnt)
   n_pos <- sum(pos)
@@ -369,18 +382,11 @@
   # rank-equivalent to the empirical WoE while remaining finite everywhere.
   pos_rate <- ifelse(cnt > 0, pos / cnt, NA_real_)
 
-  # Discrimination is measured on the score that is actually deployed, i.e. the
-  # WoE reported by the algorithm. When that vector is unusable (missing or all
-  # NaN) the empirical event rate stands in, being rank-equivalent to the
-  # empirical WoE.
-  score <- woe
-  if (all(is.na(score))) score <- pos_rate
-
-  disc <- .ob_auc_ks_binned(pos, neg, score)
+  # Discrimination of the deployed score, the reported WoE (NA bin included).
+  disc <- .ob_auc_ks_binned(pos, neg, woe)
   # The missing-value bin has no place in the order of the bins, so the
   # monotonicity checks skip it.
-  in_order <- rep(TRUE, k)
-  if (length(res$is_na_bin) == k) in_order <- !as.logical(res$is_na_bin)[ord]
+  in_order <- !is_na_bin
   mono_rate <- .ob_monotonicity(pos_rate[in_order])
   mono_woe <- .ob_monotonicity(woe[in_order])
 
@@ -392,13 +398,8 @@
   base_row$n_pos <- as.integer(n_pos)
   base_row$n_neg <- as.integer(n_neg)
   base_row$event_rate <- if (n_obs > 0) n_pos / n_obs else NA_real_
-  base_row$total_iv <- sum(gains$iv, na.rm = TRUE)
-  # [D10] Not computed here: the caller recomputes iv_class vectorized over
-  # the whole assembled summary table (summ$iv_class <- .ob_iv_class(...)),
-  # so whatever was set on this per-feature row was always discarded and
-  # recomputed anyway -- wasted work, and it also meant the intermediate
-  # column briefly held character (via as.character() here) before being
-  # overwritten with a factor.
+  base_row$total_iv <- rb$total_iv
+  # iv_class is assigned by the caller over the whole summary table.
   base_row$ks <- disc$ks
   base_row$gini <- disc$gini
   base_row$auc <- disc$auc
@@ -435,25 +436,16 @@
   cats <- rep(NA_character_, k)
 
   if (identical(base_row$type, "numerical")) {
+    # The missing-value bin has no interval.
     cp <- res$cutpoints
-    if (!is.null(cp) && length(cp) > 0L) {
-      na_bin <- .ob_numeric_na_bin(bins, cp)
-      cp <- sort(unique(as.numeric(cp)))
-      if (length(cp) + 1L == k) {
-        lower <- c(-Inf, cp)
-        upper <- c(cp, Inf)
-      } else if (!is.na(na_bin)) {
-        # a trailing missing-value bin has no interval
-        lower <- c(-Inf, cp, NA_real_)
-        upper <- c(cp, Inf, NA_real_)
-      }
-    } else if (k == 1L) {
-      lower <- -Inf
-      upper <- Inf
+    cp <- if (is.null(cp)) numeric(0) else sort(unique(as.numeric(cp)))
+    if (length(cp) + 1L == sum(!is_na_bin)) {
+      lower[!is_na_bin] <- c(-Inf, cp)
+      upper[!is_na_bin] <- c(cp, Inf)
     }
   } else {
     # Categories are reported exactly as the algorithm merged them; no
-    # trimming, so a value carrying whitespace stays recognisable.
+    # trimming, so a value carrying whitespace stays recognizable.
     parts <- .ob_split_categories(bins, bin_separator)
     n_cat <- as.integer(vapply(parts, length, integer(1)))
     cats <- vapply(parts, paste, character(1), collapse = ", ")
@@ -461,6 +453,11 @@
 
   gains_cols <- setdiff(names(gains), c("id", "bin"))
   gains <- as.list(gains[, gains_cols, drop = FALSE])
+  # The bin-level gains engine has its own WoE convention: report the fitted
+  # WoE, IV and total IV in their place.
+  gains$woe <- woe
+  gains$iv <- iv
+  gains$total_iv <- rep(rb$total_iv, k)
   # 'ks' is the cumulative KS *at* the bin; the feature-level maximum is
   # attached later under the name 'ks', so disambiguate here.
   names(gains)[names(gains) == "ks"] <- "ks_bin"
@@ -476,6 +473,7 @@
       bin_upper = upper,
       n_categories = n_cat,
       categories = cats,
+      is_na_bin = is_na_bin,
       woe_model = woe
     ),
     gains
@@ -570,10 +568,14 @@
 #'     \code{n_bins} \tab Number of optimised bins \cr
 #'     \code{n_obs}, \code{n_pos}, \code{n_neg} \tab Population and class counts \cr
 #'     \code{event_rate} \tab Overall event rate \cr
-#'     \code{total_iv} \tab Total Information Value \cr
-#'     \code{iv_class} \tab Siddiqi strength band \cr
-#'     \code{ks} \tab Kolmogorov-Smirnov statistic in \eqn{[0, 1]} \cr
-#'     \code{gini}, \code{auc} \tab Discrimination of the binned score \cr
+#'     \code{total_iv} \tab Total Information Value, as fitted \cr
+#'     \code{iv_class} \tab Siddiqi strength band; \code{"Undefined"} when
+#'       the IV is \code{NA} (\code{woe_smoothing = 0} with a bin lacking
+#'       events or non-events), \code{"Error"} when the binning failed \cr
+#'     \code{ks} \tab Kolmogorov-Smirnov statistic of the WoE score in
+#'       \eqn{[0, 1]} \cr
+#'     \code{gini}, \code{auc} \tab AUC of the WoE score and
+#'       \eqn{2 AUC - 1} (proportions) \cr
 #'     \code{max_lift} \tab Largest bin lift over the base rate \cr
 #'     \code{min_bin_pct}, \code{min_bin_count} \tab Smallest bin size \cr
 #'     \code{n_degenerate_bins} \tab Bins with zero events or zero non-events \cr
@@ -594,20 +596,23 @@
 #'   }
 #'
 #'   With \code{detail = "full"} the table holds one row per feature \emph{and}
-#'   optimised bin. Each row carries the complete gains table produced by
+#'   optimized bin. Each row carries the gains table produced by
 #'   \code{\link{obwoe_gains_score}} (\code{count}, \code{pos}, \code{neg},
-#'   \code{woe}, \code{iv}, \code{total_iv}, \code{pos_rate}, \code{lift},
-#'   \code{cum_pos_perc}, \code{precision}, \code{recall}, \code{f1_score},
-#'   \code{kl_divergence}, \code{js_divergence}, and so on) plus:
+#'   \code{pos_rate}, \code{lift}, \code{cum_pos_perc}, \code{precision},
+#'   \code{recall}, \code{f1_score}, \code{kl_divergence},
+#'   \code{js_divergence}, and so on), with \code{woe}, \code{iv} and
+#'   \code{total_iv} replaced by the fitted values, plus:
 #'
 #'   \tabular{ll}{
 #'     \code{bin_id}, \code{bin} \tab Bin position and label \cr
 #'     \code{bin_lower}, \code{bin_upper} \tab Interval bounds of a numerical
-#'       bin, on the half-open convention \eqn{(lower, upper]} \cr
+#'       bin, on the half-open convention \eqn{(lower, upper]}; \code{NA} for
+#'       the missing-value bin \cr
 #'     \code{n_categories}, \code{categories} \tab Categories merged into a
 #'       categorical bin \cr
-#'     \code{woe_model} \tab WoE as reported by the binning algorithm, i.e. the
-#'       value actually applied by \code{\link{obwoe_apply}} \cr
+#'     \code{is_na_bin} \tab \code{TRUE} for the missing-value bin \cr
+#'     \code{woe_model} \tab The fitted WoE, the value applied by
+#'       \code{\link{obwoe_apply}} (equal to \code{woe}) \cr
 #'     \code{ks_bin} \tab Cumulative KS \emph{at} this bin (the gains-table
 #'       \code{ks}), renamed so that \code{ks} keeps its feature-level meaning
 #'   }
@@ -624,15 +629,17 @@
 #' The Information Value of a binned variable aggregates the divergence
 #' between the event and non-event distributions:
 #'
-#' \deqn{IV = \sum_{i=1}^{k} \left( \frac{n_{1,i}}{N_1} -
-#'   \frac{n_{0,i}}{N_0} \right) \ln\!\left( \frac{n_{1,i}/N_1}
-#'   {n_{0,i}/N_0} \right)}
+#' \deqn{IV = \sum_{i=1}^{k} (p_i - q_i) \ln(p_i / q_i), \qquad
+#'   p_i = \frac{n_{1,i} + a}{N_1 + a k}, \quad
+#'   q_i = \frac{n_{0,i} + a}{N_0 + a k}}
 #'
 #' where \eqn{n_{1,i}} and \eqn{n_{0,i}} are the event and non-event counts of
-#' bin \eqn{i}. This is the symmetrised Kullback-Leibler divergence (Jeffreys
-#' divergence) between the two conditional distributions. Counts are taken
-#' from the fitted binning, so the value is invariant to any smoothing an
-#' individual algorithm may apply to its reported WoE.
+#' bin \eqn{i} (the missing-value bin included) and \eqn{a} is
+#' \code{woe_smoothing} of \code{\link{control.obwoe}}. This is the
+#' symmetrized Kullback-Leibler divergence (Jeffreys divergence) between the
+#' two conditional distributions. \code{total_iv} is read from the fitted
+#' model, so it equals \code{summary(obj)} and \code{\link{obwoe_gains}};
+#' objects whose results lack \code{is_na_bin} report their stored total IV.
 #'
 #' Bands follow Siddiqi (2006): \eqn{IV < 0.02} unpredictive,
 #' \eqn{[0.02, 0.10)} weak, \eqn{[0.10, 0.30)} medium, \eqn{[0.30, 0.50)}
@@ -675,9 +682,11 @@
 #' \subsection{Discrimination metrics}{
 #'
 #' \code{ks}, \code{auc} and \code{gini} describe the \emph{deployed} score,
-#' that is the WoE the algorithm attaches to each bin — exactly what
-#' \code{\link{obwoe_apply}} writes out and what a downstream logistic
-#' regression consumes. Bins are ranked by that WoE and merged when tied, then
+#' that is the fitted WoE of each bin (the missing-value bin included) —
+#' exactly what \code{\link{obwoe_apply}} writes out and what a downstream
+#' logistic regression consumes. \code{auc} is the AUC of the WoE score, where
+#' a larger WoE indicates a higher event rate. Bins are sorted by decreasing
+#' WoE and merged when tied, then
 #'
 #' \deqn{KS = \max_i \left| F_1(i) - F_0(i) \right|, \qquad
 #'   AUC = \frac{1}{N_1 N_0} \sum_i n_{1,i}
@@ -688,9 +697,13 @@
 #' and non-event distributions in that order. The AUC expression is the
 #' tie-corrected Mann-Whitney U statistic and reproduces, to machine precision,
 #' both the trapezoidal area under the binned ROC curve and the rank-based AUC
-#' computed on the WoE-transformed observations. Ranking by WoE rather than by
-#' bin id makes \code{ks} the true KS of the transformed variable even when
-#' the binning is not monotonic.
+#' computed on the WoE-transformed observations, ties counted one half.
+#' Ranking by WoE rather than by bin id makes \code{ks} the true KS of the
+#' transformed variable even when the binning is not monotonic. The three
+#' metrics are \code{NA} when a non-empty bin has an undefined WoE
+#' (\code{woe_smoothing = 0} with a bin lacking events or non-events). They
+#' are the values \code{\link{obwoe_gains}} reports (there \code{ks} and
+#' \code{gini} in percent).
 #' }
 #'
 #' \subsection{Excellence tiers}{
@@ -861,8 +874,12 @@ obwoe_select <- function(obj,
   # ------------------------------------------------------------------------ #
   # 2. Per-feature metrics (single pass over the results list)
   # ------------------------------------------------------------------------ #
+  summary_iv <- stats::setNames(obj$summary$total_iv, obj$summary$feature)
   metrics <- lapply(features, function(f) {
-    .ob_feature_metrics(obj$results[[f]], f, bin_separator = bin_separator)
+    .ob_feature_metrics(obj$results[[f]], f,
+      bin_separator = bin_separator,
+      summary_iv = if (f %in% names(summary_iv)) summary_iv[[f]]
+    )
   })
 
   # Transpose the list of per-feature scalars into columns in one pass: this is
@@ -1027,7 +1044,7 @@ obwoe_select <- function(obj,
   summ$reason <- reason
   summ$reason_desc <- reason_desc
 
-  summ$iv_class <- .ob_iv_class(summ$total_iv)
+  summ$iv_class <- .ob_iv_class(summ$total_iv, summ$error)
 
   # ------------------------------------------------------------------------ #
   # 7. Output ordering

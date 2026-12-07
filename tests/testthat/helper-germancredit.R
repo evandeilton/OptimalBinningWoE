@@ -170,7 +170,8 @@ sql_read_number <- function(lit) {
 }
 
 sql_read_number1 <- function(s) {
-  s <- trimws(s)
+  # The DuckDB suffix "e0" scales by one.
+  s <- sub("e0$", "", trimws(s))
   z <- suppressWarnings(as.numeric(s))
   # Only a plain decimal is decoded here. Scientific notation, NULL and
   # non-numbers are left to as.numeric().
@@ -233,8 +234,8 @@ sql_read_number1 <- function(s) {
 sql_eval_predicate <- function(pred, values, col) {
   pred <- trimws(pred)
 
-  # CAST(<col> AS <string type>) = '...' compares the value as text.
-  cast <- regmatches(pred, regexec("^CAST\\((.+?) AS .+\\)\\s*(= '.*)$", pred, perl = TRUE))[[1L]]
+  # CAST(<col> AS <string type>) = '...' or IN (...) compares the value as text.
+  cast <- regmatches(pred, regexec("^CAST\\((.+?) AS .+?\\)\\s*(= '.*|IN \\(.*)$", pred, perl = TRUE))[[1L]]
   if (length(cast) == 3L) pred <- paste(cast[2L], cast[3L])
 
   # Escape every non-word character so the column name is matched literally
@@ -450,4 +451,18 @@ sql_reproduces_bin_counts <- function(model, data, features,
     }
   }
   problems
+}
+
+
+#' DuckDB connection that keeps its extension files in a temporary directory
+#'
+#' `shared_home = FALSE` also silences the storage message of recent duckdb
+#' versions; older versions lack the argument.
+duck_connect <- function() {
+  drv <- if ("shared_home" %in% names(formals(duckdb::duckdb))) {
+    duckdb::duckdb(shared_home = FALSE)
+  } else {
+    duckdb::duckdb()
+  }
+  DBI::dbConnect(drv)
 }

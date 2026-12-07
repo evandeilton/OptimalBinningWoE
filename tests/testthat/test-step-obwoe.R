@@ -705,7 +705,7 @@ test_that("tidy.step_obwoe returns correct structure for untrained step", {
   tid <- tidy(rec, number = 1)
 
   expect_s3_class(tid, "tbl_df")
-  expect_named(tid, c("terms", "bin", "woe", "iv", "event_level", "id"))
+  expect_named(tid, c("terms", "bin", "woe", "iv", "is_na_bin", "event_level", "id"))
   expect_true(all(is.na(tid$woe)))
 })
 
@@ -721,7 +721,7 @@ test_that("tidy.step_obwoe returns one row per bin for trained step", {
   tid <- tidy(prepped, number = 1)
 
   expect_s3_class(tid, "tbl_df")
-  expect_named(tid, c("terms", "bin", "woe", "iv", "event_level", "id"))
+  expect_named(tid, c("terms", "bin", "woe", "iv", "is_na_bin", "event_level", "id"))
 
   # Should have multiple rows (one per bin)
   expect_gt(nrow(tid), 1L)

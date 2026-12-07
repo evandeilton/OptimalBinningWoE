@@ -11,8 +11,11 @@
 }
 \value{
 A list with \code{open}, \code{close}, \code{escape_backslash},
-  \code{create_view} and \code{string_type} (the type a column is cast
-  to for a comparison with a string literal).
+  \code{create_view}, \code{string_type} (the type a column is cast
+  to for a comparison with a string literal), \code{double_exponent}
+  (numeric literals carry an exponent so they are read as DOUBLE),
+  \code{cast_levels} (categorical levels are compared as text) and
+  \code{trim_na} (the \code{'NA'} test ignores trailing blanks).
 }
 \description{
 Per-dialect syntax facts needed to emit portable, exact SQL: the identifier

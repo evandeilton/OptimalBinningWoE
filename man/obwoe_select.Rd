@@ -109,10 +109,14 @@ A \code{data.table} when the \pkg{data.table} package is installed
     \code{n_bins} \tab Number of optimised bins \cr
     \code{n_obs}, \code{n_pos}, \code{n_neg} \tab Population and class counts \cr
     \code{event_rate} \tab Overall event rate \cr
-    \code{total_iv} \tab Total Information Value \cr
-    \code{iv_class} \tab Siddiqi strength band \cr
-    \code{ks} \tab Kolmogorov-Smirnov statistic in \eqn{[0, 1]} \cr
-    \code{gini}, \code{auc} \tab Discrimination of the binned score \cr
+    \code{total_iv} \tab Total Information Value, as fitted \cr
+    \code{iv_class} \tab Siddiqi strength band; \code{"Undefined"} when
+      the IV is \code{NA} (\code{woe_smoothing = 0} with a bin lacking
+      events or non-events), \code{"Error"} when the binning failed \cr
+    \code{ks} \tab Kolmogorov-Smirnov statistic of the WoE score in
+      \eqn{[0, 1]} \cr
+    \code{gini}, \code{auc} \tab AUC of the WoE score and
+      \eqn{2 AUC - 1} (proportions) \cr
     \code{max_lift} \tab Largest bin lift over the base rate \cr
     \code{min_bin_pct}, \code{min_bin_count} \tab Smallest bin size \cr
     \code{n_degenerate_bins} \tab Bins with zero events or zero non-events \cr
@@ -133,20 +137,23 @@ A \code{data.table} when the \pkg{data.table} package is installed
   }
 
   With \code{detail = "full"} the table holds one row per feature \emph{and}
-  optimised bin. Each row carries the complete gains table produced by
+  optimized bin. Each row carries the gains table produced by
   \code{\link{obwoe_gains_score}} (\code{count}, \code{pos}, \code{neg},
-  \code{woe}, \code{iv}, \code{total_iv}, \code{pos_rate}, \code{lift},
-  \code{cum_pos_perc}, \code{precision}, \code{recall}, \code{f1_score},
-  \code{kl_divergence}, \code{js_divergence}, and so on) plus:
+  \code{pos_rate}, \code{lift}, \code{cum_pos_perc}, \code{precision},
+  \code{recall}, \code{f1_score}, \code{kl_divergence},
+  \code{js_divergence}, and so on), with \code{woe}, \code{iv} and
+  \code{total_iv} replaced by the fitted values, plus:
 
   \tabular{ll}{
     \code{bin_id}, \code{bin} \tab Bin position and label \cr
     \code{bin_lower}, \code{bin_upper} \tab Interval bounds of a numerical
-      bin, on the half-open convention \eqn{(lower, upper]} \cr
+      bin, on the half-open convention \eqn{(lower, upper]}; \code{NA} for
+      the missing-value bin \cr
     \code{n_categories}, \code{categories} \tab Categories merged into a
       categorical bin \cr
-    \code{woe_model} \tab WoE as reported by the binning algorithm, i.e. the
-      value actually applied by \code{\link{obwoe_apply}} \cr
+    \code{is_na_bin} \tab \code{TRUE} for the missing-value bin \cr
+    \code{woe_model} \tab The fitted WoE, the value applied by
+      \code{\link{obwoe_apply}} (equal to \code{woe}) \cr
     \code{ks_bin} \tab Cumulative KS \emph{at} this bin (the gains-table
       \code{ks}), renamed so that \code{ks} keeps its feature-level meaning
   }
@@ -173,15 +180,17 @@ override the automatic verdict at will.
 The Information Value of a binned variable aggregates the divergence
 between the event and non-event distributions:
 
-\deqn{IV = \sum_{i=1}^{k} \left( \frac{n_{1,i}}{N_1} -
-  \frac{n_{0,i}}{N_0} \right) \ln\!\left( \frac{n_{1,i}/N_1}
-  {n_{0,i}/N_0} \right)}
+\deqn{IV = \sum_{i=1}^{k} (p_i - q_i) \ln(p_i / q_i), \qquad
+  p_i = \frac{n_{1,i} + a}{N_1 + a k}, \quad
+  q_i = \frac{n_{0,i} + a}{N_0 + a k}}
 
 where \eqn{n_{1,i}} and \eqn{n_{0,i}} are the event and non-event counts of
-bin \eqn{i}. This is the symmetrised Kullback-Leibler divergence (Jeffreys
-divergence) between the two conditional distributions. Counts are taken
-from the fitted binning, so the value is invariant to any smoothing an
-individual algorithm may apply to its reported WoE.
+bin \eqn{i} (the missing-value bin included) and \eqn{a} is
+\code{woe_smoothing} of \code{\link{control.obwoe}}. This is the
+symmetrized Kullback-Leibler divergence (Jeffreys divergence) between the
+two conditional distributions. \code{total_iv} is read from the fitted
+model, so it equals \code{summary(obj)} and \code{\link{obwoe_gains}};
+objects whose results lack \code{is_na_bin} report their stored total IV.
 
 Bands follow Siddiqi (2006): \eqn{IV < 0.02} unpredictive,
 \eqn{[0.02, 0.10)} weak, \eqn{[0.10, 0.30)} medium, \eqn{[0.30, 0.50)}
@@ -224,9 +233,11 @@ reflects this asymmetry.
 \subsection{Discrimination metrics}{
 
 \code{ks}, \code{auc} and \code{gini} describe the \emph{deployed} score,
-that is the WoE the algorithm attaches to each bin — exactly what
-\code{\link{obwoe_apply}} writes out and what a downstream logistic
-regression consumes. Bins are ranked by that WoE and merged when tied, then
+that is the fitted WoE of each bin (the missing-value bin included) —
+exactly what \code{\link{obwoe_apply}} writes out and what a downstream
+logistic regression consumes. \code{auc} is the AUC of the WoE score, where
+a larger WoE indicates a higher event rate. Bins are sorted by decreasing
+WoE and merged when tied, then
 
 \deqn{KS = \max_i \left| F_1(i) - F_0(i) \right|, \qquad
   AUC = \frac{1}{N_1 N_0} \sum_i n_{1,i}
@@ -237,9 +248,13 @@ where \eqn{s_i} is the bin WoE and \eqn{F_1, F_0} are the cumulative event
 and non-event distributions in that order. The AUC expression is the
 tie-corrected Mann-Whitney U statistic and reproduces, to machine precision,
 both the trapezoidal area under the binned ROC curve and the rank-based AUC
-computed on the WoE-transformed observations. Ranking by WoE rather than by
-bin id makes \code{ks} the true KS of the transformed variable even when
-the binning is not monotonic.
+computed on the WoE-transformed observations, ties counted one half.
+Ranking by WoE rather than by bin id makes \code{ks} the true KS of the
+transformed variable even when the binning is not monotonic. The three
+metrics are \code{NA} when a non-empty bin has an undefined WoE
+(\code{woe_smoothing = 0} with a bin lacking events or non-events). They
+are the values \code{\link{obwoe_gains}} reports (there \code{ks} and
+\code{gini} in percent).
 }
 
 \subsection{Excellence tiers}{

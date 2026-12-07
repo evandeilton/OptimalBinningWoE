@@ -145,13 +145,18 @@ test_that("the level 'NA' is compared as text in every SQL dialect", {
     sqlite = "TEXT"
   )
   expect_setequal(names(types), eval(formals(obwoe_sql)$dialect))
-  na_woe <- OptimalBinningWoE:::.ob_sql_num(m$results$v$woe[m$results$v$is_na_bin])
   for (dl in names(types)) {
+    na_woe <- OptimalBinningWoE:::.ob_sql_num(m$results$v$woe[m$results$v$is_na_bin],
+      d = OptimalBinningWoE:::.ob_sql_dialect(dl)
+    )
+    # Oracle trims the blank padding of a CHAR(n) column.
+    na_test <- sprintf("CAST(v AS %s)", types[[dl]])
+    if (dl == "oracle") na_test <- sprintf("RTRIM(%s)", na_test)
     sql <- as.character(obwoe_sql(m, style = "case", comment = FALSE, dialect = dl))
     lines <- trimws(strsplit(sql, "\n", fixed = TRUE)[[1]])
     expect_identical(lines[2:3], c(
       sprintf("WHEN v IS NULL THEN %s", na_woe),
-      sprintf("WHEN CAST(v AS %s) = 'NA' THEN %s", types[[dl]], na_woe)
+      sprintf("WHEN %s = 'NA' THEN %s", na_test, na_woe)
     ), info = dl)
   }
 })
@@ -164,8 +169,7 @@ miss_int_codes <- function() {
   d
 }
 
-# DuckDB reads a 17-digit decimal literal as DECIMAL and may land one ulp
-# away from the double; every other comparison is exact.
+# Scores of the generated SQL run in a database equal obwoe_apply() exactly.
 miss_check_db <- function(con, d, m, dialect, tol = 0) {
   ref <- obwoe_apply(data.frame(code = as.character(d$code)), m)
   for (type in c("integer", "text")) {
@@ -205,9 +209,9 @@ test_that("integer-coded categories score in DuckDB as in R", {
   df <- d
   df$code <- factor(df$code)
   m <- obwoe(df, "y", "code", algorithm = "jedi")
-  con <- DBI::dbConnect(duckdb::duckdb())
+  con <- duck_connect()
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
-  miss_check_db(con, d, m, "duckdb", tol = 2 * .Machine$double.eps)
+  miss_check_db(con, d, m, "duckdb")
 })
 
 test_that("obwoe_apply() scores missing Income with the NA bin", {

@@ -98,12 +98,12 @@
     tbl <- x$points[x$points$variable == feat, , drop = FALSE]
     tbl <- tbl[order(tbl$bin_id), , drop = FALSE]
     k <- nrow(tbl)
-    values <- .ob_sql_num(tbl$points)
+    values <- .ob_sql_num(tbl$points, d = d)
 
     # A value in no fitted bin scores this variable's na_woe fallback, read
     # from the points table itself so that SQL and R cannot drift apart.
     neutral <- unname(attr(x$points, "points_na")[[feat]])
-    null_value <- .ob_sql_num(neutral)
+    null_value <- .ob_sql_num(neutral, d = d)
     else_value <- null_value
 
     # NULL scores the points of the missing-value bin when the binner built

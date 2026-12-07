@@ -11,20 +11,30 @@
 
 \item{neg}{Integer/numeric vector of non-event counts per bin.}
 
-\item{score}{Numeric vector giving the score attached to each bin. Higher
-values must indicate higher event propensity.}
+\item{score}{Numeric vector giving the score attached to each bin.}
 }
 \value{
-A list with \code{auc}, \code{gini} and \code{ks}, or \code{NA}
-  components when the target is degenerate.
+A list with \code{auc}, \code{gini}, \code{ks} (proportions) and
+  \code{ks_index}, the bin (in input order) closing the group at which the
+  cumulative distributions, accumulated by decreasing score, are farthest
+  apart.
 }
 \description{
-Exact tie-corrected AUC of a score that is constant within each bin. Bins
-sharing the same score value are merged before accumulation, so the result
-equals both the trapezoidal area under the binned ROC curve and the
-normalised Mann-Whitney U statistic.
+AUC, Gini and KS of a score that is constant within each bin, for the
+event class: a larger score indicates a higher event rate. Bins are sorted
+by decreasing score and bins sharing a score are merged, so a tie between
+an event and a non-event counts one half. The AUC equals the trapezoidal
+area under the binned ROC curve and the normalized Mann-Whitney U
+statistic of the score on the observations.
 
 \deqn{AUC = \frac{1}{N_1 N_0} \sum_{i} n_{1,i}
-  \left( \sum_{j : s_j < s_i} n_{0,j} + \tfrac{1}{2} n_{0,i} \right)}
+  \left( \sum_{j : s_j < s_i} n_{0,j} + \tfrac{1}{2} n_{0,i} \right),
+  \qquad Gini = 2\,AUC - 1}
+}
+\details{
+Empty bins carry no observation and are ignored. Infinite scores rank
+first or last. When a non-empty bin has a missing score (a WoE left
+undefined by \code{woe_smoothing = 0}), or the target has a single class,
+every metric is \code{NA}.
 }
 \keyword{internal}
