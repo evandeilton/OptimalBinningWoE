@@ -2,16 +2,8 @@
 # step_obwoe: Optimal Binning and WoE Transformation for tidymodels
 # ============================================================================ #
 
-#' @title Valid Binning Algorithms
-#'
-#' @description
-#' Internal function returning the vector of all valid algorithm identifiers
-#' supported by the OptimalBinningWoE package. Used for validation and
-#' parameter definition.
-#'
-#' @return A character vector of valid algorithm names including "auto".
-#'
-#' @export
+# Every valid algorithm id plus "auto". Users get these sets through
+# obwoe_algorithms(type = ...).
 .valid_algorithms <- function() {
   c(
     "auto",
@@ -26,15 +18,7 @@
 }
 
 
-#' @title Numerical-Only Algorithms
-#'
-#' @description
-#' Internal function returning algorithm identifiers that support only
-#' numerical features.
-#'
-#' @return A character vector of numerical-only algorithm names.
-#'
-#' @export
+# Algorithm ids that support numerical features only.
 .numerical_only_algorithms <- function() {
   c(
     "bb", "ewb", "fast_mdlp", "ir", "kmb", "ldb", "lpdb", "mblp",
@@ -43,29 +27,13 @@
 }
 
 
-#' @title Categorical-Only Algorithms
-#'
-#' @description
-#' Internal function returning algorithm identifiers that support only
-#' categorical features.
-#'
-#' @return A character vector of categorical-only algorithm names.
-#'
-#' @export
+# Algorithm ids that support categorical features only.
 .categorical_only_algorithms <- function() {
   c("gmb", "ivb", "mba", "milp", "sab", "sblp", "swb")
 }
 
 
-#' @title Universal Algorithms
-#'
-#' @description
-#' Internal function returning algorithm identifiers that support both
-#' numerical and categorical features.
-#'
-#' @return A character vector of universal algorithm names.
-#'
-#' @export
+# Algorithm ids that support both numerical and categorical features.
 .universal_algorithms <- function() {
   c("jedi", "jedi_mwoe", "cm", "dp", "dmiv", "fetb", "mob", "orbe", "sketch", "udt")
 }

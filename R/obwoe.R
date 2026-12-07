@@ -3139,18 +3139,50 @@ control.obwoe <- function(bin_cutoff = 0.05,
 #' @title List Available Algorithms
 #'
 #' @description
-#' Returns a data frame with all available binning algorithms.
+#' Returns a data frame with the available binning algorithms and the feature
+#' and target types each supports, optionally filtered by \code{type}.
 #'
-#' @return A data frame with algorithm information.
+#' @param type Which algorithms to list:
+#'   \describe{
+#'     \item{\code{"all"}}{Every algorithm (default).}
+#'     \item{\code{"numerical"}}{Algorithms that bin numerical features.}
+#'     \item{\code{"categorical"}}{Algorithms that bin categorical features.}
+#'     \item{\code{"universal"}}{Algorithms that bin both feature types.}
+#'     \item{\code{"numerical_only"}}{Algorithms that bin numerical features
+#'       only.}
+#'     \item{\code{"categorical_only"}}{Algorithms that bin categorical
+#'       features only.}
+#'     \item{\code{"multinomial"}}{Algorithms that accept a target with three
+#'       or more classes.}
+#'   }
+#'   The filter selects rows only; the columns are the same for every
+#'   \code{type}. \code{"auto"} is an \code{algorithm} value of
+#'   \code{\link{obwoe}} that resolves to one of the listed ids and is not
+#'   listed itself.
+#'
+#' @return A data frame with one row per algorithm id and the logical columns
+#'   \code{numerical}, \code{categorical} and \code{multinomial} (supported
+#'   feature and target types).
 #'
 #' @examples
 #' obwoe_algorithms()
 #'
+#' # Ids for a mixed set of numerical and categorical features
+#' obwoe_algorithms(type = "universal")$algorithm
+#'
+#' # Ids to tune over for numerical features only
+#' obwoe_algorithms(type = "numerical")$algorithm
+#'
 #' @export
-obwoe_algorithms <- function() {
+obwoe_algorithms <- function(type = c(
+                               "all", "numerical", "categorical", "universal",
+                               "numerical_only", "categorical_only",
+                               "multinomial"
+                             )) {
+  type <- match.arg(type)
   reg <- .get_algorithm_registry()
 
-  data.frame(
+  out <- data.frame(
     algorithm = names(reg),
     numerical = sapply(reg, `[[`, "numerical"),
     categorical = sapply(reg, `[[`, "categorical"),
@@ -3158,6 +3190,23 @@ obwoe_algorithms <- function() {
     row.names = NULL,
     stringsAsFactors = FALSE
   )
+
+  # Row filter from the registry flags, independent of the reported columns
+  num <- vapply(reg, function(r) isTRUE(r$numerical), logical(1))
+  cat <- vapply(reg, function(r) isTRUE(r$categorical), logical(1))
+  multi <- vapply(reg, function(r) isTRUE(r$multinomial), logical(1))
+  keep <- switch(type,
+    all = rep(TRUE, length(reg)),
+    numerical = num,
+    categorical = cat,
+    universal = num & cat,
+    numerical_only = num & !cat,
+    categorical_only = cat & !num,
+    multinomial = multi
+  )
+  out <- out[keep, , drop = FALSE]
+  rownames(out) <- NULL
+  out
 }
 
 

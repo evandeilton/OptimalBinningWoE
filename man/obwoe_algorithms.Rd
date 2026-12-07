@@ -4,15 +4,46 @@
 \alias{obwoe_algorithms}
 \title{List Available Algorithms}
 \usage{
-obwoe_algorithms()
+obwoe_algorithms(
+  type = c("all", "numerical", "categorical", "universal", "numerical_only",
+    "categorical_only", "multinomial")
+)
+}
+\arguments{
+\item{type}{Which algorithms to list:
+\describe{
+  \item{\code{"all"}}{Every algorithm (default).}
+  \item{\code{"numerical"}}{Algorithms that bin numerical features.}
+  \item{\code{"categorical"}}{Algorithms that bin categorical features.}
+  \item{\code{"universal"}}{Algorithms that bin both feature types.}
+  \item{\code{"numerical_only"}}{Algorithms that bin numerical features
+    only.}
+  \item{\code{"categorical_only"}}{Algorithms that bin categorical
+    features only.}
+  \item{\code{"multinomial"}}{Algorithms that accept a target with three
+    or more classes.}
+}
+The filter selects rows only; the columns are the same for every
+\code{type}. \code{"auto"} is an \code{algorithm} value of
+\code{\link{obwoe}} that resolves to one of the listed ids and is not
+listed itself.}
 }
 \value{
-A data frame with algorithm information.
+A data frame with one row per algorithm id and the logical columns
+  \code{numerical}, \code{categorical} and \code{multinomial} (supported
+  feature and target types).
 }
 \description{
-Returns a data frame with all available binning algorithms.
+Returns a data frame with the available binning algorithms and the feature
+and target types each supports, optionally filtered by \code{type}.
 }
 \examples{
 obwoe_algorithms()
+
+# Ids for a mixed set of numerical and categorical features
+obwoe_algorithms(type = "universal")$algorithm
+
+# Ids to tune over for numerical features only
+obwoe_algorithms(type = "numerical")$algorithm
 
 }

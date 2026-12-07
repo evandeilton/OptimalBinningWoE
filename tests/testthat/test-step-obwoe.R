@@ -107,6 +107,50 @@ test_that(".universal_algorithms returns correct list", {
   expect_false("ivb" %in% uni_algos)
 })
 
+test_that("obwoe_algorithms() filters equal the internal algorithm sets", {
+  same_set <- function(a, b) {
+    expect_identical(anyDuplicated(a), 0L)
+    expect_identical(sort(a), sort(b))
+  }
+  al <- obwoe_algorithms()
+  expect_identical(nrow(al), 29L)
+  same_set(al$algorithm, setdiff(.valid_algorithms(), "auto"))
+  expect_identical(obwoe_algorithms(type = "all"), al)
+
+  uni <- .universal_algorithms()
+  num_only <- .numerical_only_algorithms()
+  cat_only <- .categorical_only_algorithms()
+  same_set(obwoe_algorithms("universal")$algorithm, uni)
+  same_set(obwoe_algorithms("numerical_only")$algorithm, num_only)
+  same_set(obwoe_algorithms("categorical_only")$algorithm, cat_only)
+  same_set(obwoe_algorithms("numerical")$algorithm, c(uni, num_only))
+  same_set(obwoe_algorithms("categorical")$algorithm, c(uni, cat_only))
+  expect_identical(obwoe_algorithms("multinomial")$algorithm, "jedi_mwoe")
+  expect_identical(length(obwoe_algorithms("numerical")$algorithm), 22L)
+  expect_identical(length(obwoe_algorithms("categorical")$algorithm), 17L)
+
+  # Filtered rows are the matching rows of the full table, same columns
+  for (ty in c("numerical", "categorical", "universal", "numerical_only",
+               "categorical_only", "multinomial")) {
+    sub <- obwoe_algorithms(ty)
+    expect_identical(names(sub), names(al))
+    expect_identical(rownames(sub), as.character(seq_len(nrow(sub))))
+    full <- al[match(sub$algorithm, al$algorithm), , drop = FALSE]
+    rownames(full) <- NULL
+    expect_identical(sub, full)
+  }
+  expect_error(obwoe_algorithms("numeric_only"), "should be one of")
+})
+
+test_that("internal algorithm sets are not exported", {
+  exports <- getNamespaceExports("OptimalBinningWoE")
+  expect_false(any(c(
+    ".valid_algorithms", ".numerical_only_algorithms",
+    ".categorical_only_algorithms", ".universal_algorithms"
+  ) %in% exports))
+  expect_true("obwoe_algorithms" %in% exports)
+})
+
 
 # ---------------------------------------------------------------------------- #
 # Test Group: Constructor Validation
