@@ -47,8 +47,8 @@ continuous variable does not give you:
 
 - **A bounded, monotone transformation.** Outliers and skew stop mattering; the
   relationship with risk becomes a step function you can plot on one page.
-- **Missing values as first-class citizens.** A missing income is a level, not
-  an imputation problem.
+- **Missing values as first-class citizens.** A missing income gets a bin and
+  a WoE of its own, not an imputation.
 - **A linear-in-the-logit predictor.** After the WoE transform, logistic
   regression coefficients are directly interpretable and the model is a table.
 
@@ -400,9 +400,12 @@ head(scored[, c("default", "duration_bin", "duration_woe",
                 "purpose_bin", "purpose_woe")], 4)
 ```
 
-Values outside the training range fall into the extreme bins; categories never
-seen during training and `NA` receive `na_woe`, which defaults to 0 — the
-neutral value, since $\mathrm{WoE}=0$ means "portfolio average".
+Values outside the training range fall into the extreme bins. A category never
+seen during training goes to the bin of the pooled rare levels, `"(other)"`,
+when there is one, and receives `unseen_woe` otherwise. `NA` in a variable that
+had no missing values at fit time receives `na_woe`, with a warning. Both
+default to 0 — the neutral value, since $\mathrm{WoE}=0$ means "portfolio
+average".
 
 ```{r apply-newdata}
 two <- obwoe(german, target = "default",
@@ -477,10 +480,24 @@ prep <- ob_preprocess(
 prep$report
 ```
 
-The cleaned vector is in `prep$preprocess$feature_preprocessed` and goes
-straight into `obwoe()`. Missing values become a sentinel that the binner keeps
-as its own bin, so the information in "this field was blank" is preserved
-rather than imputed away.
+The cleaned vector is in `prep$preprocess$feature_preprocessed`, with the
+missing values replaced by the sentinel `num_miss_value`. `obwoe()` does not
+need that step: missing values form their own bin, labeled `NA`, with its own
+WoE; `obwoe_apply()` and `obwoe_sql()` score missing values with that WoE. In
+the `credit_data` set of the **modeldata** package, `Income` is missing for 381
+applicants, whose default rate is more than twice that of the rest:
+
+```{r missing-bin, eval = requireNamespace("modeldata", quietly = TRUE)}
+data(credit_data, package = "modeldata")
+credit_data$bad <- as.integer(credit_data$Status == "bad")
+
+fit_na <- obwoe(credit_data, target = "bad", feature = "Income")
+inc <- fit_na$results$Income
+data.frame(bin = inc$bin, count = inc$count, events = inc$count_pos,
+           woe = round(inc$woe, 4), is_na_bin = inc$is_na_bin)
+
+obwoe_apply(data.frame(Income = c(NA, 120)), fit_na)
+```
 
 # Where to go next
 

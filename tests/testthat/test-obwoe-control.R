@@ -349,7 +349,7 @@ test_that("dp with 'none' equals the direct call, numerical and categorical", {
 
     via_c <- obwoe(gc, "target", "purpose",
       algorithm = "dp",
-      control = control.obwoe(monotonic_trend = tr)
+      control = control.obwoe(monotonic_trend = tr, min_level_count = 0)
     )
     direct_c <- direct_engine("dp", "categorical", gc$purpose, gc$target,
       extra = list(monotonic_trend = tr)
@@ -479,6 +479,7 @@ test_that("algorithm_args reaches the engine (dmiv divergence_method)", {
 
   via_c <- obwoe(gc, "target", "purpose",
     algorithm = "dmiv",
+    control = control.obwoe(min_level_count = 0),
     algorithm_args = list(divergence_method = "kl")
   )
   direct_c <- direct_engine("dmiv", "categorical", gc$purpose, gc$target,
@@ -541,6 +542,7 @@ test_that("an argument of the other feature type is dropped silently", {
   # sketch_width exists only for the categorical engine.
   expect_silent(cat_only <- obwoe(d, "target",
     algorithm = "sketch",
+    control = control.obwoe(min_level_count = 0),
     algorithm_args = list(sketch_width = 500L)
   ))
   expect_identical(cat_only$results$duration$cutpoints, base$results$duration$cutpoints)

@@ -16,9 +16,10 @@
 #' @param pdo,score_ref,odds_ref,direction Passed to \code{\link{obwoe_scale}}.
 #' @param n_groups Integer. Number of score bands in the gains and stability
 #'   tables. Default \code{10}.
-#' @param na_woe Numeric. WoE given to a value that falls in no fitted bin —
-#'   an unseen category, or a missing value where the binner built no missing
-#'   bin. Default \code{0}, which is the population-average contribution.
+#' @param na_woe Numeric. WoE given to a value that falls in no fitted bin:
+#'   a category in no bin of a feature without a bin of pooled rare levels,
+#'   or a missing value of a feature without a missing-value bin. Default
+#'   \code{0}, which is the population-average contribution.
 #' @param drop_negative Logical. Refit without any variable whose coefficient
 #'   on WoE comes out negative? Default \code{TRUE}. A negative coefficient
 #'   means the variable is fighting the rest of the model, and a scorecard with
@@ -765,8 +766,13 @@ obwoe_scorecard <- function(data,
 #' @title Internal: obwoe_apply() Restricted to Some Features
 #' @keywords internal
 .ob_apply_features <- function(data, binning, features, na_woe) {
-  obwoe_apply(data, .ob_subset_binning(binning, features),
-    keep_original = FALSE, na_woe = na_woe
+  # A value in no fitted bin, missing or unseen, scores na_woe; the callers
+  # report those rows themselves.
+  withCallingHandlers(
+    obwoe_apply(data, .ob_subset_binning(binning, features),
+      keep_original = FALSE, na_woe = na_woe, unseen_woe = na_woe
+    ),
+    obwoe_na_fallback = function(w) invokeRestart("muffleWarning")
   )
 }
 

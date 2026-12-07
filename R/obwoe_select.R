@@ -377,8 +377,12 @@
   if (all(is.na(score))) score <- pos_rate
 
   disc <- .ob_auc_ks_binned(pos, neg, score)
-  mono_rate <- .ob_monotonicity(pos_rate)
-  mono_woe <- .ob_monotonicity(woe)
+  # The missing-value bin has no place in the order of the bins, so the
+  # monotonicity checks skip it.
+  in_order <- rep(TRUE, k)
+  if (length(res$is_na_bin) == k) in_order <- !as.logical(res$is_na_bin)[ord]
+  mono_rate <- .ob_monotonicity(pos_rate[in_order])
+  mono_woe <- .ob_monotonicity(woe[in_order])
 
   finite_woe <- woe[is.finite(woe)]
 
@@ -635,6 +639,11 @@
 #' strong, \eqn{\ge 0.50} suspicious. The upper band is excluded by default:
 #' an IV above 0.5 on a single variable is, in practice, far more often a
 #' symptom of leakage than of a genuinely dominant predictor.
+#'
+#' The IV is computed on the data the binning was fitted on. It grows with
+#' the number of bins and, for categorical variables, with the number of
+#' levels, so a fine partition or a high-cardinality variable can rank high
+#' on in-sample IV alone; confirm a selection on held-out data.
 #' }
 #'
 #' \subsection{Guaranteed ordering}{
@@ -652,6 +661,9 @@
 #' which stays finite even when a bin holds a single class; the ordering of
 #' the WoE actually applied by the algorithm is reported separately in
 #' \code{woe_monotonic}.
+#'
+#' The missing-value bin (\code{is_na_bin}) has no place in the bin order
+#' and is left out of the monotonicity checks.
 #'
 #' For numerical variables the bin sequence is intrinsic (ordered intervals),
 #' making monotonicity a genuine constraint. For nominal categorical variables

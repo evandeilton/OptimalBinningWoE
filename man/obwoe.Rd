@@ -111,15 +111,26 @@ An S3 object of class \code{"obwoe"} containing:
       \item{\code{count}}{Integer vector of observation counts per bin}
       \item{\code{count_pos}}{Integer vector of positive (event) counts per bin}
       \item{\code{count_neg}}{Integer vector of negative (non-event) counts per bin}
-      \item{\code{cutpoints}}{Numeric vector of bin boundaries (numerical only)}
+      \item{\code{cutpoints}}{Numeric vector of bin boundaries (numerical
+        only); the missing-value bin has no cut point}
+      \item{\code{is_na_bin}}{Logical vector, \code{TRUE} only for the
+        missing-value bin (see "Missing values" in Details)}
+      \item{\code{pooled_levels}}{Character vector of the levels pooled
+        into \code{other_label} (categorical only; empty when none)}
+      \item{\code{other_label}}{Label of the pooled level, usually
+        \code{"(other)"}, or \code{NA} when no level was pooled
+        (categorical only)}
       \item{\code{converged}}{Logical indicating algorithm convergence}
       \item{\code{iterations}}{Integer count of optimization iterations}
     }
   }
   \item{\code{summary}}{Data frame with one row per feature containing:
     \code{feature} (name), \code{type} (numerical/categorical),
-    \code{algorithm} (used), \code{n_bins} (count), \code{total_iv} (sum),
-    \code{error} (logical flag)}
+    \code{algorithm} (used), \code{n_bins} (count, the missing-value bin
+    included), \code{total_iv} (sum), \code{converged},
+    \code{iterations}, \code{error} (logical flag), \code{n_obs} (rows),
+    \code{n_na} (missing values) and \code{na_pct} (share of missing
+    values, \code{n_na / n_obs})}
   \item{\code{target}}{Name of the target column}
   \item{\code{target_type}}{Detected type: \code{"binary"} or \code{"multinomial"}}
   \item{\code{event_level}}{Label of the event of a binary target (the
@@ -233,6 +244,40 @@ When \code{algorithm = "auto"}, the function selects:
 }
 }
 
+\subsection{Missing values}{
+
+Missing values never reach the binning engine. \code{NA} and \code{NaN},
+and for categorical features also the level \code{"NA"} (with a warning
+naming the feature), are set aside, and the engine bins the other rows.
+When a feature has missing values, they form one more bin, labeled
+\code{"NA"}, placed last and flagged by \code{is_na_bin}. It is never
+merged with another bin, its WoE uses the smoothing of
+\code{control.obwoe(woe_smoothing = )} with the event and non-event
+totals of all rows, and \code{cutpoints} hold only the interval
+boundaries. \code{\link{obwoe_apply}}, \code{\link{obwoe_sql}},
+\code{\link{step_obwoe}} and \code{\link{obwoe_scorecard}} score missing
+values with that bin. The SQL of \code{obwoe_sql()} reads \code{NULL} as
+missing; a \code{NaN} stored in a database column is not \code{NULL}
+(except where the database stores it as \code{NULL}, as SQLite does), so
+convert it to \code{NULL} before scoring. A feature without missing values
+at fit time has no such bin; missing values met at scoring time then get
+\code{na_woe}, with a warning.
+}
+
+\subsection{Rare levels and sample size}{
+
+Levels of a categorical feature with fewer than
+\code{control.obwoe(min_level_count = )} non-missing rows (default 20) are
+pooled into one level, \code{"(other)"}, before the engine runs, and take
+part in the search as one level. The result lists them in
+\code{pooled_levels}; at scoring time they, and levels never seen, go to
+the bin that holds \code{"(other)"}. When fewer than two distinct levels
+remain, the feature is reported with one bin (plus the missing-value bin)
+and a warning. \code{obwoe()} also warns when the events or non-events
+are fewer than \code{5 * max_bins}, and when a categorical feature has more
+than \code{max(50, n / 20)} levels.
+}
+
 \subsection{Monotonic trend and engine arguments}{
 
 \code{control.obwoe(monotonic_trend = )} requests a shape of the WoE
@@ -276,7 +321,10 @@ list(criterion = "predictive"))}.
 The package grades IV with the usual rule-of-thumb bands. The cut-offs 0.02,
 0.10 and 0.30 are usually credited to Siddiqi (2006); the top band is a common
 extension that Navas-Palencia (2020, Table 3) labels "over-prediction". The
-bands are conventions, not statistical tests.
+bands are conventions, not statistical tests. IV is computed in sample:
+it grows with the number of bins and, for categorical features, with the
+number of levels, so it overstates the predictive value of fine partitions
+and high-cardinality features. Check them on held-out data.
 \tabular{ll}{
   \strong{IV Range} \tab \strong{Predictive Power} \cr
   < 0.02 \tab Unpredictive \cr

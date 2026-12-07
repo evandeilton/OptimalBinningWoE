@@ -93,15 +93,26 @@
 #'       \item{\code{count}}{Integer vector of observation counts per bin}
 #'       \item{\code{count_pos}}{Integer vector of positive (event) counts per bin}
 #'       \item{\code{count_neg}}{Integer vector of negative (non-event) counts per bin}
-#'       \item{\code{cutpoints}}{Numeric vector of bin boundaries (numerical only)}
+#'       \item{\code{cutpoints}}{Numeric vector of bin boundaries (numerical
+#'         only); the missing-value bin has no cut point}
+#'       \item{\code{is_na_bin}}{Logical vector, \code{TRUE} only for the
+#'         missing-value bin (see "Missing values" in Details)}
+#'       \item{\code{pooled_levels}}{Character vector of the levels pooled
+#'         into \code{other_label} (categorical only; empty when none)}
+#'       \item{\code{other_label}}{Label of the pooled level, usually
+#'         \code{"(other)"}, or \code{NA} when no level was pooled
+#'         (categorical only)}
 #'       \item{\code{converged}}{Logical indicating algorithm convergence}
 #'       \item{\code{iterations}}{Integer count of optimization iterations}
 #'     }
 #'   }
 #'   \item{\code{summary}}{Data frame with one row per feature containing:
 #'     \code{feature} (name), \code{type} (numerical/categorical),
-#'     \code{algorithm} (used), \code{n_bins} (count), \code{total_iv} (sum),
-#'     \code{error} (logical flag)}
+#'     \code{algorithm} (used), \code{n_bins} (count, the missing-value bin
+#'     included), \code{total_iv} (sum), \code{converged},
+#'     \code{iterations}, \code{error} (logical flag), \code{n_obs} (rows),
+#'     \code{n_na} (missing values) and \code{na_pct} (share of missing
+#'     values, \code{n_na / n_obs})}
 #'   \item{\code{target}}{Name of the target column}
 #'   \item{\code{target_type}}{Detected type: \code{"binary"} or \code{"multinomial"}}
 #'   \item{\code{event_level}}{Label of the event of a binary target (the
@@ -207,6 +218,40 @@
 #' }
 #' }
 #'
+#' \subsection{Missing values}{
+#'
+#' Missing values never reach the binning engine. \code{NA} and \code{NaN},
+#' and for categorical features also the level \code{"NA"} (with a warning
+#' naming the feature), are set aside, and the engine bins the other rows.
+#' When a feature has missing values, they form one more bin, labeled
+#' \code{"NA"}, placed last and flagged by \code{is_na_bin}. It is never
+#' merged with another bin, its WoE uses the smoothing of
+#' \code{control.obwoe(woe_smoothing = )} with the event and non-event
+#' totals of all rows, and \code{cutpoints} hold only the interval
+#' boundaries. \code{\link{obwoe_apply}}, \code{\link{obwoe_sql}},
+#' \code{\link{step_obwoe}} and \code{\link{obwoe_scorecard}} score missing
+#' values with that bin. The SQL of \code{obwoe_sql()} reads \code{NULL} as
+#' missing; a \code{NaN} stored in a database column is not \code{NULL}
+#' (except where the database stores it as \code{NULL}, as SQLite does), so
+#' convert it to \code{NULL} before scoring. A feature without missing values
+#' at fit time has no such bin; missing values met at scoring time then get
+#' \code{na_woe}, with a warning.
+#' }
+#'
+#' \subsection{Rare levels and sample size}{
+#'
+#' Levels of a categorical feature with fewer than
+#' \code{control.obwoe(min_level_count = )} non-missing rows (default 20) are
+#' pooled into one level, \code{"(other)"}, before the engine runs, and take
+#' part in the search as one level. The result lists them in
+#' \code{pooled_levels}; at scoring time they, and levels never seen, go to
+#' the bin that holds \code{"(other)"}. When fewer than two distinct levels
+#' remain, the feature is reported with one bin (plus the missing-value bin)
+#' and a warning. \code{obwoe()} also warns when the events or non-events
+#' are fewer than \code{5 * max_bins}, and when a categorical feature has more
+#' than \code{max(50, n / 20)} levels.
+#' }
+#'
 #' \subsection{Monotonic trend and engine arguments}{
 #'
 #' \code{control.obwoe(monotonic_trend = )} requests a shape of the WoE
@@ -250,7 +295,10 @@
 #' The package grades IV with the usual rule-of-thumb bands. The cut-offs 0.02,
 #' 0.10 and 0.30 are usually credited to Siddiqi (2006); the top band is a common
 #' extension that Navas-Palencia (2020, Table 3) labels "over-prediction". The
-#' bands are conventions, not statistical tests.
+#' bands are conventions, not statistical tests. IV is computed in sample:
+#' it grows with the number of bins and, for categorical features, with the
+#' number of levels, so it overstates the predictive value of fine partitions
+#' and high-cardinality features. Check them on held-out data.
 #' \tabular{ll}{
 #'   \strong{IV Range} \tab \strong{Predictive Power} \cr
 #'   < 0.02 \tab Unpredictive \cr
@@ -551,34 +599,88 @@ obwoe <- function(data,
     converged = logical(),
     iterations = integer(),
     error = logical(),
+    n_obs = integer(),
+    n_na = integer(),
+    na_pct = numeric(),
     stringsAsFactors = FALSE
   )
 
+  min_level_count <- .ob_control_value(control, "min_level_count")
+  woe_smoothing <- .ob_control_value(control, "woe_smoothing")
+  n_classes <- length(tgt$levels)
+  # Engines for multinomial targets report WoE and IV as bins x classes
+  # matrices, also when the target has two classes.
+  algo_info <- .get_algorithm_registry()[[algorithm]]
+  multi_out <- identical(target_type, "multinomial") ||
+    isTRUE(algo_info$multinomial)
+  # A single-level categorical feature gets one bin only where the algorithm
+  # could bin it; otherwise the dispatcher reports the incompatibility.
+  single_ok <- isTRUE(algo_info$categorical) &&
+    (!identical(target_type, "multinomial") || isTRUE(algo_info$multinomial))
+  n_rows <- length(target_vec)
+  many_levels <- integer(0)
+  single_bin <- stats::setNames(character(0), character(0))
+
   for (feat_i in seq_along(feature)) {
     col <- feature[feat_i]
-    feat_vec <- data[[col]]
-
     feat_type <- feat_types[feat_i]
 
+    # Missing values (and the literal level "NA") never reach the engine;
+    # rare levels of a categorical feature are pooled before it does.
+    prep <- .ob_prepare_feature(data[[col]], feat_type, min_level_count)
+    if (prep$literal_na) {
+      .ob_warn(sprintf(
+        "Feature '%s': the level \"NA\" is treated as a missing value.", col
+      ), "obwoe_literal_na")
+    }
+    if (feat_type == "categorical" &&
+      prep$n_levels > max(50, n_rows / 20)) {
+      many_levels[col] <- prep$n_levels
+    }
+    y_obs <- target_vec[!prep$miss]
+    n_distinct <- length(unique(prep$x))
+
     # Route to appropriate function
-    result <- tryCatch(
-      {
-        .dispatch_algorithm(
-          feat_type = feat_type,
-          algorithm = algorithm,
-          target_vec = target_vec,
-          feat_vec = feat_vec,
-          min_bins = min_bins,
-          max_bins = max_bins,
-          control = control,
-          target_type = target_type,
-          algorithm_args = algorithm_args
-        )
-      },
-      error = function(e) {
-        list(error = e$message)
+    result <- if (length(prep$x) == 0L) {
+      list(error = "The feature has no non-missing values.")
+    } else if (feat_type == "categorical" && n_distinct < 2L && single_ok) {
+      # Cause: one level in the data, or one level left after pooling.
+      single_bin[col] <- if (prep$n_levels < 2L) "data" else "pooled"
+      .ob_single_bin(prep$x[1L], y_obs, multi_out, n_classes)
+    } else {
+      tryCatch(
+        {
+          .dispatch_algorithm(
+            feat_type = feat_type,
+            algorithm = algorithm,
+            target_vec = y_obs,
+            feat_vec = prep$x,
+            min_bins = min_bins,
+            max_bins = max_bins,
+            control = control,
+            target_type = target_type,
+            algorithm_args = algorithm_args
+          )
+        },
+        error = function(e) {
+          list(error = e$message)
+        }
+      )
+    }
+
+    has_error <- !is.null(result$error)
+    if (!has_error) {
+      result <- .ob_add_na_bin(
+        result, target_vec[prep$miss], target_vec, multi_out, n_classes,
+        woe_smoothing,
+        all_bins = isTRUE(result$single_bin)
+      )
+      result$single_bin <- NULL
+      if (feat_type == "categorical") {
+        result$pooled_levels <- prep$pooled_levels
+        result$other_label <- prep$other_label
       }
-    )
+    }
 
     # Add metadata
     result$feature <- col
@@ -586,9 +688,6 @@ obwoe <- function(data,
     result$algorithm <- algorithm
 
     results[[col]] <- result
-
-    # Build summary row
-    has_error <- !is.null(result$error)
 
     # Calculate total_iv, in decreasing order of preference:
     #   1. the scalar `total_iv` the algorithm reported;
@@ -617,6 +716,7 @@ obwoe <- function(data,
       }
     }
 
+    n_na <- sum(prep$miss)
     summary_rows[[feat_i]] <- data.frame(
       feature = col,
       type = feat_type,
@@ -626,9 +726,18 @@ obwoe <- function(data,
       converged = if (!has_error && !is.null(result$converged)) result$converged else NA,
       iterations = if (!has_error && !is.null(result$iterations)) result$iterations else NA_integer_,
       error = has_error,
+      n_obs = n_rows,
+      n_na = n_na,
+      na_pct = if (n_rows > 0L) n_na / n_rows else NA_real_,
       stringsAsFactors = FALSE
     )
   }
+
+  .ob_sample_warnings(
+    target_vec, target_type, max_bins, many_levels, single_bin,
+    min_level_count
+  )
+
   # The empty template goes first, exactly as the incremental rbind() used to
   # start from it, so the stacked table keeps the same columns and types.
   summary_data <- do.call(rbind, c(list(summary_data), summary_rows))
@@ -960,6 +1069,441 @@ obwoe <- function(data,
     return(k)
   }
   NA_integer_
+}
+
+
+#' Split a feature into the values the engine sees and the missing rows
+#'
+#' @param x The raw feature column.
+#' @param feat_type \code{"numerical"} or \code{"categorical"}.
+#' @param min_level_count Levels of a categorical feature with fewer
+#'   non-missing rows than this are pooled; \code{0} disables pooling.
+#'
+#' @details
+#' \code{NA} and \code{NaN} are missing. For a categorical feature the
+#' literal level \code{"NA"} is missing as well, so that it cannot be grouped
+#' with other levels. Pooled levels are replaced by one label,
+#' \code{"(other)"}, or \code{"(other).1"}, \code{"(other).2"}, ... when a
+#' real level already has that label.
+#'
+#' @return A list with \code{x} (non-missing values, character for a
+#'   categorical feature), \code{miss} (logical, one per row),
+#'   \code{literal_na} (was the level \code{"NA"} present?), \code{n_levels}
+#'   (distinct non-missing levels before pooling), \code{pooled_levels} and
+#'   \code{other_label} (\code{NA} when nothing was pooled).
+#' @keywords internal
+#' @noRd
+.ob_prepare_feature <- function(x, feat_type, min_level_count = 0L) {
+  if (feat_type == "numerical") {
+    x <- as.numeric(x)
+    miss <- is.na(x)
+    return(list(
+      x = x[!miss], miss = miss, literal_na = FALSE, n_levels = NA_integer_,
+      pooled_levels = character(0), other_label = NA_character_
+    ))
+  }
+  xc <- as.character(x)
+  literal <- !is.na(xc) & xc == "NA"
+  miss <- is.na(xc) | literal
+  xs <- xc[!miss]
+  lev <- unique(xs)
+  n_lev <- tabulate(match(xs, lev), length(lev))
+
+  pooled <- character(0)
+  other <- NA_character_
+  rare <- n_lev < min_level_count
+  if (any(rare)) {
+    pooled <- sort(lev[rare], method = "radix")
+    other <- .ob_other_label(lev)
+    xs[xs %in% pooled] <- other
+  }
+  list(
+    x = xs, miss = miss, literal_na = any(literal), n_levels = length(lev),
+    pooled_levels = pooled, other_label = other
+  )
+}
+
+
+# Label of the pooled rare levels: "(other)", with a numeric suffix when a
+# real level already uses it.
+.ob_other_label <- function(levels) {
+  label <- "(other)"
+  i <- 0L
+  while (label %in% levels) {
+    i <- i + 1L
+    label <- paste0("(other).", i)
+  }
+  label
+}
+
+
+#' WoE and IV of the reporting convention
+#'
+#' @param b,g Event and non-event counts of the bins to evaluate.
+#' @param a Smoothing constant (\code{woe_smoothing}).
+#' @param B,G Event and non-event totals of the feature.
+#' @param J Number of bins of the feature, the missing-value bin included.
+#'
+#' @details
+#' \eqn{p = (b + a)/(B + aJ)}, \eqn{q = (g + a)/(G + aJ)},
+#' \eqn{WoE = \log(p/q)}, \eqn{IV = (p - q) WoE}. With \code{a = 0} a bin
+#' without events or without non-events has \code{NA} WoE and IV.
+#'
+#' @return A list with numeric vectors \code{woe} and \code{iv}.
+#' @keywords internal
+#' @noRd
+.ob_woe_iv <- function(b, g, a, B = sum(b), G = sum(g), J = length(b)) {
+  b <- as.numeric(b)
+  g <- as.numeric(g)
+  p <- (b + a) / (B + a * J)
+  q <- (g + a) / (G + a * J)
+  woe <- log(p / q)
+  iv <- (p - q) * woe
+  if (a == 0) {
+    undefined <- b == 0 | g == 0
+    woe[undefined] <- NA_real_
+    iv[undefined] <- NA_real_
+  }
+  list(woe = woe, iv = iv)
+}
+
+
+#' One-bin result for a categorical feature with a single level
+#'
+#' @param label The only level left after pooling.
+#' @param y Target codes of the non-missing rows.
+#' @param multi Report bins x classes matrices (multinomial engines)?
+#' @param n_classes Number of target classes.
+#'
+#' @return An engine-like result with one bin; WoE and IV are filled in by
+#'   \code{.ob_add_na_bin(all_bins = TRUE)}.
+#' @keywords internal
+#' @noRd
+.ob_single_bin <- function(label, y, multi, n_classes) {
+  out <- list(
+    id = 1L, bin = label, woe = 0, iv = 0, count = length(y),
+    converged = TRUE, iterations = 0L, single_bin = TRUE
+  )
+  if (multi) {
+    # Same shapes as the multinomial engine: matrices and a per-class total.
+    out$class_counts <- matrix(tabulate(y + 1L, n_classes), nrow = 1L)
+    out$woe <- matrix(0, 1L, n_classes)
+    out$iv <- matrix(0, 1L, n_classes)
+    out$total_iv <- rep(0, n_classes)
+  } else {
+    out$count_pos <- sum(y == 1L)
+    out$count_neg <- sum(y == 0L)
+  }
+  out
+}
+
+
+# Per-bin fields of engine results: vectors, and matrices with one row per bin.
+.ob_bin_vector_fields <- function() {
+  c(
+    "id", "bin", "woe", "iv", "count", "count_pos", "count_neg",
+    "event_rate", "rate", "divergence", "woe_se", "woe_lower", "woe_upper",
+    "bin_lower", "bin_upper", "centroids"
+  )
+}
+
+
+#' Append the missing-value bin to an engine result
+#'
+#' @param result Engine result for the non-missing rows.
+#' @param y_miss Target codes of the missing rows.
+#' @param y_all Target codes of all rows.
+#' @param multi Bins x classes matrices (multinomial engines)?
+#' @param n_classes Number of target classes.
+#' @param a Smoothing constant (\code{woe_smoothing}).
+#' @param all_bins Compute WoE and IV of every bin, not only of the
+#'   missing-value bin.
+#'
+#' @details
+#' When there are missing rows, one bin labeled \code{"NA"} is appended last
+#' with their counts. Its WoE and IV follow the reporting convention with
+#' \eqn{J} counting it and the totals \eqn{B}, \eqn{G} taken over all rows
+#' (one class against the rest for a multinomial target). \code{is_na_bin}
+#' flags it and is added in every case. \code{cutpoints} is left unchanged.
+#'
+#' @return The result with the bin appended and \code{total_iv} updated.
+#' @keywords internal
+#' @noRd
+.ob_add_na_bin <- function(result, y_miss, y_all, multi, n_classes,
+                           a, all_bins = FALSE) {
+  J0 <- length(result$bin)
+  has_na <- length(y_miss) > 0L
+  result$is_na_bin <- c(rep(FALSE, J0), if (has_na) TRUE)
+  if (!has_na && !all_bins) {
+    return(result)
+  }
+  J <- J0 + has_na
+  multi <- isTRUE(multi) || is.matrix(result$woe)
+
+  if (multi) {
+    cc_na <- tabulate(y_miss + 1L, n_classes)
+    cc <- rbind(as.matrix(result$class_counts), if (has_na) cc_na)
+    tot <- tabulate(y_all + 1L, n_classes)
+    N <- length(y_all)
+    rows <- if (all_bins) seq_len(J) else J
+    woe_na <- matrix(NA_real_, length(rows), n_classes)
+    iv_na <- woe_na
+    for (k in seq_len(n_classes)) {
+      n_j <- rowSums(cc)[rows]
+      w <- .ob_woe_iv(cc[rows, k], n_j - cc[rows, k], a,
+        B = tot[k], G = N - tot[k], J = J
+      )
+      woe_na[, k] <- w$woe
+      iv_na[, k] <- w$iv
+    }
+  } else {
+    b_na <- sum(y_miss == 1L)
+    g_na <- sum(y_miss == 0L)
+    b <- c(result$count_pos, if (has_na) b_na)
+    g <- c(result$count_neg, if (has_na) g_na)
+    rows <- if (all_bins) seq_len(J) else J
+    w <- .ob_woe_iv(b[rows], g[rows], a,
+      B = sum(y_all == 1L), G = sum(y_all == 0L), J = J
+    )
+  }
+
+  if (has_na) {
+    n_na <- length(y_miss)
+    for (f in intersect(.ob_bin_vector_fields(), names(result))) {
+      v <- result[[f]]
+      if (is.matrix(v) || length(v) != J0) next
+      add <- switch(f,
+        id = if (J0 > 0L) max(v) + 1L else 1L,
+        bin = "NA",
+        count = n_na,
+        count_pos = b_na,
+        count_neg = g_na,
+        event_rate = ,
+        rate = if (multi) NA_real_ else b_na / n_na,
+        NA
+      )
+      result[[f]] <- c(v, add)
+    }
+    if (multi) {
+      result$class_counts <- cc
+      if (!is.null(result$class_rates)) {
+        result$class_rates <- rbind(
+          as.matrix(result$class_rates), cc_na / n_na
+        )
+      }
+      result$woe <- rbind(as.matrix(result$woe), rep(NA_real_, n_classes))
+      result$iv <- rbind(as.matrix(result$iv), rep(NA_real_, n_classes))
+    }
+  }
+
+  if (multi) {
+    result$woe[rows, ] <- woe_na
+    result$iv[rows, ] <- iv_na
+    result$total_iv <- if (length(result$total_iv) == n_classes) {
+      colSums(result$iv)
+    } else {
+      sum(result$iv)
+    }
+  } else {
+    result$woe[rows] <- w$woe
+    result$iv[rows] <- w$iv
+    result$total_iv <- sum(result$iv)
+  }
+  result
+}
+
+
+#' Sample-size, cardinality and single-bin warnings of one obwoe() call
+#'
+#' @param y Target codes of all rows.
+#' @param target_type \code{"binary"} or \code{"multinomial"}.
+#' @param max_bins Requested maximum number of bins.
+#' @param many_levels Named integer vector: level counts of the categorical
+#'   features above the cardinality threshold.
+#' @param single_bin Character vector named by the features reported with a
+#'   single bin: \code{"data"} when the data hold one non-missing level,
+#'   \code{"pooled"} when one level is left after pooling.
+#' @param min_level_count The pooling threshold in use.
+#'
+#' @return \code{NULL}, invisibly. Each warning is a condition of class
+#'   \code{"obwoe_few_events"}, \code{"obwoe_many_levels"} (field
+#'   \code{levels}) or \code{"obwoe_single_bin"} (field \code{features}), so
+#'   a caller can collect and re-raise them.
+#' @keywords internal
+#' @noRd
+.ob_sample_warnings <- function(y, target_type, max_bins, many_levels,
+                                single_bin, min_level_count) {
+  if (identical(target_type, "binary")) {
+    B <- sum(y == 1L)
+    G <- sum(y == 0L)
+    if (min(B, G) < 5 * max_bins) {
+      .ob_warn(sprintf(
+        paste(
+          "Few events for the requested number of bins (events = %d,",
+          "non-events = %d, max_bins = %d); information values will be unstable."
+        ),
+        B, G, as.integer(max_bins)
+      ), "obwoe_few_events")
+    }
+  }
+  if (length(many_levels) == 1L) {
+    .ob_warn(sprintf(
+      paste(
+        "Feature '%s' has %d levels; in-sample IV overstates its predictive",
+        "value. Check it on held-out data."
+      ),
+      names(many_levels), many_levels
+    ), "obwoe_many_levels", levels = many_levels)
+  } else if (length(many_levels) > 1L) {
+    .ob_warn(sprintf(
+      paste(
+        "Features %s have many levels; in-sample IV overstates their",
+        "predictive value. Check them on held-out data."
+      ),
+      paste(sprintf("'%s' (%d levels)", names(many_levels), many_levels),
+        collapse = ", "
+      )
+    ), "obwoe_many_levels", levels = many_levels)
+  }
+  one <- names(single_bin)[single_bin == "data"]
+  if (length(one) > 0L) {
+    .ob_warn(sprintf(
+      "One distinct non-missing level; reported with a single bin: %s.",
+      paste(one, collapse = ", ")
+    ), "obwoe_single_bin", features = single_bin[one])
+  }
+  pooled <- names(single_bin)[single_bin == "pooled"]
+  if (length(pooled) > 0L) {
+    .ob_warn(sprintf(
+      paste(
+        "Fewer than two distinct non-missing levels remain after pooling",
+        "levels with fewer than %d rows; reported with a single bin: %s."
+      ),
+      as.integer(min_level_count), paste(pooled, collapse = ", ")
+    ), "obwoe_single_bin", features = single_bin[pooled])
+  }
+  invisible(NULL)
+}
+
+
+# Warning with an extra condition class, so callers can catch it by class;
+# `...` adds data fields to the condition.
+.ob_warn <- function(text, class, ...) {
+  cond <- structure(
+    class = c(class, "warning", "condition"),
+    list(message = text, call = NULL, ...)
+  )
+  warning(cond)
+}
+
+
+#' Missing-value bin and pooled-level bin of a fitted feature
+#'
+#' @param res One feature of an \code{obwoe} object, or a stored
+#'   \code{step_obwoe} result.
+#' @param sep Separator of merged categorical bin labels.
+#'
+#' @details
+#' Results that carry \code{is_na_bin} are "flagged": their missing-value bin
+#' is the one it marks, and their pooled-level bin is the bin whose
+#' categories include \code{other_label}. Results without the field use the
+#' label-based rules of the scoring functions.
+#'
+#' @return A list with \code{flagged} (logical), \code{na} and \code{other}
+#'   (bin indices, \code{NA} when absent).
+#' @keywords internal
+#' @noRd
+.ob_special_bins <- function(res, sep) {
+  flag <- res$is_na_bin
+  if (is.null(flag) || length(flag) != length(res$bin)) {
+    return(list(flagged = FALSE, na = NA_integer_, other = NA_integer_))
+  }
+  flag <- as.logical(flag)
+  na <- which(flag)
+  na <- if (length(na) > 0L) na[1L] else NA_integer_
+  other <- NA_integer_
+  lab <- res$other_label
+  if (identical(res$type, "categorical") && length(lab) == 1L && !is.na(lab)) {
+    parts <- .ob_split_categories(res$bin, sep)
+    hit <- which(!flag & vapply(parts, function(p) lab %in% p, logical(1)))
+    if (length(hit) > 0L) other <- hit[1L]
+  }
+  list(flagged = TRUE, na = na, other = other)
+}
+
+
+#' Bins and WoE of new values for a flagged fitted feature
+#'
+#' @param res One flagged feature result (see \code{.ob_special_bins()}).
+#' @param vals The values to score.
+#' @param sep Separator of merged categorical bin labels.
+#' @param na_woe WoE for a missing value when there is no missing-value bin.
+#' @param unseen_woe WoE for a category in no bin when there is no
+#'   pooled-level bin.
+#'
+#' @details
+#' Numerical values map to the intervals \code{(lower, upper]} of the cut
+#' points. Categorical values map to the bin listing them; a category in no
+#' bin (pooled at fit time or unseen) maps to the pooled-level bin. Missing
+#' values, and the categorical level \code{"NA"}, map to the missing-value
+#' bin.
+#'
+#' @return A list with \code{bin}, \code{woe} and \code{n_na_fallback} (rows
+#'   scored at \code{na_woe}), or \code{NULL} when the cut points do not
+#'   match the bins.
+#' @keywords internal
+#' @noRd
+.ob_map_flagged <- function(res, vals, sep, na_woe, unseen_woe) {
+  sp <- .ob_special_bins(res, sep)
+  bins <- as.character(res$bin)
+  woe <- as.numeric(res$woe)
+  keep <- if (is.na(sp$na)) seq_along(bins) else seq_along(bins)[-sp$na]
+
+  if (identical(res$type, "numerical")) {
+    v <- if (is.factor(vals)) as.numeric(as.character(vals)) else as.numeric(vals)
+    miss <- is.na(v)
+    cp <- res$cutpoints
+    cp <- if (is.null(cp)) numeric(0) else sort(unique(as.numeric(cp)))
+    if (length(cp) + 1L != length(keep)) {
+      return(NULL)
+    }
+    idx <- keep[findInterval(v, cp, left.open = TRUE) + 1L]
+    unseen <- rep(FALSE, length(v))
+  } else {
+    x <- as.character(vals)
+    miss <- is.na(x) | x == "NA"
+    parts <- .ob_split_categories(bins, sep)
+    parts[setdiff(seq_along(bins), keep)] <- list(character(0))
+    keys <- unlist(parts, use.names = FALSE)
+    owner <- rep.int(seq_along(bins), lengths(parts))
+    first <- !duplicated(keys)
+    idx <- owner[first][match(x, keys[first])]
+    idx[miss] <- NA_integer_
+    unseen <- !miss & is.na(idx)
+    if (!is.na(sp$other)) idx[unseen] <- sp$other
+  }
+  if (!is.na(sp$na)) idx[miss] <- sp$na
+
+  out_woe <- woe[idx]
+  out_woe[is.na(idx) & miss] <- as.numeric(na_woe)
+  out_woe[is.na(idx) & unseen] <- as.numeric(unseen_woe)
+  list(
+    bin = bins[idx], woe = out_woe,
+    n_na_fallback = sum(miss & is.na(idx))
+  )
+}
+
+
+# Warning for missing values scored at na_woe, one per call.
+.ob_warn_na_fallback <- function(n_na, na_woe) {
+  n_na <- n_na[n_na > 0L]
+  if (length(n_na) == 0L) {
+    return(invisible(NULL))
+  }
+  .ob_warn(sprintf(
+    "NA values in features without a missing-value bin were scored at na_woe = %s: %s.",
+    format(na_woe), paste(sprintf("%s (%d rows)", names(n_na), n_na), collapse = ", ")
+  ), "obwoe_na_fallback")
 }
 
 
@@ -2338,12 +2882,17 @@ plot.obwoe <- function(x, type = c("iv", "woe", "bins"),
 #' @param keep_original Logical. If \code{TRUE} (default), include the original
 #'   feature columns in the output. If \code{FALSE}, only bin and WoE columns
 #'   are returned.
-#' @param na_woe Numeric value to assign when an observation cannot be mapped
-#'   to a bin (e.g., new categories not seen during training), \strong{and}
-#'   as the fallback for a missing (\code{NA}) categorical value when the
-#'   binner built no dedicated missing-value bin. Default is 0. When a
-#'   missing-value bin \emph{was} fitted (see Details), \code{NA} inputs get
-#'   that bin's WoE instead of \code{na_woe}.
+#' @param na_woe Numeric value given to a missing value (\code{NA}, and the
+#'   level \code{"NA"} of a categorical feature) of a feature that has no
+#'   missing-value bin. Default is 0. A warning reports the features and the
+#'   number of rows scored this way. Features fitted with missing values
+#'   have a bin labeled \code{"NA"}, and missing values get its WoE.
+#' @param unseen_woe Numeric value given to a category that is in no fitted
+#'   bin (a level not seen at fit time) when the feature has no bin holding
+#'   the pooled rare levels. Default is 0. When that bin exists (see
+#'   \code{min_level_count} in \code{\link{control.obwoe}}), unseen and
+#'   pooled levels get its WoE. For a fitted object without the
+#'   \code{is_na_bin} column, unseen categories get \code{na_woe}.
 #'
 #' @return A \code{data.frame} containing:
 #' \describe{
@@ -2358,26 +2907,29 @@ plot.obwoe <- function(x, type = c("iv", "woe", "bins"),
 #'
 #' \strong{Numerical Features}:
 #' Observations are assigned to bins based on cutpoints stored in the
-#' \code{obwoe} object. The \code{cut()} function is used with intervals
-#' \eqn{(a_i, a_{i+1}]} where \eqn{a_0 = -\infty} and \eqn{a_k = +\infty}.
-#' When the binner reserved a trailing bin labelled \code{"NA"} for missing
-#' values (as \code{\link{ob_numerical_udt}} does), missing values are
-#' assigned to that bin; otherwise they get \code{na_woe}.
+#' \code{obwoe} object, with intervals \eqn{(a_i, a_{i+1}]} where
+#' \eqn{a_0 = -\infty} and \eqn{a_k = +\infty}.
 #'
 #' \strong{Categorical Features}:
-#' Categories are matched directly to bin labels. Categories not seen
-#' during training are assigned \code{NA} for bin and \code{na_woe} for WoE.
+#' Categories are matched directly to bin labels. A category in no bin
+#' (a level pooled at fit time or one never seen) is assigned to the bin
+#' that holds the pooled label \code{"(other)"} when there is one, and gets
+#' \code{unseen_woe} with bin \code{NA} otherwise.
 #'
-#' A missing (\code{NA}) categorical value is routed to whichever fitted bin
-#' represents missing values, if the binner built one -- categorical
-#' algorithms (e.g. \code{\link{ob_categorical_jedi}}) map \code{NA} to the
-#' token \code{"NA"} before fitting, so a bin containing that token (alone or
-#' merged with other categories) is treated as the missing-value bin, exactly
-#' as \code{\link{obwoe_sql}}'s \code{null_to_na_bin = TRUE} default does for
-#' \code{IS NULL}. \code{na_woe} is used for \code{NA} only when no such bin
-#' exists. \strong{This changed in 1.13.1}: earlier versions always returned
-#' \code{na_woe} for \code{NA}, ignoring any fitted missing-value bin, which
-#' disagreed with the generated SQL.
+#' \strong{Missing values}:
+#' \code{NA} (and \code{NaN}; for categorical features also the level
+#' \code{"NA"}) is assigned to the missing-value bin, labeled \code{"NA"},
+#' when the feature had missing values at fit time, and gets \code{na_woe}
+#' with bin \code{NA} otherwise. \code{\link{step_obwoe}} follows the same
+#' rules, and so does \code{\link{obwoe_sql}} for \code{NULL}: in a database
+#' a floating-point \code{NaN} is not \code{NULL}, so it reaches the
+#' missing-value bin only where the database stores it as \code{NULL} (as
+#' SQLite does). Convert \code{NaN} to \code{NULL} before scoring elsewhere.
+#'
+#' For a fitted object without the \code{is_na_bin} column, a missing value
+#' goes to a trailing numerical bin labeled \code{"NA"}, or to the first
+#' categorical bin holding \code{"NA"}, \code{"Missing"} or \code{""}, and
+#' gets \code{na_woe} when there is none.
 #' }
 #'
 #' \subsection{Production Deployment}{
@@ -2449,10 +3001,17 @@ obwoe_apply <- function(data,
                         suffix_bin = "_bin",
                         suffix_woe = "_woe",
                         keep_original = TRUE,
-                        na_woe = 0) {
+                        na_woe = 0,
+                        unseen_woe = 0) {
   # Validate inputs
   if (!is.data.frame(data)) {
     stop("'data' must be a data.frame.")
+  }
+  if (!is.numeric(na_woe) || length(na_woe) != 1L || is.na(na_woe)) {
+    stop("'na_woe' must be a single number.")
+  }
+  if (!is.numeric(unseen_woe) || length(unseen_woe) != 1L || is.na(unseen_woe)) {
+    stop("'unseen_woe' must be a single number.")
   }
 
   if (!inherits(obj, "obwoe")) {
@@ -2517,6 +3076,9 @@ obwoe_apply <- function(data,
     result[[target_name]] <- data[[target_name]]
   }
 
+  # Rows scored at na_woe because their feature has no missing-value bin.
+  na_fallback <- integer(0)
+
   # Process each feature
   for (feat in available) {
     res <- obj$results[[feat]]
@@ -2536,6 +3098,17 @@ obwoe_apply <- function(data,
 
     bin_col <- paste0(feat, suffix_bin)
     woe_col <- paste0(feat, suffix_woe)
+
+    # Results that flag their missing-value bin share one mapping with bake().
+    mapped <- if (.ob_special_bins(res, bin_separator)$flagged) {
+      .ob_map_flagged(res, feat_vec, bin_separator, na_woe, unseen_woe)
+    }
+    if (!is.null(mapped)) {
+      result[[bin_col]] <- mapped$bin
+      result[[woe_col]] <- mapped$woe
+      na_fallback[feat] <- mapped$n_na_fallback
+      next
+    }
 
     if (feat_type == "numerical") {
       # Numerical: use cutpoints
@@ -2640,6 +3213,8 @@ obwoe_apply <- function(data,
         mapped_woe <- result[[woe_col]]
         mapped_woe[is_missing] <- na_num_woe
         result[[woe_col]] <- mapped_woe
+      } else if (length(cutpoints) > 0L) {
+        na_fallback[feat] <- sum(is.na(feat_vec))
       }
     } else {
       # Categorical: direct mapping
@@ -2694,12 +3269,16 @@ obwoe_apply <- function(data,
       if (length(na_hit) > 0L && any(is_missing)) {
         mapped_bin[is_missing] <- bin_labels[na_hit[1L]]
         mapped_woe[is_missing] <- as.numeric(woe_vals[na_hit[1L]])
+      } else {
+        na_fallback[feat] <- sum(is_missing)
       }
 
       result[[bin_col]] <- mapped_bin
       result[[woe_col]] <- mapped_woe
     }
   }
+
+  .ob_warn_na_fallback(na_fallback, na_woe)
 
   return(result)
 }

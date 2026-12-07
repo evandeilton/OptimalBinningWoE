@@ -51,11 +51,14 @@ test_that(".ob_split_categories inverts the join, empty pieces included", {
 
 test_that("obwoe_apply categorical lookup matches the per-row reference", {
   df <- cat_data()
-  fit <- obwoe(df, "target", algorithm = "cm", max_bins = 4)
+  expect_warning(
+    fit <- obwoe(df, "target", algorithm = "cm", max_bins = 4),
+    "the level \"NA\" is treated as a missing value"
+  )
   expect_false(fit$summary$error)
   nd <- df[1:300, ]
   nd$v[1:3] <- c("UNSEEN", NA, "NA")
-  out <- obwoe_apply(nd, fit, na_woe = -7)
+  out <- obwoe_apply(nd, fit, na_woe = -7, unseen_woe = -7)
   ref <- ref_apply_cat(nd$v, fit$results$v$bin, fit$results$v$woe, na_woe = -7)
   expect_identical(out$v_bin, ref$bin)
   expect_identical(out$v_woe, ref$woe)
@@ -65,7 +68,10 @@ test_that("obwoe_apply categorical lookup matches the per-row reference", {
 
 test_that("a category listed in two bins resolves to the first bin, as in SQL", {
   df <- cat_data(seed = 2)
-  fit <- obwoe(df, "target", algorithm = "cm", max_bins = 3)
+  expect_warning(
+    fit <- obwoe(df, "target", algorithm = "cm", max_bins = 3),
+    "the level \"NA\" is treated as a missing value"
+  )
   r <- fit$results$v
   k <- length(r$bin)
   expect_gte(k, 2L)
@@ -149,7 +155,8 @@ test_that("obwoe() summary has one typed row per feature", {
     vapply(s, class, ""),
     c(feature = "character", type = "character", algorithm = "character",
       n_bins = "integer", total_iv = "numeric", converged = "logical",
-      iterations = "integer", error = "logical")
+      iterations = "integer", error = "logical", n_obs = "integer",
+      n_na = "integer", na_pct = "numeric")
   )
   expect_identical(.row_names_info(s), -4L)
   # errors are recorded as rows, not dropped
@@ -285,7 +292,10 @@ test_that("apply and bake agree on numerical bins, including cut points", {
   fit <- obwoe(df, "target", algorithm = "mob")
   cp <- fit$results$x$cutpoints
   nd <- data.frame(x = c(cp, cp + 1e-9, -Inf, Inf, NA))
-  ap <- obwoe_apply(nd, fit, na_woe = -5)
+  expect_warning(
+    ap <- obwoe_apply(nd, fit, na_woe = -5),
+    "scored at na_woe = -5: x \\(1 rows\\)"
+  )
   k <- findInterval(nd$x, cp, left.open = TRUE) + 1L
   expect_identical(ap$x_bin[1:(2 * length(cp) + 2)], fit$results$x$bin[k[1:(2 * length(cp) + 2)]])
   expect_identical(ap$x_woe[nrow(nd)], -5)
@@ -294,7 +304,11 @@ test_that("apply and bake agree on numerical bins, including cut points", {
   p <- recipes::prep(step_obwoe(recipes::recipe(target ~ x, data = dff), x,
     outcome = "target", algorithm = "mob", na_woe = -5, max_bins = 7
   ), training = dff)
-  expect_equal(recipes::bake(p, new_data = nd)$x, ap$x_woe)
+  expect_warning(
+    bk <- recipes::bake(p, new_data = nd),
+    "scored at na_woe = -5: x \\(1 rows\\)"
+  )
+  expect_equal(bk$x, ap$x_woe)
 })
 
 # ---------------------------------------------------------------------------
@@ -586,11 +600,17 @@ test_that("step_obwoe() argument checks, degenerate columns and print paths", {
   st$binning_results$a$woe <- 0.25
   nd <- d2[1:4, ]
   nd$a[2] <- NA
-  bb <- recipes::bake(st, new_data = tibble::as_tibble(nd))
+  expect_warning(
+    bb <- recipes::bake(st, new_data = tibble::as_tibble(nd)),
+    "scored at na_woe = 0: a \\(1 rows\\)"
+  )
   expect_identical(bb$a_woe, c(0.25, st$na_woe, 0.25, 0.25))
   expect_identical(bb$a_bin, c("(-Inf;+Inf)", NA, "(-Inf;+Inf)", "(-Inf;+Inf)"))
   st$binning_results$a$cutpoints <- NA_real_
-  bb <- recipes::bake(st, new_data = tibble::as_tibble(nd))
+  expect_warning(
+    bb <- recipes::bake(st, new_data = tibble::as_tibble(nd)),
+    "scored at na_woe = 0: a \\(1 rows\\)"
+  )
   expect_identical(bb$a_woe, c(0.25, st$na_woe, 0.25, 0.25))
   # output = "both" on the last column of the frame
   last <- d2[c("target", "a")]

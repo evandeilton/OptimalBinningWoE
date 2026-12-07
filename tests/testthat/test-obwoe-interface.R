@@ -408,9 +408,12 @@ test_that("obwoe_apply_20: Extreme numerical values handled", {
   )
 
   # Should not error, but may produce NAs
-  result <- tryCatch(
-    obwoe_apply(extreme_df, model),
-    error = function(e) NULL
+  expect_warning(
+    result <- tryCatch(
+      obwoe_apply(extreme_df, model),
+      error = function(e) NULL
+    ),
+    "income \\(1 rows\\), score \\(1 rows\\), balance \\(1 rows\\)"
   )
 
   if (!is.null(result)) {

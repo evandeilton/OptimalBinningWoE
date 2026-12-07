@@ -24,7 +24,8 @@ step_obwoe_new(
   event_level = "second",
   event_label = NULL,
   monotonic_trend = "engine",
-  algorithm_args = list()
+  algorithm_args = list(),
+  unseen_woe = 0
 )
 }
 \arguments{
@@ -109,10 +110,10 @@ when \code{output = "both"}. Default is \code{"_woe"}.}
 \item{suffix_bin}{Character string suffix appended to create bin column names
 when \code{output = "both"}. Default is \code{"_bin"}.}
 
-\item{na_woe}{Numeric value to assign to observations that cannot be mapped
-to a bin during \code{bake()}. This includes missing values (\code{NA}) and
-unseen categories not present in the training data. Default is 0, which
-represents neutral evidence (neither good nor bad).}
+\item{na_woe}{Numeric value given during \code{bake()} to a missing value
+of a variable that had no missing values in training, and so has no
+missing-value bin. Default is 0, which represents neutral evidence
+(neither good nor bad). \code{bake()} warns when it uses it.}
 
 \item{control}{A named list of additional control parameters passed to
 \code{\link{control.obwoe}}. These provide fine-grained control over
@@ -152,6 +153,10 @@ Not tunable.}
 \item{algorithm_args}{Named list of arguments of the engine function,
 forwarded by \code{\link{obwoe}(algorithm_args = )}; see there for the
 rules. Not tunable.}
+
+\item{unseen_woe}{Numeric value given during \code{bake()} to a category
+in no fitted bin when the variable has no bin holding the pooled rare
+levels. Default is 0.}
 }
 \value{
 A step_obwoe object.

@@ -10,7 +10,8 @@ obwoe_apply(
   suffix_bin = "_bin",
   suffix_woe = "_woe",
   keep_original = TRUE,
-  na_woe = 0
+  na_woe = 0,
+  unseen_woe = 0
 )
 }
 \arguments{
@@ -30,12 +31,18 @@ Default is \code{"_woe"}.}
 feature columns in the output. If \code{FALSE}, only bin and WoE columns
 are returned.}
 
-\item{na_woe}{Numeric value to assign when an observation cannot be mapped
-to a bin (e.g., new categories not seen during training), \strong{and}
-as the fallback for a missing (\code{NA}) categorical value when the
-binner built no dedicated missing-value bin. Default is 0. When a
-missing-value bin \emph{was} fitted (see Details), \code{NA} inputs get
-that bin's WoE instead of \code{na_woe}.}
+\item{na_woe}{Numeric value given to a missing value (\code{NA}, and the
+level \code{"NA"} of a categorical feature) of a feature that has no
+missing-value bin. Default is 0. A warning reports the features and the
+number of rows scored this way. Features fitted with missing values
+have a bin labeled \code{"NA"}, and missing values get its WoE.}
+
+\item{unseen_woe}{Numeric value given to a category that is in no fitted
+bin (a level not seen at fit time) when the feature has no bin holding
+the pooled rare levels. Default is 0. When that bin exists (see
+\code{min_level_count} in \code{\link{control.obwoe}}), unseen and
+pooled levels get its WoE. For a fitted object without the
+\code{is_na_bin} column, unseen categories get \code{na_woe}.}
 }
 \value{
 A \code{data.frame} containing:
@@ -57,26 +64,29 @@ observations to bins and maps them to their corresponding WoE values.
 
 \strong{Numerical Features}:
 Observations are assigned to bins based on cutpoints stored in the
-\code{obwoe} object. The \code{cut()} function is used with intervals
-\eqn{(a_i, a_{i+1}]} where \eqn{a_0 = -\infty} and \eqn{a_k = +\infty}.
-When the binner reserved a trailing bin labelled \code{"NA"} for missing
-values (as \code{\link{ob_numerical_udt}} does), missing values are
-assigned to that bin; otherwise they get \code{na_woe}.
+\code{obwoe} object, with intervals \eqn{(a_i, a_{i+1}]} where
+\eqn{a_0 = -\infty} and \eqn{a_k = +\infty}.
 
 \strong{Categorical Features}:
-Categories are matched directly to bin labels. Categories not seen
-during training are assigned \code{NA} for bin and \code{na_woe} for WoE.
+Categories are matched directly to bin labels. A category in no bin
+(a level pooled at fit time or one never seen) is assigned to the bin
+that holds the pooled label \code{"(other)"} when there is one, and gets
+\code{unseen_woe} with bin \code{NA} otherwise.
 
-A missing (\code{NA}) categorical value is routed to whichever fitted bin
-represents missing values, if the binner built one -- categorical
-algorithms (e.g. \code{\link{ob_categorical_jedi}}) map \code{NA} to the
-token \code{"NA"} before fitting, so a bin containing that token (alone or
-merged with other categories) is treated as the missing-value bin, exactly
-as \code{\link{obwoe_sql}}'s \code{null_to_na_bin = TRUE} default does for
-\code{IS NULL}. \code{na_woe} is used for \code{NA} only when no such bin
-exists. \strong{This changed in 1.13.1}: earlier versions always returned
-\code{na_woe} for \code{NA}, ignoring any fitted missing-value bin, which
-disagreed with the generated SQL.
+\strong{Missing values}:
+\code{NA} (and \code{NaN}; for categorical features also the level
+\code{"NA"}) is assigned to the missing-value bin, labeled \code{"NA"},
+when the feature had missing values at fit time, and gets \code{na_woe}
+with bin \code{NA} otherwise. \code{\link{step_obwoe}} follows the same
+rules, and so does \code{\link{obwoe_sql}} for \code{NULL}: in a database
+a floating-point \code{NaN} is not \code{NULL}, so it reaches the
+missing-value bin only where the database stores it as \code{NULL} (as
+SQLite does). Convert \code{NaN} to \code{NULL} before scoring elsewhere.
+
+For a fitted object without the \code{is_na_bin} column, a missing value
+goes to a trailing numerical bin labeled \code{"NA"}, or to the first
+categorical bin holding \code{"NA"}, \code{"Missing"} or \code{""}, and
+gets \code{na_woe} when there is none.
 }
 
 \subsection{Production Deployment}{

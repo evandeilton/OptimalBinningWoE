@@ -9,9 +9,20 @@
 # assignment, not as a string diff.
 # ===========================================================================#
 
+# German Credit with missing values in two numerical and two categorical
+# features, so the fitted bins include missing-value bins.
+german_with_na <- function() {
+  df <- german_credit()
+  set.seed(31)
+  for (f in c("duration", "amount", "purpose", "savings")) {
+    df[[f]][sample(nrow(df), 25)] <- NA
+  }
+  df
+}
+
 test_that("generated SQL reproduces the fitted bins on German Credit", {
   skip_if_no_german()
-  df <- german_credit()
+  df <- german_with_na()
   feats <- setdiff(names(df), "target")
 
   numeric_feats <- feats[vapply(feats, function(f) is.numeric(df[[f]]), logical(1))]
@@ -67,7 +78,7 @@ test_that("cascading and fully-bounded predicates agree exactly", {
 
 test_that("the WoE emitted by SQL equals the WoE applied in R", {
   skip_if_no_german()
-  df <- german_credit()
+  df <- german_with_na()
   feats <- setdiff(names(df), "target")
   model <- obwoe(df, target = "target", feature = feats, max_bins = 6)
 
@@ -296,14 +307,15 @@ test_that("awkward category names are matched exactly", {
 test_that("NULL never leaks into a comparison branch", {
   skip_if_no_german()
   df <- german_credit()
+  # Pooling off: no bin holds the pooled rare levels, so ELSE is unseen_value.
   model <- obwoe(df,
     target = "target", feature = c("duration", "purpose"),
-    max_bins = 5
+    max_bins = 5, control = control.obwoe(min_level_count = 0)
   )
 
   cases <- obwoe_sql(model,
     output = "woe", style = "case", comment = FALSE,
-    quote_identifiers = "never", na_value = -99
+    quote_identifiers = "never", na_value = -99, unseen_value = -99
   )
 
   # The IS NULL branch must be the first WHEN of every expression
@@ -442,7 +454,9 @@ test_that("assembly styles produce the expected statement shapes", {
   cs <- obwoe_sql(model, style = "case", comment = FALSE)
   expect_length(cs, 2L)
   expect_setequal(names(cs), c("duration_woe", "purpose_woe"))
-  expect_false(any(grepl(" AS ", cs)))
+  # No column alias; the only AS left is the cast of the "NA" level.
+  expect_false(any(grepl("END AS ", cs)))
+  expect_identical(lengths(regmatches(cs, gregexpr(" AS ", cs))), c(duration_woe = 0L, purpose_woe = 1L))
   expect_false(any(grepl("SELECT", cs)))
 })
 
@@ -772,9 +786,12 @@ test_that("obwoe_apply() reproduces obwoe_sql()'s IS NULL WoE for a real missing
   model2 <- obwoe(df2, target = "target", feature = "region", algorithm = "jedi")
   expect_false("NA" %in% model2$results$region$bin)
 
-  r_woe2 <- obwoe_apply(
-    data.frame(region = NA_character_, stringsAsFactors = FALSE),
-    model2, na_woe = -1.25
-  )$region_woe
+  expect_warning(
+    r_woe2 <- obwoe_apply(
+      data.frame(region = NA_character_, stringsAsFactors = FALSE),
+      model2, na_woe = -1.25
+    )$region_woe,
+    "scored at na_woe = -1.25: region \\(1 rows\\)"
+  )
   expect_equal(unname(r_woe2), -1.25)
 })

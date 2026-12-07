@@ -34,9 +34,10 @@ space at or above which two variables are treated as redundant. Default
 \item{n_groups}{Integer. Number of score bands in the gains and stability
 tables. Default \code{10}.}
 
-\item{na_woe}{Numeric. WoE given to a value that falls in no fitted bin —
-an unseen category, or a missing value where the binner built no missing
-bin. Default \code{0}, which is the population-average contribution.}
+\item{na_woe}{Numeric. WoE given to a value that falls in no fitted bin:
+a category in no bin of a feature without a bin of pooled rare levels,
+or a missing value of a feature without a missing-value bin. Default
+\code{0}, which is the population-average contribution.}
 
 \item{drop_negative}{Logical. Refit without any variable whose coefficient
 on WoE comes out negative? Default \code{TRUE}. A negative coefficient

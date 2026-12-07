@@ -141,27 +141,14 @@ c(dev = nrow(dev), oot = nrow(oot), predictors = length(predictors))
 c(dev_rate = mean(dev$default), oot_rate = mean(oot$default))
 ```
 
-## Missing values become levels
+## Missing values
 
-Binning treats a missing value as information, not as a gap to be filled. The
-convention throughout the package is a numeric sentinel and a character level,
-which the binner then places in its own bin — so "utilisation was not
-reported" gets its own WoE instead of borrowing the mean's.
-
-```{r missing}
-as_levels <- function(df) {
-  num <- vapply(df, is.numeric, logical(1))
-  df[num] <- lapply(df[num], function(v) replace(v, is.na(v), -999))
-  df[!num] <- lapply(df[!num], function(v) replace(v, is.na(v), "MISSING"))
-  df
-}
-
-dev <- as_levels(dev)
-oot <- as_levels(oot)
-```
-
-`ob_preprocess()` does the same job with outlier treatment attached when a
-variable needs it; see the [practical guide](introduction.html#preprocessing).
+Missing values form their own bin, labeled `NA`, with its own WoE;
+`obwoe_apply()` and `obwoe_sql()` score missing values with that WoE. So
+"utilization was not reported" keeps its own evidence instead of borrowing the
+mean's, and the data go into the binner as they are. `ob_preprocess()` treats
+outliers when a variable needs it; see the
+[practical guide](introduction.html#preprocessing).
 
 # Screening at scale
 

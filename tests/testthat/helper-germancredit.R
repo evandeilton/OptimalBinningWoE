@@ -233,6 +233,10 @@ sql_read_number1 <- function(s) {
 sql_eval_predicate <- function(pred, values, col) {
   pred <- trimws(pred)
 
+  # CAST(<col> AS <string type>) = '...' compares the value as text.
+  cast <- regmatches(pred, regexec("^CAST\\((.+?) AS .+\\)\\s*(= '.*)$", pred, perl = TRUE))[[1L]]
+  if (length(cast) == 3L) pred <- paste(cast[2L], cast[3L])
+
   # Escape every non-word character so the column name is matched literally
   esc <- gsub("([^A-Za-z0-9_])", "\\\\\\1", col)
   colpat <- paste0("^(?:", esc, "|\"", esc, "\"|`", esc, "`|\\[", esc, "\\])\\s*")

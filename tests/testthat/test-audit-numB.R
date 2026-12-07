@@ -226,7 +226,12 @@ test_that("obwoe's default algorithm bins numeric features that contain NA", {
   expect_no_warning(fit <- obwoe(d, target = "target"))
   expect_false(any(fit$summary$error))
   expect_null(fit$results$x$error)
-  expect_equal(sum(fit$results$x$count), 960)
+  # The 40 missing rows form the last bin; the others hold the 960 observed.
+  r <- fit$results$x
+  expect_equal(sum(r$count), 1000)
+  expect_equal(sum(r$count[!r$is_na_bin]), 960)
+  expect_identical(r$is_na_bin, c(rep(FALSE, length(r$bin) - 1L), TRUE))
+  expect_equal(r$count[length(r$bin)], 40)
 })
 
 test_that("jedi and jedi_mwoe never create empty bins", {

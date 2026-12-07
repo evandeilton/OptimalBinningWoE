@@ -162,10 +162,13 @@
 #'   when \code{output = "both"}. Default is \code{"_woe"}.
 #' @param suffix_bin Character string suffix appended to create bin column names
 #'   when \code{output = "both"}. Default is \code{"_bin"}.
-#' @param na_woe Numeric value to assign to observations that cannot be mapped
-#'   to a bin during \code{bake()}. This includes missing values (\code{NA}) and
-#'   unseen categories not present in the training data. Default is 0, which
-#'   represents neutral evidence (neither good nor bad).
+#' @param na_woe Numeric value given during \code{bake()} to a missing value
+#'   of a variable that had no missing values in training, and so has no
+#'   missing-value bin. Default is 0, which represents neutral evidence
+#'   (neither good nor bad). \code{bake()} warns when it uses it.
+#' @param unseen_woe Numeric value given during \code{bake()} to a category
+#'   in no fitted bin when the variable has no bin holding the pooled rare
+#'   levels. Default is 0.
 #' @param control A named list of additional control parameters passed to
 #'   \code{\link{control.obwoe}}. These provide fine-grained control over
 #'   algorithm behavior such as convergence thresholds and maximum pre-bins.
@@ -239,10 +242,18 @@
 #'   \item \strong{Numerical variables}: Values are assigned to bins based on
 #'     the learned cutpoints using interval notation.
 #'   \item \strong{Categorical variables}: Categories are matched to their
-#'     corresponding bins. Categories not seen during training receive the
-#'     \code{na_woe} value.
-#'   \item \strong{Missing values}: Always receive the \code{na_woe} value.
+#'     corresponding bins. Levels pooled at \code{prep()} (see
+#'     \code{min_level_count} in \code{\link{control.obwoe}}) and categories
+#'     not seen during training go to the bin holding the pooled label
+#'     \code{"(other)"}, or receive \code{unseen_woe} when there is none.
+#'   \item \strong{Missing values}: \code{NA} (and the level \code{"NA"} of
+#'     a categorical variable) goes to the missing-value bin, labeled
+#'     \code{"NA"}, when the training data had missing values, and receives
+#'     \code{na_woe} otherwise.
 #' }
+#' These are the rules of \code{\link{obwoe_apply}}. Steps prepped without
+#' the \code{is_na_bin} column in their results give \code{na_woe} to missing
+#' values and unseen categories.
 #' }
 #'
 #' \subsection{Tuning with tune}{
@@ -379,6 +390,7 @@ step_obwoe <- function(recipe,
                        suffix_woe = "_woe",
                        suffix_bin = "_bin",
                        na_woe = 0,
+                       unseen_woe = 0,
                        control = list(),
                        monotonic_trend = "engine",
                        algorithm_args = list(),
@@ -463,6 +475,9 @@ step_obwoe <- function(recipe,
   if (!is.numeric(na_woe) || length(na_woe) != 1L) {
     rlang::abort("`na_woe` must be a single numeric value.")
   }
+  if (!is.numeric(unseen_woe) || length(unseen_woe) != 1L || is.na(unseen_woe)) {
+    rlang::abort("`unseen_woe` must be a single numeric value.")
+  }
 
   # Validate suffixes
   if (!is.character(suffix_woe) || length(suffix_woe) != 1L) {
@@ -507,7 +522,8 @@ step_obwoe <- function(recipe,
       id = id,
       event_level = event_level,
       monotonic_trend = monotonic_trend,
-      algorithm_args = algorithm_args
+      algorithm_args = algorithm_args,
+      unseen_woe = unseen_woe
     )
   )
 }
@@ -576,7 +592,8 @@ step_obwoe_new <- function(terms,
                            event_level = "second",
                            event_label = NULL,
                            monotonic_trend = "engine",
-                           algorithm_args = list()) {
+                           algorithm_args = list(),
+                           unseen_woe = 0) {
   recipes::step(
     subclass = "obwoe",
     terms = terms,
@@ -598,7 +615,8 @@ step_obwoe_new <- function(terms,
     event_level = event_level,
     event_label = event_label,
     monotonic_trend = monotonic_trend,
-    algorithm_args = algorithm_args
+    algorithm_args = algorithm_args,
+    unseen_woe = unseen_woe
   )
 }
 
@@ -643,6 +661,7 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
   # Steps created without these fields use the defaults.
   step_trend <- if (is.null(x$monotonic_trend)) "engine" else x$monotonic_trend
   step_args <- if (is.null(x$algorithm_args)) list() else x$algorithm_args
+  step_unseen <- if (is.null(x$unseen_woe)) 0 else x$unseen_woe
 
   # Return early if no columns selected
   if (length(col_names) == 0L) {
@@ -667,7 +686,8 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
         event_level = event_level,
         event_label = tgt$event_level,
         monotonic_trend = step_trend,
-        algorithm_args = step_args
+        algorithm_args = step_args,
+        unseen_woe = step_unseen
       )
     )
   }
@@ -705,6 +725,23 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
   # Process each feature
   binning_results <- list()
 
+  # Per-feature sample warnings of obwoe(), gathered for one warning each.
+  many_levels <- integer(0)
+  single_bin <- stats::setNames(character(0), character(0))
+  collect_sample_warnings <- function(expr) {
+    withCallingHandlers(expr,
+      obwoe_few_events = function(w) invokeRestart("muffleWarning"),
+      obwoe_many_levels = function(w) {
+        many_levels <<- c(many_levels, w$levels)
+        invokeRestart("muffleWarning")
+      },
+      obwoe_single_bin = function(w) {
+        single_bin <<- c(single_bin, w$features)
+        invokeRestart("muffleWarning")
+      }
+    )
+  }
+
   for (col in col_names) {
     feat_vec <- training[[col]]
 
@@ -741,8 +778,9 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
     # Call obwoe for this feature
     res <- tryCatch(
       {
-        # The event is reported by tidy(), not by a message per feature.
-        .ob_quiet_event(obwoe(
+        # The event is reported by tidy(), not by a message per feature; the
+        # sample-size, cardinality and single-bin warnings once per prep().
+        collect_sample_warnings(.ob_quiet_event(obwoe(
           data = training[, c(col, x$outcome), drop = FALSE],
           target = x$outcome,
           feature = col,
@@ -752,7 +790,7 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
           control = final_control,
           event_level = event_level,
           algorithm_args = step_args
-        ))
+        )))
       },
       error = function(e) {
         rlang::warn(
@@ -792,7 +830,11 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
       iv = if (!is.null(feat_res$iv)) feat_res$iv else rep(NA_real_, length(feat_res$bin)),
       cutpoints = feat_res$cutpoints,
       total_iv = res$summary$total_iv[1L],
-      converged = if (!is.null(feat_res$converged)) feat_res$converged else NA
+      converged = if (!is.null(feat_res$converged)) feat_res$converged else NA,
+      is_na_bin = feat_res$is_na_bin,
+      pooled_levels = feat_res$pooled_levels,
+      other_label = feat_res$other_label,
+      bin_separator = final_control$bin_separator
     )
 
     # Pre-compute category mapping for categorical features (efficiency)
@@ -818,6 +860,13 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
     binning_results[[col]] <- stored_result
   }
 
+  if (length(col_names) > 0L) {
+    .ob_sample_warnings(
+      tgt$y, tgt$type, x$max_bins, many_levels, single_bin,
+      final_control$min_level_count
+    )
+  }
+
   step_obwoe_new(
     terms = x$terms,
     role = x$role,
@@ -838,7 +887,8 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
     event_level = event_level,
     event_label = tgt$event_level,
     monotonic_trend = step_trend,
-    algorithm_args = step_args
+    algorithm_args = step_args,
+    unseen_woe = step_unseen
   )
 }
 
@@ -871,6 +921,9 @@ bake.step_obwoe <- function(object, new_data, ...) {
   # Track columns to insert for output = "both"
   # We process all features first, then handle column ordering
   new_cols_data <- list()
+  unseen_woe <- if (is.null(object$unseen_woe)) 0 else object$unseen_woe
+  # Rows scored at na_woe because their variable has no missing-value bin.
+  na_fallback <- integer(0)
 
   for (col in features) {
     res <- object$binning_results[[col]]
@@ -881,7 +934,28 @@ bake.step_obwoe <- function(object, new_data, ...) {
     vec_woe <- rep(object$na_woe, n)
     vec_bin <- rep(NA_character_, n)
 
-    if (res$type == "numerical") {
+    # Results that flag their missing-value bin share obwoe_apply()'s mapping.
+    sep <- if (is.null(res$bin_separator)) "%;%" else res$bin_separator
+    mapped <- if (.ob_special_bins(res, sep)$flagged) {
+      if (res$type == "numerical" && is.factor(vals)) {
+        warning(sprintf(
+          paste(
+            "'%s' was numerical when this step was prepped, but arrived in",
+            "new_data as a factor; its levels are converted via",
+            "as.character() before being parsed as numbers. Check the",
+            "column type upstream if this is unexpected."
+          ),
+          col
+        ), call. = FALSE)
+      }
+      .ob_map_flagged(res, vals, sep, object$na_woe, unseen_woe)
+    }
+
+    if (!is.null(mapped)) {
+      vec_bin <- mapped$bin
+      vec_woe <- mapped$woe
+      na_fallback[col] <- mapped$n_na_fallback
+    } else if (res$type == "numerical") {
       if (is.factor(vals)) {
         warning(sprintf(
           paste(
@@ -950,6 +1024,8 @@ bake.step_obwoe <- function(object, new_data, ...) {
       vec_woe[valid] <- res$cat_map_woes[idx[valid]]
       # NAs and unseen categories already have na_woe from initialization
     }
+    # Results without is_na_bin score every missing value at na_woe.
+    if (is.null(mapped)) na_fallback[col] <- sum(is.na(vals))
 
     # Apply transformation based on output mode
     if (object$output == "woe") {
@@ -964,6 +1040,8 @@ bake.step_obwoe <- function(object, new_data, ...) {
       )
     }
   }
+
+  .ob_warn_na_fallback(na_fallback, object$na_woe)
 
   # Handle output = "both" with proper column ordering
   if (object$output == "both" && length(new_cols_data) > 0L) {

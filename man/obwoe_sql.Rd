@@ -17,6 +17,7 @@ obwoe_sql(
   suffix_woe = "_woe",
   suffix_bin = "_bin",
   na_value = 0,
+  unseen_value = 0,
   null_to_na_bin = TRUE,
   na_categories = c("NA", "Missing", ""),
   explicit_bounds = TRUE,
@@ -79,17 +80,24 @@ unchanged (identifiers, the target, partition keys). Default \code{NULL}.}
 to build the output column aliases. Defaults \code{"_woe"} and
 \code{"_bin"}.}
 
-\item{na_value}{Numeric value returned for \code{NULL} inputs and for
-categories unseen during training. Default \code{0}, matching the
-\code{na_woe} default of \code{\link{obwoe_apply}}.}
+\item{na_value}{Numeric value returned for \code{NULL} inputs of a feature
+without a missing-value bin. Default \code{0}, matching the
+\code{na_woe} default of \code{\link{obwoe_apply}}. For a fitted object
+without the \code{is_na_bin} column it is also returned for categories
+unseen during training.}
 
-\item{null_to_na_bin}{Logical. When \code{TRUE} (default) and the training
-data contained missing values that the binner folded into a bin under one
-of \code{na_categories}, \code{NULL} inputs are routed to that bin's value
-instead of \code{na_value}. \code{\link{obwoe_apply}} applies the same
-rule to \code{NA} for categorical features as of 1.13.1, so the two stay
-in agreement; keep this \code{TRUE} unless you have a specific reason to
-diverge from the R-side behavior.}
+\item{unseen_value}{Numeric value returned for a category in no fitted
+bin when the feature has no bin holding the pooled rare levels (see
+\code{min_level_count} in \code{\link{control.obwoe}}); when that bin
+exists, such categories get its value. Default \code{0}, matching the
+\code{unseen_woe} default of \code{\link{obwoe_apply}}.}
+
+\item{null_to_na_bin}{Logical. When \code{TRUE} (default), \code{NULL}
+inputs of a feature with a missing-value bin are routed to that bin's
+value instead of \code{na_value}, as \code{\link{obwoe_apply}} does.
+For a fitted object without the \code{is_na_bin} column, the
+missing-value bin of a categorical feature is the first bin holding one
+of \code{na_categories}.}
 
 \item{na_categories}{Character vector of tokens the binner uses to
 represent missing categories. Default \code{c("NA", "Missing", "")},
@@ -192,12 +200,25 @@ is avoided because dialects differ on how they type such literals.
 In SQL, \code{NULL <= 5} evaluates to \code{NULL}, not to \code{FALSE}, so
 a missing value matches no comparison branch and would silently fall
 through to \code{ELSE}. Every generated expression therefore opens with an
-explicit \code{WHEN <col> IS NULL} branch. Categorical binners represent
-training missings as the literal category \code{"NA"}; when
-\code{null_to_na_bin = TRUE} the \code{IS NULL} branch returns that bin's
-value, so database \code{NULL}s are scored the way missings were scored
-during fitting. The \code{ELSE} branch catches categories never seen in
-training and returns \code{na_value}.
+explicit \code{WHEN <col> IS NULL} branch. A feature fitted with missing
+values has a bin labeled \code{"NA"}; with \code{null_to_na_bin = TRUE}
+the \code{IS NULL} branch returns that bin's value, so database
+\code{NULL}s are scored the way missing values were scored during fitting.
+Only \code{NULL} is missing in the generated SQL. A floating-point
+\code{NaN} is missing for \code{\link{obwoe_apply}}, but in most databases
+it is a value rather than \code{NULL}, so the comparison branches assign it
+to an interval bin or to \code{ELSE}; it reaches the missing-value bin only
+where the database stores it as \code{NULL} (SQLite does). Convert
+\code{NaN} to \code{NULL} before scoring. For a categorical feature the
+string \code{'NA'} shares the \code{IS NULL} value; the column is cast to the dialect's string type for
+that comparison (\code{VARCHAR}; \code{CHAR} on MySQL and MariaDB;
+\code{STRING} on Spark, Hive, Databricks and BigQuery;
+\code{NVARCHAR(MAX)} on SQL Server; \code{VARCHAR2(4000)} on Oracle;
+\code{VARCHAR(MAX)} on Redshift; \code{TEXT} on SQLite), so a numeric
+column holding category codes does not convert \code{'NA'} to a number. The
+\code{ELSE} branch of a categorical feature catches categories in no bin
+and returns the value of the bin holding the pooled rare levels, or
+\code{unseen_value} when there is none.
 }
 
 \subsection{Escaping}{

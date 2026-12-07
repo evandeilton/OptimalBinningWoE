@@ -726,6 +726,9 @@ test_that("obwoe() and the ob_numerical_* wrappers agree on NA/Inf features", {
     expect_length(out$warnings, 0)
     d <- numd_fns[[a]](x, y, min_bins = 2, max_bins = 7)
     expect_identical(out$res$results$f$cutpoints, d$cutpoints, info = a)
-    expect_equal(sum(out$res$results$f$count), sum(!is.na(x)), info = a)
+    # The 30 missing rows form the last bin.
+    r <- out$res$results$f
+    expect_equal(sum(r$count[!r$is_na_bin]), sum(!is.na(x)), info = a)
+    expect_equal(r$count[r$is_na_bin], sum(is.na(x)), info = a)
   }
 })

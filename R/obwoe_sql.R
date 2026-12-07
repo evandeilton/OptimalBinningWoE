@@ -11,12 +11,13 @@
 #'
 #' @param dialect Character string naming the dialect.
 #'
-#' @return A list with \code{open}, \code{close}, \code{escape_backslash} and
-#'   \code{create_view}.
+#' @return A list with \code{open}, \code{close}, \code{escape_backslash},
+#'   \code{create_view} and \code{string_type} (the type a column is cast
+#'   to for a comparison with a string literal).
 #'
 #' @keywords internal
 .ob_sql_dialect <- function(dialect) {
-  switch(dialect,
+  d <- switch(dialect,
     "mysql" = ,
     "mariadb" = list(
       open = "`", close = "`", escape_backslash = TRUE,
@@ -43,6 +44,22 @@
       create_view = "CREATE OR REPLACE VIEW"
     )
   )
+  # String type for CAST(<col> AS <type>), so a column of any type compares
+  # with a string literal as text.
+  d$string_type <- switch(dialect,
+    "mysql" = ,
+    "mariadb" = "CHAR",
+    "spark" = ,
+    "hive" = ,
+    "databricks" = ,
+    "bigquery" = "STRING",
+    "sqlserver" = "NVARCHAR(MAX)",
+    "oracle" = "VARCHAR2(4000)",
+    "redshift" = "VARCHAR(MAX)",
+    "sqlite" = "TEXT",
+    "VARCHAR"
+  )
+  d
 }
 
 
@@ -248,7 +265,8 @@
 #' @param obj The input object.
 #'
 #' @return A named list; each element holds \code{type}, \code{bin},
-#'   \code{woe}, \code{cutpoints} and \code{error}.
+#'   \code{woe}, \code{iv}, \code{cutpoints}, \code{is_na_bin},
+#'   \code{other_label} and \code{error}.
 #'
 #' @keywords internal
 .ob_sql_spec <- function(obj) {
@@ -260,6 +278,8 @@
         woe = r$woe,
         iv = r$iv,
         cutpoints = r$cutpoints,
+        is_na_bin = r$is_na_bin,
+        other_label = r$other_label,
         error = if (!is.null(r$error)) as.character(r$error)[1L] else NULL
       )
     })
@@ -287,7 +307,8 @@
     out <- lapply(obj$binning_results, function(r) {
       list(
         type = r$type, bin = r$bin, woe = r$woe, iv = r$iv,
-        cutpoints = r$cutpoints, error = NULL
+        cutpoints = r$cutpoints, is_na_bin = r$is_na_bin,
+        other_label = r$other_label, error = NULL
       )
     })
     names(out) <- names(obj$binning_results)
@@ -322,8 +343,19 @@
 .ob_sql_case <- function(spec, feature, col, d, values, else_value, null_value,
                          explicit_bounds, indent, bin_separator,
                          trim_categories = FALSE) {
+  # A categorical result that flags its missing-value bin treats the level
+  # "NA" as missing, so that level gets the value of NULL. The column is cast
+  # to text: a numeric column would otherwise convert 'NA' to a number.
+  sp <- .ob_special_bins(spec, bin_separator)
+  cat_flagged <- sp$flagged && !identical(spec$type, "numerical")
   lines <- c("CASE")
   lines <- c(lines, sprintf("%sWHEN %s IS NULL THEN %s", indent, col, null_value))
+  if (cat_flagged) {
+    lines <- c(lines, sprintf(
+      "%sWHEN CAST(%s AS %s) = %s THEN %s", indent, col, d$string_type,
+      .ob_sql_str("NA", d), null_value
+    ))
+  }
 
   if (identical(spec$type, "numerical")) {
     cp <- spec$cutpoints
@@ -367,6 +399,7 @@
   # still be matched exactly.
   parts <- .ob_split_categories(spec$bin, bin_separator)
   if (isTRUE(trim_categories)) parts <- lapply(parts, trimws)
+  if (cat_flagged && !is.na(sp$na)) parts[[sp$na]] <- character(0)
 
   for (i in seq_along(parts)) {
     cats <- parts[[i]]
@@ -433,16 +466,22 @@
 #' @param suffix_woe,suffix_bin Character strings appended to the feature name
 #'   to build the output column aliases. Defaults \code{"_woe"} and
 #'   \code{"_bin"}.
-#' @param na_value Numeric value returned for \code{NULL} inputs and for
-#'   categories unseen during training. Default \code{0}, matching the
-#'   \code{na_woe} default of \code{\link{obwoe_apply}}.
-#' @param null_to_na_bin Logical. When \code{TRUE} (default) and the training
-#'   data contained missing values that the binner folded into a bin under one
-#'   of \code{na_categories}, \code{NULL} inputs are routed to that bin's value
-#'   instead of \code{na_value}. \code{\link{obwoe_apply}} applies the same
-#'   rule to \code{NA} for categorical features as of 1.13.1, so the two stay
-#'   in agreement; keep this \code{TRUE} unless you have a specific reason to
-#'   diverge from the R-side behavior.
+#' @param na_value Numeric value returned for \code{NULL} inputs of a feature
+#'   without a missing-value bin. Default \code{0}, matching the
+#'   \code{na_woe} default of \code{\link{obwoe_apply}}. For a fitted object
+#'   without the \code{is_na_bin} column it is also returned for categories
+#'   unseen during training.
+#' @param unseen_value Numeric value returned for a category in no fitted
+#'   bin when the feature has no bin holding the pooled rare levels (see
+#'   \code{min_level_count} in \code{\link{control.obwoe}}); when that bin
+#'   exists, such categories get its value. Default \code{0}, matching the
+#'   \code{unseen_woe} default of \code{\link{obwoe_apply}}.
+#' @param null_to_na_bin Logical. When \code{TRUE} (default), \code{NULL}
+#'   inputs of a feature with a missing-value bin are routed to that bin's
+#'   value instead of \code{na_value}, as \code{\link{obwoe_apply}} does.
+#'   For a fitted object without the \code{is_na_bin} column, the
+#'   missing-value bin of a categorical feature is the first bin holding one
+#'   of \code{na_categories}.
 #' @param na_categories Character vector of tokens the binner uses to
 #'   represent missing categories. Default \code{c("NA", "Missing", "")},
 #'   matching \code{\link{ob_apply_woe_cat}}.
@@ -527,12 +566,25 @@
 #' In SQL, \code{NULL <= 5} evaluates to \code{NULL}, not to \code{FALSE}, so
 #' a missing value matches no comparison branch and would silently fall
 #' through to \code{ELSE}. Every generated expression therefore opens with an
-#' explicit \code{WHEN <col> IS NULL} branch. Categorical binners represent
-#' training missings as the literal category \code{"NA"}; when
-#' \code{null_to_na_bin = TRUE} the \code{IS NULL} branch returns that bin's
-#' value, so database \code{NULL}s are scored the way missings were scored
-#' during fitting. The \code{ELSE} branch catches categories never seen in
-#' training and returns \code{na_value}.
+#' explicit \code{WHEN <col> IS NULL} branch. A feature fitted with missing
+#' values has a bin labeled \code{"NA"}; with \code{null_to_na_bin = TRUE}
+#' the \code{IS NULL} branch returns that bin's value, so database
+#' \code{NULL}s are scored the way missing values were scored during fitting.
+#' Only \code{NULL} is missing in the generated SQL. A floating-point
+#' \code{NaN} is missing for \code{\link{obwoe_apply}}, but in most databases
+#' it is a value rather than \code{NULL}, so the comparison branches assign it
+#' to an interval bin or to \code{ELSE}; it reaches the missing-value bin only
+#' where the database stores it as \code{NULL} (SQLite does). Convert
+#' \code{NaN} to \code{NULL} before scoring. For a categorical feature the
+#' string \code{'NA'} shares the \code{IS NULL} value; the column is cast to the dialect's string type for
+#' that comparison (\code{VARCHAR}; \code{CHAR} on MySQL and MariaDB;
+#' \code{STRING} on Spark, Hive, Databricks and BigQuery;
+#' \code{NVARCHAR(MAX)} on SQL Server; \code{VARCHAR2(4000)} on Oracle;
+#' \code{VARCHAR(MAX)} on Redshift; \code{TEXT} on SQLite), so a numeric
+#' column holding category codes does not convert \code{'NA'} to a number. The
+#' \code{ELSE} branch of a categorical feature catches categories in no bin
+#' and returns the value of the bin holding the pooled rare levels, or
+#' \code{unseen_value} when there is none.
 #' }
 #'
 #' \subsection{Escaping}{
@@ -617,6 +669,7 @@ obwoe_sql <- function(obj,
                       suffix_woe = "_woe",
                       suffix_bin = "_bin",
                       na_value = 0,
+                      unseen_value = 0,
                       null_to_na_bin = TRUE,
                       na_categories = c("NA", "Missing", ""),
                       explicit_bounds = TRUE,
@@ -644,6 +697,10 @@ obwoe_sql <- function(obj,
   }
   if (!is.numeric(na_value) || length(na_value) != 1L || is.na(na_value)) {
     stop("'na_value' must be a single non-missing number.")
+  }
+  if (!is.numeric(unseen_value) || length(unseen_value) != 1L ||
+    is.na(unseen_value)) {
+    stop("'unseen_value' must be a single non-missing number.")
   }
   if (!is.logical(explicit_bounds) || length(explicit_bounds) != 1L) {
     stop("'explicit_bounds' must be a single logical value.")
@@ -784,7 +841,14 @@ obwoe_sql <- function(obj,
     # Value returned for NULL input: the missing bin when the binner created
     # one, the fallback otherwise.
     na_bin_idx <- NA_integer_
-    if (null_to_na_bin && !identical(spec$type, "numerical")) {
+    other_idx <- NA_integer_
+    sp <- .ob_special_bins(spec, bin_separator)
+    cat_flagged <- sp$flagged && !identical(spec$type, "numerical")
+    if (cat_flagged) {
+      # The flagged bins: missing values, and categories in no bin.
+      if (null_to_na_bin) na_bin_idx <- sp$na
+      other_idx <- sp$other
+    } else if (null_to_na_bin && !identical(spec$type, "numerical")) {
       parts <- .ob_split_categories(bins, bin_separator)
       if (isTRUE(trim_categories)) parts <- lapply(parts, trimws)
       hit <- which(vapply(parts, function(p) any(p %in% na_categories), logical(1)))
@@ -803,6 +867,16 @@ obwoe_sql <- function(obj,
         "index" = "NULL"
       )
       null_val <- if (!is.na(na_bin_idx)) vals[na_bin_idx] else fallback
+      else_val <- fallback
+      if (cat_flagged) {
+        else_val <- if (!is.na(other_idx)) {
+          vals[other_idx]
+        } else if (identical(kind, "woe")) {
+          .ob_sql_num(unseen_value, digits)
+        } else {
+          "NULL"
+        }
+      }
       case_vals <- vals
       if (!is.na(num_na_idx)) {
         case_vals <- vals[-num_na_idx]
@@ -811,7 +885,7 @@ obwoe_sql <- function(obj,
 
       .ob_sql_case(
         spec = spec, feature = feat, col = col, d = d,
-        values = case_vals, else_value = fallback, null_value = null_val,
+        values = case_vals, else_value = else_val, null_value = null_val,
         explicit_bounds = explicit_bounds, indent = indent_str,
         bin_separator = bin_separator, trim_categories = trim_categories
       )

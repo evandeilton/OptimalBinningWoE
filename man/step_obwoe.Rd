@@ -19,6 +19,7 @@ step_obwoe(
   suffix_woe = "_woe",
   suffix_bin = "_bin",
   na_woe = 0,
+  unseen_woe = 0,
   control = list(),
   monotonic_trend = "engine",
   algorithm_args = list(),
@@ -122,10 +123,14 @@ when \code{output = "both"}. Default is \code{"_woe"}.}
 \item{suffix_bin}{Character string suffix appended to create bin column names
 when \code{output = "both"}. Default is \code{"_bin"}.}
 
-\item{na_woe}{Numeric value to assign to observations that cannot be mapped
-to a bin during \code{bake()}. This includes missing values (\code{NA}) and
-unseen categories not present in the training data. Default is 0, which
-represents neutral evidence (neither good nor bad).}
+\item{na_woe}{Numeric value given during \code{bake()} to a missing value
+of a variable that had no missing values in training, and so has no
+missing-value bin. Default is 0, which represents neutral evidence
+(neither good nor bad). \code{bake()} warns when it uses it.}
+
+\item{unseen_woe}{Numeric value given during \code{bake()} to a category
+in no fitted bin when the variable has no bin holding the pooled rare
+levels. Default is 0.}
 
 \item{control}{A named list of additional control parameters passed to
 \code{\link{control.obwoe}}. These provide fine-grained control over
@@ -214,10 +219,18 @@ During \code{bake()}, observations are mapped to bins learned during
   \item \strong{Numerical variables}: Values are assigned to bins based on
     the learned cutpoints using interval notation.
   \item \strong{Categorical variables}: Categories are matched to their
-    corresponding bins. Categories not seen during training receive the
-    \code{na_woe} value.
-  \item \strong{Missing values}: Always receive the \code{na_woe} value.
+    corresponding bins. Levels pooled at \code{prep()} (see
+    \code{min_level_count} in \code{\link{control.obwoe}}) and categories
+    not seen during training go to the bin holding the pooled label
+    \code{"(other)"}, or receive \code{unseen_woe} when there is none.
+  \item \strong{Missing values}: \code{NA} (and the level \code{"NA"} of
+    a categorical variable) goes to the missing-value bin, labeled
+    \code{"NA"}, when the training data had missing values, and receives
+    \code{na_woe} otherwise.
 }
+These are the rules of \code{\link{obwoe_apply}}. Steps prepped without
+the \code{is_na_bin} column in their results give \code{na_woe} to missing
+values and unseen categories.
 }
 
 \subsection{Tuning with tune}{

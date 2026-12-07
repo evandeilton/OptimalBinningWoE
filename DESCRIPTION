@@ -47,6 +47,9 @@ LinkingTo:
 Suggests: 
     testthat (>= 3.0.0),
     data.table,
+    DBI,
+    duckdb,
+    RSQLite,
     openxlsx,
     glmnet,
     generics,

@@ -188,6 +188,11 @@ Bands follow Siddiqi (2006): \eqn{IV < 0.02} unpredictive,
 strong, \eqn{\ge 0.50} suspicious. The upper band is excluded by default:
 an IV above 0.5 on a single variable is, in practice, far more often a
 symptom of leakage than of a genuinely dominant predictor.
+
+The IV is computed on the data the binning was fitted on. It grows with
+the number of bins and, for categorical variables, with the number of
+levels, so a fine partition or a high-cardinality variable can rank high
+on in-sample IV alone; confirm a selection on held-out data.
 }
 
 \subsection{Guaranteed ordering}{
@@ -205,6 +210,9 @@ the same statement. The check is therefore performed once, on \eqn{\pi_i},
 which stays finite even when a bin holds a single class; the ordering of
 the WoE actually applied by the algorithm is reported separately in
 \code{woe_monotonic}.
+
+The missing-value bin (\code{is_na_bin}) has no place in the bin order
+and is left out of the monotonicity checks.
 
 For numerical variables the bin sequence is intrinsic (ordered intervals),
 making monotonicity a genuine constraint. For nominal categorical variables

@@ -46,6 +46,15 @@ create_test_data <- function(n = 500, seed = 42) {
   )
 }
 
+# The small samples below have few events for max_bins = 10. prep() muffles
+# only that warning, so every other warning stays visible to the tests.
+quiet_few_events <- function(expr) {
+  withCallingHandlers(expr, obwoe_few_events = function(w) {
+    invokeRestart("muffleWarning")
+  })
+}
+prep <- function(x, ...) quiet_few_events(recipes::prep(x, ...))
+
 # Create small test data for faster tests
 create_small_data <- function(n = 100, seed = 123) {
   create_test_data(n = n, seed = seed)
@@ -587,7 +596,10 @@ test_that("bake.step_obwoe handles NA values with na_woe", {
     step_obwoe(age, outcome = "target", output = "woe", na_woe = -999)
 
   prepped <- prep(rec, training = df)
-  baked <- bake(prepped, new_data = df_with_na)
+  expect_warning(
+    baked <- bake(prepped, new_data = df_with_na),
+    "without a missing-value bin were scored at na_woe = -999: age \\(10 rows\\)"
+  )
 
   # NAs should get na_woe value
   expect_equal(baked$age[1:10], rep(-999, 10))
@@ -600,8 +612,12 @@ test_that("bake.step_obwoe handles unseen categories", {
   df_new <- df
   df_new$employment[1:5] <- "NewCategory"
 
+  # Pooling off: no bin holds the pooled rare levels, so unseen_woe applies.
   rec <- recipe(target ~ employment, data = df) %>%
-    step_obwoe(employment, outcome = "target", output = "woe", na_woe = 0)
+    step_obwoe(employment,
+      outcome = "target", output = "woe", na_woe = 0,
+      unseen_woe = 0, control = list(min_level_count = 0)
+    )
 
   prepped <- prep(rec, training = df)
 
@@ -610,7 +626,7 @@ test_that("bake.step_obwoe handles unseen categories", {
 
   baked <- bake(prepped, new_data = df_new)
 
-  # Unseen category should get na_woe value
+  # Unseen category should get unseen_woe value
   expect_equal(baked$employment[1:5], rep(0, 5))
 })
 
@@ -871,7 +887,7 @@ test_that("step_obwoe works in a workflow", {
     workflows::add_model(mod)
 
   # Fit the workflow
-  fitted_wf <- generics::fit(wf, data = df)
+  fitted_wf <- quiet_few_events(generics::fit(wf, data = df))
 
   expect_s3_class(fitted_wf, "workflow")
 })

@@ -104,6 +104,7 @@
     # from the points table itself so that SQL and R cannot drift apart.
     neutral <- unname(attr(x$points, "points_na")[[feat]])
     null_value <- .ob_sql_num(neutral)
+    else_value <- null_value
 
     # NULL scores the points of the missing-value bin when the binner built
     # one, exactly as the R card score does: obwoe_apply() routes a missing
@@ -119,11 +120,18 @@
         k <- k - 1L
       }
     } else {
-      hit <- which(vapply(
-        .ob_split_categories(tbl$bin, bin_sep),
-        function(p) any(p %in% c("NA", "Missing", "")), logical(1)
-      ))
-      if (length(hit) > 0L) null_value <- values[hit[1L]]
+      sp <- .ob_special_bins(spec, bin_sep)
+      if (sp$flagged) {
+        # Flagged bins: missing values, and categories in no bin.
+        if (!is.na(sp$na)) null_value <- values[sp$na]
+        if (!is.na(sp$other)) else_value <- values[sp$other]
+      } else {
+        hit <- which(vapply(
+          .ob_split_categories(tbl$bin, bin_sep),
+          function(p) any(p %in% c("NA", "Missing", "")), logical(1)
+        ))
+        if (length(hit) > 0L) null_value <- values[hit[1L]]
+      }
     }
 
     if (identical(spec$type, "numerical")) {
@@ -146,7 +154,7 @@
       spec = spec, feature = feat,
       col = .ob_sql_ident(feat, d, "auto"), d = d,
       values = values,
-      else_value = .ob_sql_num(neutral),
+      else_value = else_value,
       null_value = null_value,
       explicit_bounds = TRUE, indent = "    ",
       # NOTE: "%;%" is hardcoded here, same as obwoe_sql()'s own default

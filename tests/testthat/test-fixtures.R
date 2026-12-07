@@ -32,8 +32,9 @@ check_partitions <- function(df, reference) {
   for (a in names(reference)) {
     for (f in names(reference[[a]])) {
       is_num <- is.numeric(df[[f]])
+      ctrl <- if (is_num) control.obwoe() else control.obwoe(min_level_count = 0)
       fit <- suppressWarnings(suppressMessages(
-        obwoe(df[, c(f, "bad")], "bad", f, algorithm = a)
+        obwoe(df[, c(f, "bad")], "bad", f, algorithm = a, control = ctrl)
       ))
       res <- fit$results[[f]]
       expect_false(isTRUE(res$error), info = paste(a, f))

@@ -10,8 +10,9 @@
 \item{dialect}{Character string naming the dialect.}
 }
 \value{
-A list with \code{open}, \code{close}, \code{escape_backslash} and
-  \code{create_view}.
+A list with \code{open}, \code{close}, \code{escape_backslash},
+  \code{create_view} and \code{string_type} (the type a column is cast
+  to for a comparison with a string literal).
 }
 \description{
 Per-dialect syntax facts needed to emit portable, exact SQL: the identifier

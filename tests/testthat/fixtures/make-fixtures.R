@@ -68,3 +68,53 @@ for (fn in cat_fns) {
 
 saveRDS(cutpoints, "tests/testthat/fixtures/cutpoints-1.15.0.rds", version = 2)
 saveRDS(engine_calls, "tests/testthat/fixtures/engines-1.15.0.rds", version = 2)
+
+# Objects fitted by 1.15.0 and what obwoe_apply() and obwoe_sql() returned for
+# them, including missing values and unseen categories.
+cd_na <- credit_data
+cd_na$bad <- as.integer(cd_na$Status == "bad")
+legacy_fits <- list(
+  german = obwoe(gc[, c("duration", "purpose", "savings", "bad")], "bad"),
+  income_jedi = obwoe(cd_na[, c("Income", "bad")], "bad", "Income",
+    algorithm = "jedi"
+  ),
+  income_udt = obwoe(cd_na[, c("Income", "bad")], "bad", "Income",
+    algorithm = "udt"
+  ),
+  home_dp = obwoe(cd_na[, c("Home", "bad")], "bad", "Home", algorithm = "dp")
+)
+score_gc <- gc[1:30, c("duration", "purpose", "savings")]
+score_gc$duration[1:2] <- NA
+score_gc$purpose[3:4] <- c(NA, "unseen level")
+score_gc$savings[5] <- NA
+score_cd <- cd_na[c(which(is.na(cd_na$Income))[1:5], which(is.na(cd_na$Home))[1:3], 1:20),
+  c("Income", "Home")]
+score_cd$Home <- as.character(score_cd$Home)
+score_cd$Home[28] <- "unseen level"
+legacy_data <- list(
+  german = score_gc, income_jedi = score_cd, income_udt = score_cd,
+  home_dp = score_cd
+)
+legacy <- list(fits = legacy_fits, data = legacy_data, apply = list(), sql = list())
+for (nm in names(legacy_fits)) {
+  legacy$apply[[nm]] <- obwoe_apply(legacy_data[[nm]], legacy_fits[[nm]],
+    na_woe = -0.5
+  )
+  legacy$sql[[nm]] <- as.character(obwoe_sql(legacy_fits[[nm]],
+    style = "case", comment = FALSE, na_value = -0.5
+  ))
+}
+# A prepped step_obwoe() and what bake() returned for it.
+step_train <- cd_na[1:1500, c("Income", "Home", "bad")]
+step_train$bad <- factor(step_train$bad)
+step_train$Home <- as.character(step_train$Home)
+legacy$step <- recipes::prep(
+  step_obwoe(recipes::recipe(bad ~ Income + Home, data = step_train),
+    recipes::all_predictors(),
+    outcome = "bad", algorithm = "jedi", na_woe = -0.5
+  ),
+  training = step_train, retain = FALSE
+)
+legacy$step_data <- score_cd
+legacy$bake <- recipes::bake(legacy$step, new_data = score_cd)
+saveRDS(legacy, "tests/testthat/fixtures/legacy-1.15.0.rds", version = 2)
