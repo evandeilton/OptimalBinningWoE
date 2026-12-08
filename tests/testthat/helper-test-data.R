@@ -241,5 +241,9 @@ expect_engine_part <- function(res, ref, info = NULL) {
     info = info
   )
   part[extra] <- NULL
+  # Wall-clock time differs between any two runs.
+  clock <- "execution_time_ms"
+  part[clock] <- NULL
+  ref[clock] <- NULL
   testthat::expect_identical(part, ref, info = info)
 }
