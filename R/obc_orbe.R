@@ -5,12 +5,9 @@
 #' in the order of the observed event rates. Reports posterior-mean WoE with
 #' credible intervals.
 #'
-#' @param feature A character vector or factor of categories. Missing values
-#'   form a category of their own, labeled \code{"NA"}. It is fitted apart
-#'   from a category named \code{"NA"}, but both carry the label
-#'   \code{"NA"}, so applying the bins scores missing rows with the WoE of
-#'   the first bin labeled \code{"NA"}; a warning is issued when both occur.
-#'   Recode a category named \code{"NA"} before fitting.
+#' @param feature A character vector or factor representing the categorical
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target A binary vector (0/1 or logical) with the same length as
 #'   \code{feature}. Missing values are an error.
 #' @param min_bins Minimum number of bins (default: 2). It is honored whenever
@@ -109,8 +106,8 @@
 #' group with \eqn{n_i} rows and \eqn{e_i} events, write \eqn{A_i = a + e_i}
 #' and \eqn{B_i = b + n_i - e_i}.
 #'
-#' \strong{Prior over groupings.} Let \eqn{u} be the number of categories,
-#' including the missing-value category, and
+#' \strong{Prior over groupings.} Let \eqn{u} be the number of categories
+#' of the non-missing rows, and
 #' \eqn{M_k = \sum_{j=1}^{k} S(u, j)} the number of groupings of the
 #' categories into at most \eqn{k} groups, where \eqn{S(u, j)} is the
 #' Stirling number of the second kind. With \code{partition_prior = "bins"} a
@@ -238,7 +235,7 @@
 #' )
 #' length(fit_p$bin)
 #'
-#' @template engine-na-level
+#' @template engine-na-cat
 #' @export
 ob_categorical_orbe <- function(feature, target, min_bins = 2, max_bins = 10,
                                 bin_cutoff = 0.05, max_n_prebins = 200,
@@ -250,7 +247,6 @@ ob_categorical_orbe <- function(feature, target, min_bins = 2, max_bins = 10,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  # Missing values stay NA: the engine keeps them apart from a category "NA"
   target <- .ob_integer_target(target)
   if (!is.character(criterion) || length(criterion) != 1L || is.na(criterion)) {
     stop("'criterion' must be \"evidence\" or \"predictive\".")
@@ -260,8 +256,11 @@ ob_categorical_orbe <- function(feature, target, min_bins = 2, max_bins = 10,
     stop("'partition_prior' must be \"bins\" or \"uniform\".")
   }
 
-  # Report missing feature values; this engine treats them as a level "NA".
-  .ob_engine_na_warning(feature, "ob_categorical_orbe", "level")
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_orbe, environment(), "categorical"))
+  }
+
   .Call("_OptimalBinningWoE_optimal_binning_categorical_orbe",
     target,
     feature,

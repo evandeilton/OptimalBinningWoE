@@ -16,8 +16,9 @@ ob_numerical_fetb(
 }
 \arguments{
 \item{feature}{A numeric vector representing the continuous predictor variable.
-Missing values (\code{NA}/\code{NaN}) are excluded from the fit;
-\code{-Inf}/\code{Inf} fall in the first/last bin.}
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.}
 
 \item{target}{An integer vector of binary outcomes (0/1) corresponding to
 each observation in \code{feature}. Must have the same length as \code{feature}.}
@@ -84,11 +85,19 @@ might be violated.
 }
 \section{Missing values}{
 
-Rows whose \code{feature} is \code{NA} or \code{NaN} are dropped before
-binning, so the bins and counts cover the other rows only, and a warning of
-class \code{"obwoe_engine_na"} gives their number. \code{\link{obwoe}}
-calls the engine on the non-missing rows and gives missing values a bin of
-their own.
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. Without missing values the output is the engine's.
+A feature whose values are all missing, or whose non-missing rows lack a
+target class, is an error.
 }
 
 \examples{

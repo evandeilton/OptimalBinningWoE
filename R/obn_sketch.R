@@ -17,13 +17,12 @@
 #' monotonicity or \code{bin_cutoff}; it changes the result only when the
 #' search could not meet those constraints.
 #'
-#' @param feature Numeric vector of feature values. Missing values (NA/NaN) are
-#'   dropped (see "Missing values"): those rows are counted in no bin and the counts add up to the
-#'   number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
-#'   in the first and last bin and never become cutpoints. A feature whose values are all
-#'   missing is an error. The sketch
-#'   summarizes the finite values; with fewer than two distinct finite values a single
-#'   bin is returned.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
+#'   The sketch summarizes the finite values; with fewer than two distinct
+#'   finite values a single bin is returned.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
 #'   Must have the same length as \code{feature}. Missing values are not permitted.
 #' @param min_bins Minimum number of bins (default: 3). Must be at least 2.
@@ -211,7 +210,7 @@
 #' @seealso
 #' \code{\link{ob_numerical_mdlp}}, \code{\link{ob_numerical_mblp}}
 #'
-#' @template engine-na-drop
+#' @template engine-na-num
 #' @export
 ob_numerical_sketch <- function(feature,
                                 target,
@@ -259,8 +258,7 @@ ob_numerical_sketch <- function(feature,
   feature <- as.numeric(feature)
   target <- .ob_integer_target(target)
 
-  # Missing feature values (NA/NaN) are dropped and +/-Inf are kept as
-  # extreme values; both are handled in C++ so obwoe() agrees.
+  # +/-Inf are kept as extreme values; missing values get their own bin below.
 
   # Check for missing values in target
   if (any(is.na(target))) {
@@ -386,10 +384,13 @@ ob_numerical_sketch <- function(feature,
     ), call. = FALSE)
   }
 
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_sketch, environment(), "numerical"))
+  }
+
   # Call C++ Implementation
 
-  # Report missing feature values; this engine drops them.
-  .ob_engine_na_warning(feature, "ob_numerical_sketch", "drop")
   result <- tryCatch(
     {
       .Call(

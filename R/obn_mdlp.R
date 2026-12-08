@@ -11,11 +11,10 @@
 #' Fayyad-Irani criterion, which \code{\link{ob_numerical_fast_mdlp}}
 #' implements.
 #'
-#' @param feature Numeric vector of feature values to be binned.
-#'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit, so the
-#'   bin counts sum to the number of non-missing rows (see "Missing values"). Infinite
-#'   values are legitimate extremes: they never become cutpoints and are counted
-#'   in the first (\code{-Inf}) or last (\code{+Inf}) bin.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
 #'   Must have the same length as \code{feature}. Missing values are not permitted (an error is raised).
 #' @param min_bins Minimum number of bins to generate (default: 3). Must be at least 2.
@@ -75,7 +74,7 @@
 #' \itemize{
 #'   \item Binary target (only 0 and 1 values)
 #'   \item Parameter consistency (\code{min_bins <= max_bins}, valid ranges)
-#'   \item Missing values: \code{NA}/\code{NaN} rows are excluded, with a warning, and
+#'   \item Missing values: \code{NA}/\code{NaN} rows get a bin of their own, and
 #'     \code{Inf} values are kept in the extreme bins
 #' }
 #'
@@ -314,7 +313,7 @@
 #' \code{\link{ob_numerical_ldb}} for density-based binning,
 #' \code{\link{ob_numerical_mblp}} for monotonicity-constrained binning.
 #'
-#' @template engine-na-drop
+#' @template engine-na-num
 #' @export
 ob_numerical_mdlp <- function(feature,
                               target,
@@ -376,8 +375,11 @@ ob_numerical_mdlp <- function(feature,
     stop("laplace_smoothing must be non-negative.")
   }
 
-  # Report missing feature values; this engine drops them.
-  .ob_engine_na_warning(feature, "ob_numerical_mdlp", "drop")
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_mdlp, environment(), "numerical"))
+  }
+
   result <- .Call(
     "_OptimalBinningWoE_optimal_binning_numerical_mdlp",
     target,

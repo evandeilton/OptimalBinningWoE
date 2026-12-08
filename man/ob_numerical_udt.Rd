@@ -18,10 +18,10 @@ ob_numerical_udt(
 )
 }
 \arguments{
-\item{feature}{Numeric vector of feature values. Missing values (NA) are handled
-by placing them in a separate bin (labeled "NA"). Infinite values are valid
-numeric extremes: \code{-Inf} falls in the first bin and \code{Inf} in the last
-bin, and they never become cut points.}
+\item{feature}{A numeric vector representing the continuous predictor variable.
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.}
 
 \item{target}{Integer vector of binary target values (must contain only 0 and 1).
 Must have the same length as \code{feature}.}
@@ -142,10 +142,19 @@ once per tree split: \eqn{O(N \log N + N \cdot P)} for \eqn{P} pre-bins.
 }
 \section{Missing values}{
 
-Rows whose \code{feature} is \code{NA} or \code{NaN} are placed in a bin of
-their own, labeled \code{"NA"}, and a warning of class
-\code{"obwoe_engine_na"} gives their number. \code{\link{obwoe}} calls the
-engine on the non-missing rows and adds its own missing-value bin.
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. Without missing values the output is the engine's.
+A feature whose values are all missing, or whose non-missing rows lack a
+target class, is an error.
 }
 
 \references{

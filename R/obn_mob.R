@@ -14,12 +14,12 @@
 #' (or the reverse for decreasing patterns); the monotonicity merges stop at
 #' \code{min_bins} and \code{max_iterations}, so a violation can remain.
 #'
-#' @param feature Numeric vector of feature values to be binned. Missing values (NA/NaN) are
-#'   dropped (see "Missing values"): those rows are counted in no bin and the counts add up to the
-#'   number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
-#'   in the first and last bin and never become cutpoints. A feature whose values are all
-#'   missing is an error. The
-#'   totals used for WoE, IV and \code{bin_cutoff} exclude the missing rows.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
+#'   The engine's totals for WoE, IV and \code{bin_cutoff} cover the
+#'   non-missing rows.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
 #'   Must have the same length as \code{feature}.
 #' @param min_bins Minimum number of bins to generate (default: 3). Must be at least 2.
@@ -307,7 +307,7 @@
 #' \code{\link{ob_numerical_mdlp}} for information-theoretic binning without monotonicity
 #' constraints.
 #'
-#' @template engine-na-drop
+#' @template engine-na-num
 #' @export
 ob_numerical_mob <- function(feature,
                              target,
@@ -366,8 +366,11 @@ ob_numerical_mob <- function(feature,
     stop("laplace_smoothing must be non-negative.")
   }
 
-  # Report missing feature values; this engine drops them.
-  .ob_engine_na_warning(feature, "ob_numerical_mob", "drop")
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_mob, environment(), "numerical"))
+  }
+
   result <- .Call(
     "_OptimalBinningWoE_optimal_binning_numerical_mob",
     target,

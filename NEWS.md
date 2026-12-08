@@ -20,6 +20,16 @@ levels.
     every algorithm and feature type. It is never merged with another bin, and
     `obwoe_apply()`, `obwoe_sql()`, `step_obwoe()` and the scorecard score
     missing values with its WoE.
+*   `ob_numerical_*()` and `ob_categorical_*()`: missing values of `feature`
+    (`NA`, `NaN`, and the level `"NA"` of a categorical feature) get their own
+    trailing bin `"NA"` (flagged by `is_na_bin`), never merged; the engine bins
+    the other rows. With that bin, WoE, IV and `total_iv` are recomputed with
+    the package formula, and the engine's values are kept in `woe_engine`,
+    `iv_engine` and `total_iv_engine`. Outputs without missing values are
+    unchanged.
+*   `ob_preprocess()`: its `num_miss_value` code (default -999) is an ordinary
+    value to the binning engines; declare it in
+    `control.obwoe(special_values = )` to give it a bin of its own.
 *   Categorical levels with fewer than `control.obwoe(min_level_count = 20)`
     rows are pooled into an `"(other)"` bin before binning; unseen levels are
     scored with that bin.
@@ -50,12 +60,6 @@ levels.
     (class `obwoe_event_message`; `suppressMessages()` silences it).
 *   `obwoe_apply()` warns, naming the features and row counts, when missing
     values of a feature without a missing-value bin are scored at `na_woe`.
-*   The exported `ob_numerical_*()` and `ob_categorical_*()` engines warn
-    (class `obwoe_engine_na`) when `feature` has missing values, with their
-    count and what the engine does with them: dropped, a bin of their own
-    (`ob_numerical_udt()`), or a level `"NA"` that can be grouped with other
-    levels. Their output is unchanged; `obwoe()` gives missing values a
-    dedicated bin and never raises this warning.
 *   The default value set of `obwoe_algorithm()` leaves out `"oslp"`.
 *   `.valid_algorithms()`, `.numerical_only_algorithms()`,
     `.categorical_only_algorithms()` and `.universal_algorithms()` are no

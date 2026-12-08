@@ -7,11 +7,9 @@
 #' constraints like credit scoring.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
-#'   Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
-#'   fit, so the bin counts sum to the number of non-missing rows (see
-#'   "Missing values");
-#'   \code{-Inf} and \code{+Inf} are kept as extreme values of the first and
-#'   last bin and never become a cutpoint.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}. Must have the same length as \code{feature}.
 #'   A missing value in \code{target} is an error.
@@ -137,7 +135,7 @@
 #' print(round(result$woe, 3))
 #' print(paste("Monotonic Increasing:", result$monotone_increasing))
 #'
-#' @template engine-na-drop
+#' @template engine-na-num
 #' @export
 ob_numerical_ir <- function(feature, target, min_bins = 3, max_bins = 5,
                             bin_cutoff = 0.05, max_n_prebins = 20,
@@ -158,8 +156,11 @@ ob_numerical_ir <- function(feature, target, min_bins = 3, max_bins = 5,
     stop("Length of 'feature' and 'target' must match.")
   }
 
-  # Report missing feature values; this engine drops them.
-  .ob_engine_na_warning(feature, "ob_numerical_ir", "drop")
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_ir, environment(), "numerical"))
+  }
+
   # .Call Interface
   # Matches C++ signature:
   # (target, feature, min_bins, max_bins, bin_cutoff, max_n_prebins,

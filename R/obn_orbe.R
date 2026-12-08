@@ -6,9 +6,10 @@
 #' (monotone, peak or valley) as a constraint of the search. Reports
 #' posterior-mean WoE with credible intervals.
 #'
-#' @param feature A numeric vector of feature values. \code{NA} and \code{NaN}
-#'   rows are excluded from the fit. \code{-Inf} and \code{+Inf} are kept and
-#'   fall in the first and last bin.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target A binary vector (0/1 or logical) with the same length as
 #'   \code{feature}. Missing values are an error.
 #' @param min_bins Minimum number of bins (default: 2). It is honored whenever
@@ -291,7 +292,7 @@
 #' fit2$monotonic_trend
 #' round(fit2$woe, 3)
 #'
-#' @template engine-na-drop
+#' @template engine-na-num
 #' @export
 ob_numerical_orbe <- function(feature, target, min_bins = 2, max_bins = 10,
                               bin_cutoff = 0.05, max_n_prebins = 200,
@@ -317,8 +318,11 @@ ob_numerical_orbe <- function(feature, target, min_bins = 2, max_bins = 10,
     stop("Length of 'feature' and 'target' must match.")
   }
 
-  # Report missing feature values; this engine drops them.
-  .ob_engine_na_warning(feature, "ob_numerical_orbe", "drop")
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_orbe, environment(), "numerical"))
+  }
+
   .Call("_OptimalBinningWoE_optimal_binning_numerical_orbe",
     target,
     feature,

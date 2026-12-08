@@ -57,6 +57,9 @@ binning_problems <- function(r, x, y, max_bins) {
 
 # Contract checks shared by the tests below (one expectation per fit).
 expect_valid_binning <- function(r, x, y, max_bins, info = "") {
+  # A trailing missing-value bin is checked apart; the engine bins follow
+  # the contract on the non-missing rows.
+  if (!is.null(r$is_na_bin)) r <- expect_na_bin(r, is.na(x), y, info = info)
   expect_identical(binning_problems(r, x, y, max_bins), character(0), info = info)
 }
 
@@ -132,7 +135,7 @@ test_that("monotonic engines return monotonic WoE whenever min_bins allows it", 
 })
 
 test_that("unified NA / Inf contract for all six engines", {
-  # NA/NaN rows are excluded silently; -Inf/+Inf are extreme values in the
+  # NA/NaN rows form a trailing bin; -Inf/+Inf are extreme values in the
   # first/last bin and never cut points; an NA target is an error.
   set.seed(12)
   n <- 2000
@@ -144,12 +147,13 @@ test_that("unified NA / Inf contract for all six engines", {
   x[sample(which(!is.na(x)), 5)] <- -Inf
   for (a in c("bb", "cm", "dmiv", "dp", "ewb", "fetb")) {
     r <- NULL
-    expect_no_warning(r <- quiet_engine_na(ob_num(a)(x, y)))
-    expect_equal(sum(r$count), sum(!is.na(x)), info = a)
+    expect_no_warning(r <- ob_num(a)(x, y))
+    expect_equal(r$count[length(r$bin)], sum(is.na(x)), info = a)
     expect_valid_binning(r, x, y, max_bins = 5, info = a)
+    expect_engine_part(r, ob_num(a)(x[!is.na(x)], y[!is.na(x)]), info = a)
     y2 <- y
     y2[10] <- NA
-    expect_error(quiet_engine_na(ob_num(a)(x, y2)), info = a)
+    expect_error(ob_num(a)(x, y2), info = a)
   }
   # fewer than two distinct finite values: a valid result, never a crash
   xc <- rep(c(-Inf, 3, Inf), 20)
@@ -206,19 +210,20 @@ test_that("fetb creates at most max_n_prebins pre-bins and no empty bin", {
   expect_equal(sum(r$count), 39)
 })
 
-test_that("fetb excludes missing feature values and rejects NA targets", {
+test_that("fetb bins missing feature values apart and rejects NA targets", {
   set.seed(3)
   x <- rnorm(200)
   y <- rbinom(200, 1, plogis(x))
   x[c(5, 50, 150)] <- NA
-  expect_warning(r <- ob_numerical_fetb(x, y), class = "obwoe_engine_na")
-  expect_equal(sum(r$count), 197)
+  r <- ob_numerical_fetb(x, y)
+  expect_equal(sum(r$count[!r$is_na_bin]), 197)
+  expect_equal(r$count[r$is_na_bin], 3)
   expect_valid_binning(r, x, y, max_bins = 5)
 
   y2 <- y
   y2[7] <- NA
   expect_error(ob_numerical_fetb(rnorm(200), y2), "binary")
-  expect_error(quiet_engine_na(ob_numerical_fetb(c(NA_real_, NA_real_), c(0, 1))), "non-missing")
+  expect_error(ob_numerical_fetb(c(NA_real_, NA_real_), c(0, 1)), "is missing")
 })
 
 test_that("fetb handles infinite values and validates its parameters", {
@@ -345,7 +350,7 @@ test_that("cm Chi2 variant and parameter checks", {
   expect_identical(r$algorithm, "Chi2")
   expect_valid_binning(r, x, y, max_bins = 5)
   expect_warning(ob_numerical_cm(x, y, max_n_prebins = 2), "max_n_prebins")
-  expect_error(quiet_engine_na(ob_numerical_cm(rep(NA_real_, 4), c(0, 1, 0, 1))), "non-missing")
+  expect_error(ob_numerical_cm(rep(NA_real_, 4), c(0, 1, 0, 1)), "non-missing")
   r2 <- ob_numerical_cm(sample(c(1, 2), 100, TRUE), rep(0:1, 50))
   expect_lte(length(r2$bin), 2)
 })
@@ -400,22 +405,24 @@ test_that("bb and dmiv never use an infinite boundary", {
   }
 })
 
-test_that("bb and dmiv exclude NA, report errors, and accept all divergences", {
+test_that("bb and dmiv bin NA apart, report errors, and accept all divergences", {
   set.seed(8)
   x <- rnorm(300)
   y <- rbinom(300, 1, plogis(x))
   x[1:5] <- NA
   for (a in c("bb", "dmiv")) {
-    r <- quiet_engine_na(ob_num(a)(x, y))
-    expect_equal(sum(r$count), 295)
+    r <- ob_num(a)(x, y)
+    expect_equal(sum(r$count[!r$is_na_bin]), 295)
+    expect_equal(r$count[r$is_na_bin], 5)
   }
   for (dm in c("he", "kl", "tr", "klj", "sc", "js", "l1", "l2", "ln")) {
-    r <- quiet_engine_na(ob_numerical_dmiv(x, y, divergence_method = dm, bin_method = "woe"))
+    r <- ob_numerical_dmiv(x, y, divergence_method = dm, bin_method = "woe")
     expect_valid_binning(r, x, y, max_bins = 5, info = dm)
-    expect_equal(r$total_divergence, sum(r$divergence))
+    expect_equal(r$total_divergence, sum(r$divergence, na.rm = TRUE))
+    expect_true(is.na(r$divergence[length(r$bin)]))
   }
-  expect_error(quiet_engine_na(ob_numerical_bb(rep(NA_real_, 4), c(0, 1, 0, 1))), "non-NA")
-  expect_error(quiet_engine_na(ob_numerical_dmiv(rep(NA_real_, 4), c(0, 1, 0, 1))), "non-NA")
+  expect_error(ob_numerical_bb(rep(NA_real_, 4), c(0, 1, 0, 1)), "is missing")
+  expect_error(ob_numerical_dmiv(rep(NA_real_, 4), c(0, 1, 0, 1)), "is missing")
   expect_error(ob_numerical_bb(rnorm(10), rep(0:1, 5), max_n_prebins = 2), "max_n_prebins")
   expect_error(ob_numerical_dmiv(rnorm(10), rep(0:1, 5), min_bins = 1), "min_bins")
 })
@@ -453,7 +460,7 @@ test_that("dp splits two values without a non-finite cutpoint", {
   y <- rep(0:1, 21)
   r <- ob_numerical_dp(x, y, min_bins = 2)
   expect_valid_binning(r, x, y, max_bins = 5)
-  expect_error(quiet_engine_na(ob_numerical_dp(rep(NA_real_, 4), c(0, 1, 0, 1))), "non-missing")
+  expect_error(ob_numerical_dp(rep(NA_real_, 4), c(0, 1, 0, 1)), "non-missing")
 })
 
 # ---------------------------------------------------------------------------
@@ -495,12 +502,17 @@ test_that("ewb WoE uses the class totals of the binned rows", {
   y <- rbinom(300, 1, plogis(x))
   x[y == 1][1:20] <- NA
   r <- NULL
-  expect_no_warning(r <- quiet_engine_na(ob_numerical_ewb(x, y)))
-  nb <- length(r$bin)
+  expect_no_warning(r <- ob_numerical_ewb(x, y))
+  # The engine WoE uses the totals of the non-missing rows.
+  e <- na_engine_part(r)
+  nb <- length(e$bin)
   tp <- sum(y[!is.na(x)] == 1)
   tn <- sum(y[!is.na(x)] == 0)
-  woe <- log(((r$count_pos + 0.5) / (tp + 0.5 * nb)) / ((r$count_neg + 0.5) / (tn + 0.5 * nb)))
-  expect_equal(r$woe, woe)
+  woe <- log(((e$count_pos + 0.5) / (tp + 0.5 * nb)) / ((e$count_neg + 0.5) / (tn + 0.5 * nb)))
+  expect_equal(e$woe, woe)
+  # The reported WoE uses all rows, the missing-value bin counted in J.
+  expect_na_bin(r, is.na(x), y)
+  expect_identical(r$count_pos[nb + 1L], 20L)
 })
 
 test_that("ewb drops empty equal-width intervals", {

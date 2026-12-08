@@ -16,12 +16,12 @@
 #' starting point that may be advantageous for approximately normal distributions,
 #' but offers no guarantees for skewed or multimodal data.
 #'
-#' @param feature Numeric vector of feature values. Missing values (NA/NaN) are
-#'   dropped (see "Missing values"): those rows are counted in no bin and the counts add up to the
-#'   number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
-#'   in the first and last bin and never become cutpoints. A feature whose values are all
-#'   missing is an error. Mean, standard
-#'   deviation, minimum and maximum are computed on the finite values.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
+#'   Mean, standard deviation, minimum and maximum are computed on the finite
+#'   values.
 #' @param target Integer or numeric vector of binary target values (must contain
 #'   only 0 and 1). Must have the same length as \code{feature}.
 #' @param min_bins Minimum number of bins (default: 3). Must be at least 2.
@@ -208,7 +208,7 @@
 #' \code{\link{ob_numerical_mob}} for pure supervised binning,
 #' \code{\link{cut}} for true unsupervised binning.
 #'
-#' @template engine-na-drop
+#' @template engine-na-num
 #' @export
 ob_numerical_ubsd <- function(feature,
                               target,
@@ -271,8 +271,11 @@ ob_numerical_ubsd <- function(feature,
     stop("laplace_smoothing must be non-negative.")
   }
 
-  # Report missing feature values; this engine drops them.
-  .ob_engine_na_warning(feature, "ob_numerical_ubsd", "drop")
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_ubsd, environment(), "numerical"))
+  }
+
   result <- .Call(
     "_OptimalBinningWoE_optimal_binning_numerical_ubsd",
     target,

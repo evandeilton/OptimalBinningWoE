@@ -86,13 +86,16 @@ test_that("catA algorithms satisfy the contract on German credit", {
   }
 })
 
-test_that("empty-string and NA categories are kept and counted", {
+test_that("empty-string categories are kept and NA gets a trailing bin", {
   set.seed(11)
   x <- sample(c("", "a", "b", "c", "d", "e", "f", NA), 3000, TRUE)
   y <- rbinom(3000, 1, 0.3)
+  na <- is.na(x)
   for (a in c("cm", "dmiv", "dp", "fetb")) {
-    expect_silent(res <- quiet_engine_na(catbin_fn(a)(x, y)))
-    catbin_check(res, x, y, max_bins = 5, min_bins = 3)
+    expect_silent(res <- catbin_fn(a)(x, y))
+    part <- expect_na_bin(res, na, y, info = a)
+    catbin_check(part, x[!na], y[!na], max_bins = 5, min_bins = 3)
+    expect_engine_part(res, catbin_fn(a)(x[!na], y[!na]), info = a)
   }
 })
 

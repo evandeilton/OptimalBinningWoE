@@ -11,10 +11,10 @@
 #' particularly effective when the relationship between feature and target is
 #' non-linear but highly informative in specific regions.
 #'
-#' @param feature Numeric vector of feature values. Missing values (NA) are handled
-#'   by placing them in a separate bin (labeled "NA"). Infinite values are valid
-#'   numeric extremes: \code{-Inf} falls in the first bin and \code{Inf} in the last
-#'   bin, and they never become cut points.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
 #'   Must have the same length as \code{feature}.
 #' @param min_bins Minimum number of bins (default: 3). Must be at least 2.
@@ -126,7 +126,7 @@
 #' \code{\link{ob_numerical_mdlp}} for a pure MDL-based approach,
 #' \code{\link{ob_numerical_sketch}} for fast approximation on large data.
 #'
-#' @template engine-na-bin
+#' @template engine-na-num
 #' @export
 ob_numerical_udt <- function(feature,
                              target,
@@ -183,8 +183,11 @@ ob_numerical_udt <- function(feature,
     stop(paste("monotonicity_direction must be one of:", paste(valid_directions, collapse = ", ")))
   }
 
-  # Report missing feature values; this engine bins them apart.
-  .ob_engine_na_warning(feature, "ob_numerical_udt", "bin")
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_udt, environment(), "numerical"))
+  }
+
   result <- .Call(
     "_OptimalBinningWoE_optimal_binning_numerical_udt",
     target,

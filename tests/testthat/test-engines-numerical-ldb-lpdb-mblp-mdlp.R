@@ -240,13 +240,15 @@ test_that("lpdb and ldb survive values near the double range limit", {
   }
 })
 
-test_that("lpdb excludes NA feature rows silently", {
+test_that("lpdb bins NA feature rows apart, without a warning", {
   set.seed(14)
   x <- rnorm(300)
   x[c(3, 30)] <- NA
   y <- rbinom(300, 1, .4)
-  expect_no_warning(r <- quiet_engine_na(ob_numerical_lpdb(x, y)))
-  expect_equal(sum(r$count), 298)
+  expect_no_warning(r <- ob_numerical_lpdb(x, y))
+  part <- expect_na_bin(r, is.na(x), y)
+  expect_equal(sum(part$count), 298)
+  expect_equal(r$count[length(r$bin)], 2)
 })
 
 # ---------------------------------------------------------------------------
@@ -359,12 +361,12 @@ test_that("mdlp reports non-convergence only when the cap left work undone", {
 
 test_that("mdlp explains an all-missing feature", {
   expect_error(
-    quiet_engine_na(ob_numerical_mdlp(c(NaN, NaN, NA), c(0L, 1L, 0L))),
-    "All feature values are NA"
+    ob_numerical_mdlp(c(NaN, NaN, NA), c(0L, 1L, 0L)),
+    "Every value of 'feature' is missing"
   )
 })
 
-test_that("numerical NA contract: silent NA exclusion, Inf in the end bins, NA target is an error", {
+test_that("numerical NA contract: NA bin, Inf in the end bins, NA target is an error", {
   set.seed(17)
   x <- rnorm(300)
   x[c(1, 2)] <- NaN
@@ -374,8 +376,9 @@ test_that("numerical NA contract: silent NA exclusion, Inf in the end bins, NA t
   y <- rbinom(300, 1, .4)
   y[1:2] <- c(0L, 1L)
   for (a in names(numc_fns)) {
-    expect_no_warning(r <- quiet_engine_na(numc_fns[[a]](x, y)))
-    expect_equal(sum(r$count), 296, info = a)
+    expect_no_warning(r <- numc_fns[[a]](x, y))
+    part <- expect_na_bin(r, is.na(x), y, info = a)
+    expect_equal(sum(part$count), 296, info = a)
     expect_true(all(is.finite(r$cutpoints)), info = a)
     expect_true(all(is.finite(r$woe)), info = a)
     expect_true(all(r$count > 0), info = a)
@@ -392,8 +395,9 @@ test_that("ldb and lpdb handle +/-Inf, overflowing midpoints and missing values"
   set.seed(18)
   x <- c(-Inf, rnorm(200), Inf, NA)
   y <- rbinom(203, 1, .4)
-  expect_warning(r <- ob_numerical_ldb(x, y), class = "obwoe_engine_na")
-  expect_equal(sum(r$count), 202)
+  r <- ob_numerical_ldb(x, y)
+  expect_equal(sum(na_engine_part(r)$count), 202)
+  expect_equal(r$count[length(r$bin)], 1)
   expect_true(all(is.finite(r$cutpoints)))
 
   # two distinct values whose sum overflows: the midpoint must stay finite
@@ -416,7 +420,7 @@ test_that("ldb and lpdb handle +/-Inf, overflowing midpoints and missing values"
   # every positive has a missing feature: one class left after NA removal
   x <- c(rnorm(10), rep(NA, 5))
   y <- c(rep(0L, 10), rep(1L, 5))
-  expect_error(quiet_engine_na(ob_numerical_ldb(x, y)), "both positive and negative")
+  expect_error(ob_numerical_ldb(x, y), "hold 1 of the 2 target classes")
 })
 
 test_that("lpdb small-sample paths: trend direction and flat WoE", {
@@ -463,7 +467,7 @@ test_that("mblp honors a forced direction and reports an exhausted cap", {
   )
   expect_false(r$converged)
   expect_lte(length(r$bin), 5L)
-  expect_error(quiet_engine_na(ob_numerical_mblp(rep(NA_real_, 3), c(0, 1, 0))), "NA")
+  expect_error(ob_numerical_mblp(rep(NA_real_, 3), c(0, 1, 0)), "is missing")
 })
 
 test_that("mdlp edge paths: capped WoE, capped phases, leftmost rare bin", {
@@ -494,8 +498,8 @@ test_that("mdlp edge paths: capped WoE, capped phases, leftmost rare bin", {
 
   # all feature values of one class are missing: one class left
   expect_error(
-    quiet_engine_na(ob_numerical_mdlp(c(1, 2, 3, NaN, NaN), c(0L, 0L, 0L, 1L, 1L))),
-    "same"
+    ob_numerical_mdlp(c(1, 2, 3, NaN, NaN), c(0L, 0L, 0L, 1L, 1L)),
+    "hold 1 of the 2 target classes"
   )
 })
 

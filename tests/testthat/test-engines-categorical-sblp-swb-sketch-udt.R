@@ -24,6 +24,14 @@ catsk_data <- function(n, L, seed, na = FALSE, zipf = FALSE) {
 }
 
 catsk_check_fit <- function(r, f, y, max_bins) {
+  if (!is.null(r$is_na_bin)) {
+    # Missing values: a trailing bin, scored with its WoE; the other bins
+    # follow the contract on the non-missing rows.
+    na <- is.na(f)
+    expect_equal(ob_apply_woe_cat(r, f)$woe[na], rep(r$woe[length(r$bin)], sum(na)))
+    part <- expect_na_bin(r, na, y)
+    return(catsk_check_fit(part, f[!na], y[!na], max_bins))
+  }
   ff <- f
   ff[is.na(ff)] <- "NA"
   expect_equal(sum(r$count), length(f))
@@ -64,12 +72,12 @@ test_that("catC algorithms satisfy the binning invariants on varied inputs", {
   )
   for (d in cases) {
     for (nm in names(algos_catC)) {
-      r <- expect_no_warning(quiet_engine_na(algos_catC[[nm]](d$f, d$y)))
+      r <- expect_no_warning(algos_catC[[nm]](d$f, d$y))
       catsk_check_fit(r, d$f, d$y, max_bins = 5)
-      r2 <- expect_no_warning(quiet_engine_na(algos_catC[[nm]](d$f, d$y,
+      r2 <- expect_no_warning(algos_catC[[nm]](d$f, d$y,
         min_bins = 2, max_bins = 4,
         bin_cutoff = 0.02, max_n_prebins = 10
-      )))
+      ))
       catsk_check_fit(r2, d$f, d$y, max_bins = 4)
     }
   }

@@ -9,8 +9,8 @@
 #' \code{max_n_prebins} pre-bins are greedy steps.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable to be binned. Missing values are automatically
-#'   converted to the category \code{"NA"}.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector of binary outcomes (0/1) corresponding
 #'   to each observation in \code{feature}. Missing values are not permitted.
 #' @param min_bins Integer. Minimum number of bins to produce. Must be >= 2.
@@ -229,15 +229,12 @@
 #'   max_bins = 4
 #' )
 #'
-#' # Check if NA was treated as a category
-#' na_bin <- grep("NA", result_dp_na$bin, value = TRUE)
-#' if (length(na_bin) > 0) {
-#'   cat("\nNA handling:\n")
-#'   cat("  Bin containing NA:", na_bin, "\n")
-#' }
+#' # The missing values form the last bin
+#' na_bin <- result_dp_na$bin[result_dp_na$is_na_bin]
+#' cat("  Missing-value bin:", na_bin, "\n")
 #' }
 #'
-#' @template engine-na-level
+#' @template engine-na-cat
 #' @export
 ob_categorical_dp <- function(feature, target,
                               min_bins = 3,
@@ -252,10 +249,12 @@ ob_categorical_dp <- function(feature, target,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  # Report missing feature values; this engine treats them as a level "NA".
-  .ob_engine_na_warning(feature, "ob_categorical_dp", "level")
-  feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_dp, environment(), "categorical"))
+  }
 
   # Invoke C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_dp",

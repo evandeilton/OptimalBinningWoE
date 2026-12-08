@@ -356,11 +356,10 @@ test_that("UDT merges the adjacent pair with the smallest IV loss", {
 
 test_that("UDT handles an all-missing feature and zero smoothing", {
   set.seed(4)
-  expect_warning(r <- ob_numerical_udt(rep(NA_real_, 50), rbinom(50, 1, 0.5)),
-    class = "obwoe_engine_na"
+  expect_error(
+    ob_numerical_udt(rep(NA_real_, 50), rbinom(50, 1, 0.5)),
+    "Every value of 'feature' is missing"
   )
-  expect_identical(r$bin, "NA")
-  expect_equal(sum(r$count), 50) # was 100 (a "(nan;nan]" bin plus the NA bin)
 
   x <- rep(c(1, 2), each = 50)
   y <- c(rep(0, 50), rep(0:1, 25))
@@ -373,9 +372,7 @@ test_that("UDT puts +-Inf in the edge bins and only NaN in the NA bin", {
   set.seed(9)
   x <- c(rnorm(400), -Inf, -Inf, Inf, NA, NaN)
   y <- c(rbinom(400, 1, 0.4), 1L, 0L, 1L, 0L, 1L)
-  expect_warning(r <- ob_numerical_udt(x, y, min_bins = 3, max_bins = 5),
-    class = "obwoe_engine_na"
-  )
+  r <- ob_numerical_udt(x, y, min_bins = 3, max_bins = 5)
   reg <- r$bin != "NA"
   expect_equal(r$count[!reg], 2L) # NA and NaN only; the Infs are regular values
   expect_true(all(is.finite(r$cutpoints)))
@@ -386,11 +383,9 @@ test_that("UDT puts +-Inf in the edge bins and only NaN in the NA bin", {
   expect_true(all(is.finite(r$woe)))
 
   # few-distinct paths
-  r2 <- quiet_engine_na(
-    ob_numerical_udt(c(rep(1, 50), rep(2, 50), -Inf, Inf, NA), c(rep(0:1, 50), 1L, 0L, 1L))
-  )
+  r2 <- ob_numerical_udt(c(rep(1, 50), rep(2, 50), -Inf, Inf, NA), c(rep(0:1, 50), 1L, 0L, 1L))
   expect_equal(r2$count, c(51L, 51L, 1L))
-  r3 <- quiet_engine_na(ob_numerical_udt(c(rep(Inf, 10), rep(-Inf, 10), NA), c(rep(0:1, 10), 1L)))
+  r3 <- ob_numerical_udt(c(rep(Inf, 10), rep(-Inf, 10), NA), c(rep(0:1, 10), 1L))
   expect_equal(sum(r3$count), 21L)
   expect_equal(r3$count[r3$bin == "NA"], 1L)
 })
@@ -406,10 +401,8 @@ test_that("UDT invariants hold across random and adversarial inputs", {
     y <- rbinom(n, 1, 0.35); y[1:2] <- c(0L, 1L)
     mb <- sample(3:6, 1)
     # The monotonicity warning is allowed; any other is not.
-    expect_no_warning(r <- quiet_engine_na(allow_monotonic_warning(ob_numerical_udt(x, y,
-      min_bins = 2, max_bins = mb,
-      monotonicity_direction = c("none", "auto", "increasing")[k %% 3 + 1]
-    ))))
+    expect_no_warning(r <- allow_monotonic_warning(ob_numerical_udt(x, y, min_bins = 2, max_bins = mb,
+      monotonicity_direction = c("none", "auto", "increasing")[k %% 3 + 1])))
     udt_invariants(r, n, mb)
   }
 })

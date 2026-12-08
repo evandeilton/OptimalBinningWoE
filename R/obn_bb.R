@@ -7,9 +7,10 @@
 #' name (branch and bound), nothing is branched or bounded and the search is
 #' not exact.
 #'
-#' @param feature A numeric vector representing the continuous predictor variable
-#'   to be binned. Missing values (\code{NA}/\code{NaN}) are excluded from the fit;
-#'   \code{-Inf}/\code{Inf} fall in the first/last bin.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}. Must have the same length as \code{feature}.
 #' @param min_bins Integer. The minimum number of bins to produce. Must be \eqn{\ge} 2.
@@ -115,7 +116,7 @@
 #'
 #' cat("Total IV:", result$total_iv, "\n")
 #'
-#' @template engine-na-drop
+#' @template engine-na-num
 #' @export
 ob_numerical_bb <- function(feature, target, min_bins = 3, max_bins = 5,
                             bin_cutoff = 0.05, max_n_prebins = 20,
@@ -138,8 +139,11 @@ ob_numerical_bb <- function(feature, target, min_bins = 3, max_bins = 5,
     stop("Length of 'feature' and 'target' must match.")
   }
 
-  # Report missing feature values; this engine drops them.
-  .ob_engine_na_warning(feature, "ob_numerical_bb", "drop")
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_bb, environment(), "numerical"))
+  }
+
   # .Call Interface
   # Note: The C++ function signature is (target, feature, ...).
   # We must respect this order in the .Call arguments.

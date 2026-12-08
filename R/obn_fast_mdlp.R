@@ -7,11 +7,9 @@
 #' models in domains like credit scoring.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
-#'   Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
-#'   fit, so the bin counts sum to the number of non-missing rows (see
-#'   "Missing values");
-#'   \code{-Inf} and \code{+Inf} are kept as extreme values of the first and
-#'   last bin and never become a cutpoint.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}. Must have the same length as \code{feature}.
 #'   A missing value in \code{target} is an error.
@@ -51,7 +49,7 @@
 #'
 #' \strong{Algorithm Pipeline:}
 #' \enumerate{
-#'   \item \strong{Data Preparation:} Removes NA values and sorts the data by feature value.
+#'   \item \strong{Data Preparation:} Sorts the non-missing rows by feature value.
 #'   \item \strong{MDLP Discretization (Fayyad & Irani, 1993):}
 #'   \itemize{
 #'     \item Recursively evaluates the binary splits of the sorted data. Only
@@ -147,7 +145,7 @@
 #'
 #' print(result_no_mono$woe) # May show non-monotonic patterns
 #'
-#' @template engine-na-drop
+#' @template engine-na-num
 #' @export
 ob_numerical_fast_mdlp <- function(feature, target,
                                    min_bins = 2L, max_bins = 5L,
@@ -178,8 +176,11 @@ ob_numerical_fast_mdlp <- function(feature, target,
     stop("max_bins must be >= min_bins.")
   }
 
-  # Report missing feature values; this engine drops them.
-  .ob_engine_na_warning(feature, "ob_numerical_fast_mdlp", "drop")
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_fast_mdlp, environment(), "numerical"))
+  }
+
   # .Call Interface
   # Matches C++ signature:
   # (target, feature, min_bins, max_bins, bin_cutoff, max_n_prebins,

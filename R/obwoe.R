@@ -1264,8 +1264,8 @@ obwoe <- function(data,
 #' @param cutpoints Numeric cut points of the same binning.
 #'
 #' @details
-#' Some numerical algorithms (e.g. \code{\link{ob_numerical_udt}}) give missing
-#' values a bin of their own, labeled \code{"NA"} and placed last, so the bins
+#' The exported numerical engines (e.g. \code{\link{ob_numerical_udt}}) give
+#' missing values a bin of their own, labeled \code{"NA"} and placed last, so the bins
 #' outnumber the cut-point intervals by one. Every interval-based consumer
 #' (\code{obwoe_apply()}, the SQL generators, the interval columns of
 #' \code{obwoe_select()}) must then map the intervals to the other bins and

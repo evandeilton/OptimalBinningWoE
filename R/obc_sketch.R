@@ -70,8 +70,8 @@
 #' the platform.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable. Missing values (NA) will be converted to the string
-#'   "NA" and treated as a separate category.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector containing binary outcome values (0 or 1).
 #'   Must be the same length as \code{feature}. Cannot contain missing values.
 #' @param min_bins Integer. Minimum number of bins to create. Must be at least
@@ -167,7 +167,7 @@
 #' feature_with_na <- feature
 #' feature_with_na[sample(length(feature_with_na), 200)] <- NA
 #' result_na <- ob_categorical_sketch(feature_with_na, target)
-#' @template engine-na-level
+#' @template engine-na-cat
 #' @export
 ob_categorical_sketch <- function(feature,
                                   target,
@@ -185,13 +185,13 @@ ob_categorical_sketch <- function(feature,
     feature <- as.character(feature)
   }
 
-  # Report missing feature values; this engine treats them as a level "NA".
-  .ob_engine_na_warning(feature, "ob_categorical_sketch", "level")
-  # Missing values become the category "NA", as in every categorical wrapper.
-  feature[is.na(feature)] <- "NA"
-
   # Ensure target is integer
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_sketch, environment(), "categorical"))
+  }
 
   # Call the C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_sketch",

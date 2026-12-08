@@ -8,8 +8,8 @@
 #' entropy objective is optimized and the search is not exact.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable to be binned. Missing values are automatically
-#'   converted to the special category \code{"NA"}.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector representing the multinomial outcome variable
 #'   with consecutive integer classes starting from 0 (e.g., 0, 1, 2, ...).
 #'   Missing values are not permitted. Must contain at least 2 distinct classes.
@@ -447,7 +447,7 @@
 #' }
 #' }
 #'
-#' @template engine-na-level
+#' @template engine-na-cat
 #' @export
 ob_categorical_jedi_mwoe <- function(feature, target,
                                      min_bins = 3,
@@ -461,16 +461,17 @@ ob_categorical_jedi_mwoe <- function(feature, target,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  # Report missing feature values; this engine treats them as a level "NA".
-  .ob_engine_na_warning(feature, "ob_categorical_jedi_mwoe", "level")
-  # Missing values become the category "NA", as in every categorical wrapper.
-  feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
 
   # Validate target classes are consecutive integers starting from 0
   unique_targets <- sort(unique(target))
   if (!identical(unique_targets, 0:(length(unique_targets) - 1))) {
     stop("Target must contain consecutive integers starting from 0")
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_jedi_mwoe, environment(), "categorical"))
   }
 
   # Invoke C++ implementation

@@ -7,7 +7,8 @@
 #' predictive power while maintaining statistical significance.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable to be binned.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}.
 #' @param min_bins Integer. Minimum number of bins to produce. Must be >= 2.
@@ -144,7 +145,7 @@
 #' cat("Standard ChiMerge bins:", result$metadata$n_bins, "\n")
 #' cat("Chi2 algorithm bins:", result_chi2$metadata$n_bins, "\n")
 #'
-#' @template engine-na-level
+#' @template engine-na-cat
 #' @export
 ob_categorical_cm <- function(feature, target, min_bins = 3, max_bins = 5,
                               bin_cutoff = 0.05, max_n_prebins = 20,
@@ -158,13 +159,13 @@ ob_categorical_cm <- function(feature, target, min_bins = 3, max_bins = 5,
     feature <- as.character(feature)
   }
 
-  # Report missing feature values; this engine treats them as a level "NA".
-  .ob_engine_na_warning(feature, "ob_categorical_cm", "level")
-  # Handle NA values in feature
-  feature[is.na(feature)] <- "NA"
-
   # Convert target to integer and validate
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_cm, environment(), "categorical"))
+  }
 
   # Call the C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_cm",

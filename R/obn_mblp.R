@@ -14,11 +14,10 @@
 #' of binning as a constrained optimization problem, but the implementation uses
 #' a deterministic greedy heuristic for computational efficiency.
 #'
-#' @param feature Numeric vector of feature values to be binned.
-#'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit, so the
-#'   bin counts sum to the number of non-missing rows (see "Missing values"). Infinite
-#'   values are legitimate extremes: they never become cutpoints and are counted
-#'   in the first (\code{-Inf}) or last (\code{+Inf}) bin.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
 #'   Must have the same length as \code{feature}. Missing values are not permitted (an error is raised).
 #' @param min_bins Minimum number of bins to generate (default: 3). Must be at least 2.
@@ -294,7 +293,7 @@
 #' \code{\link{ob_numerical_ldb}} for density-based binning,
 #' \code{\link{ob_numerical_mdlp}} for entropy-based discretization with MDLP criterion.
 #'
-#' @template engine-na-drop
+#' @template engine-na-num
 #' @export
 ob_numerical_mblp <- function(feature,
                               target,
@@ -359,8 +358,11 @@ ob_numerical_mblp <- function(feature,
     stop("force_monotonic_direction must be -1 (decreasing), 0 (auto), or 1 (increasing).")
   }
 
-  # Report missing feature values; this engine drops them.
-  .ob_engine_na_warning(feature, "ob_numerical_mblp", "drop")
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_mblp, environment(), "numerical"))
+  }
+
   result <- .Call(
     "_OptimalBinningWoE_optimal_binning_numerical_mblp",
     target, # IntegerVector (position 1 in C++)
