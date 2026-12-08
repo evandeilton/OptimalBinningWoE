@@ -226,7 +226,7 @@ List fit_logistic_regression(SEXP X_r, const NumericVector& y_r,
       for (std::size_t j = 0; j < p; ++j) L[j * p + j] += ridge;
     }
     if (ridge > 1e10 * diag_max) {
-      failure = "Hessian could not be factorised";
+      failure = "Hessian could not be factorized";
       break;
     }
     step = g;
