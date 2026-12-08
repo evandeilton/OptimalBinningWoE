@@ -7,8 +7,8 @@
 #' approximation to optimal binning suitable for high-cardinality features.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable to be binned. Missing values are automatically
-#'   converted to the category \code{"NA"}.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector of binary outcomes (0/1) corresponding
 #'   to each observation in \code{feature}. Missing values are not permitted.
 #' @param min_bins Integer. Minimum number of bins to produce. Must be >= 2.
@@ -57,7 +57,7 @@
 #'   \item Input validation and preprocessing
 #'   \item Initial bin creation (one category per bin)
 #'   \item Rare category merging (frequencies < \code{bin_cutoff}); if this would
-#'     leave fewer than \code{min_bins} bins, rare neighbours are pooled only
+#'     leave fewer than \code{min_bins} bins, rare neighbors are pooled only
 #'     until each pool reaches \code{bin_cutoff}
 #'   \item Pre-bin limitation (if bins > \code{max_n_prebins})
 #'   \item Greedy merging phase:
@@ -129,8 +129,8 @@
 #'
 #' @references
 #' Navas-Palencia, G. (2020). Optimal binning: mathematical programming
-#' formulation and solution approach. \emph{Expert Systems with Applications},
-#' 158, 113508. \doi{10.1016/j.eswa.2020.113508}
+#' formulation. \emph{arXiv preprint} arXiv:2001.08025.
+#' \doi{10.48550/arXiv.2001.08025}
 #'
 #' Good, I. J. (1965). The Estimation of Probabilities: An Essay on Modern
 #' Bayesian Methods. MIT Press.
@@ -139,8 +139,8 @@
 #' credit scoring. \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
 #'
 #' Mironchyk, P., & Tchistiakov, V. (2017). Monotone optimal binning algorithm
-#' for credit risk modeling. \emph{SSRN Electronic Journal}.
-#' \doi{10.2139/ssrn.2978774}
+#' for credit risk modeling. Working paper.
+#' \doi{10.13140/RG.2.2.31885.44003}
 #'
 #' @seealso
 #' \code{\link{ob_categorical_dp}} for exact optimization via dynamic programming,
@@ -323,6 +323,7 @@
 #' ))
 #' }
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_gmb <- function(feature, target,
                                min_bins = 3,
@@ -336,8 +337,12 @@ ob_categorical_gmb <- function(feature, target,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_gmb, environment(), "categorical"))
+  }
 
   # Invoke C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_gmb",

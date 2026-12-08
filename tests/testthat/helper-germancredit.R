@@ -124,12 +124,13 @@ dec_add <- function(a, b) {
   paste(c(carry, rev(s)), collapse = "")
 }
 
-#' The exact decimal expansion of a positive double
+#' The exact decimal expansion of a nonnegative double
 #'
 #' A double is `m * 2^e`, so its expansion terminates after `-e` decimals and
 #' `sprintf()` prints it in full rather than rounding it.
 dec_exact <- function(x) {
-  nd <- pmin(1074L, pmax(0L, 53L - as.integer(floor(log2(x)))))
+  # Zero takes the width of the smallest subnormal, its nearest neighbor.
+  nd <- pmin(1074L, pmax(0L, 53L - as.integer(floor(log2(pmax(x, 2^-1074))))))
   vapply(seq_along(x), function(i) sprintf("%.*f", nd[i], x[i]),
     character(1L)
   )
@@ -140,7 +141,7 @@ dec_exact <- function(x) {
 #'
 #' `as.numeric()` accumulates the digits of a decimal string in `LDOUBLE`,
 #' which is no wider than a `double` where R is built without long double
-#' support (CRAN's noLD flavour) and on aarch64 macOS. A literal spelling out
+#' support (CRAN's noLD flavor) and on aarch64 macOS. A literal spelling out
 #' all 17 significant digits can then come back a few ULP from the double it
 #' names, and a probe sitting exactly on a cut point is pushed into the next
 #' bin -- a failure of R's string-to-double conversion, not of the SQL the
@@ -155,8 +156,9 @@ dec_exact <- function(x) {
 #' * Otherwise, when the literal carries more digits than are needed to
 #'   separate two doubles, exactly one double prints back as the literal, so
 #'   `as.numeric()`'s answer is accepted once `sprintf()` confirms it.
-#' * Otherwise the neighbouring doubles are bracketed around the literal by
-#'   exact decimal comparison and the nearer of the two wins, deciding the
+#' * Otherwise the neighboring doubles are bracketed around the literal by
+#'   exact decimal comparison, widening the search from R's reading until the
+#'   literal is enclosed, and the nearer of the two wins, deciding the
 #'   midpoint as `2*lit` against `a + b` so that no inexact subtraction enters.
 #'
 #' @param lit Character literals, as they appear in the generated SQL.
@@ -169,14 +171,36 @@ sql_read_number <- function(lit) {
   val[match(lit, key)]
 }
 
+# A plain decimal rewritten as its 17 leading significant digits in
+# e-notation, truncated so it cannot round past the largest double.
+sql_sci_start <- function(s) {
+  neg <- startsWith(s, "-")
+  parts <- strsplit(sub("^-", "", s), ".", fixed = TRUE)[[1L]]
+  digits <- paste0(parts[1L], if (length(parts) > 1L) parts[2L] else "")
+  first <- regexpr("[1-9]", digits)
+  sig <- substr(digits, first, first + 16L)
+  # Power of ten of the first significant digit.
+  e10 <- nchar(parts[1L]) - first
+  x <- as.numeric(sprintf("%s.%s0e%d", substr(sig, 1L, 1L), substring(sig, 2L), e10))
+  if (neg) -x else x
+}
+
 sql_read_number1 <- function(s) {
-  s <- trimws(s)
+  # The DuckDB suffix "e0" scales by one.
+  s <- sub("e0$", "", trimws(s))
   z <- suppressWarnings(as.numeric(s))
   # Only a plain decimal is decoded here. Scientific notation, NULL and
   # non-numbers are left to as.numeric().
-  if (is.na(z) || !is.finite(z) || z == 0 ||
-    !grepl("^-?[0-9]+(\\.[0-9]+)?$", s)) {
+  if (is.na(z) || !grepl("^-?[0-9]+(\\.[0-9]+)?$", s) || !grepl("[1-9]", s)) {
     return(z)
+  }
+  # A parser without extended precision may overflow to Inf or underflow to 0;
+  # the search then starts from the literal's 17 leading digits in e-notation.
+  if (!is.finite(z) || z == 0) {
+    z <- sql_sci_start(s)
+    if (!is.finite(z)) z <- sign(z) * .Machine$double.xmax
+    # The search steps one subnormal at a time from here, and reaches 0 if due.
+    if (z == 0) z <- (if (startsWith(s, "-")) -1 else 1) * 2^-1074
   }
   neg <- startsWith(s, "-")
   if (neg) s <- substring(s, 2L)
@@ -190,36 +214,57 @@ sql_read_number1 <- function(s) {
   }
 
   z <- abs(z)
-  u <- 2^(floor(log2(z)) - 52L)
+  # ULP of R's reading; never below the subnormal spacing.
+  u <- max(2^(floor(log2(z)) - 52L), 2^-1074)
   if (nd * log(10) > -log(u) && identical(sprintf("%.*f", nd, z), s)) {
     return(sgn * z)
   }
 
-  # Every double within a few ULP of R's reading, walked in half steps too so
-  # that the finer grid below a power of two is covered as well.
-  off <- c(-64:-1, 1:64)
-  cand <- sort(unique(c(z, z + off * u, z + off * (u / 2))))
-  cand <- cand[cand > 0]
-  pad <- dec_align(c(s, dec_exact(cand)))
-  ord <- vapply(pad[-1L], dec_cmp, integer(1L), b = pad[1L], USE.NAMES = FALSE)
-  if (any(ord == 0L)) {
-    return(sgn * cand[which(ord == 0L)[1L]])
+  # Sign of (double at offset k from R's reading) minus the literal, compared
+  # exactly. Half steps also cover the finer grid below a power of two.
+  # Near the smallest normal the half step underflows; one ULP is the grid there.
+  h <- if (u / 2 > 0) u / 2 else u
+  ord_at <- function(k) {
+    x <- z + k * h
+    if (x <= 0) return(-1L)
+    if (!is.finite(x)) return(1L)
+    p <- dec_align(c(s, dec_exact(x)))
+    dec_cmp(p[2L], p[1L])
   }
-  lo <- which(ord < 0L)
-  hi <- which(ord > 0L)
-  if (length(lo) == 0L || length(hi) == 0L) {
-    return(sgn * z) # literal outside the window; nothing better to offer
+  o <- ord_at(0)
+  if (o == 0L) {
+    return(sgn * z)
   }
-  a <- max(lo)
-  b <- min(hi)
-  # Nearer of the two, i.e. which side of (a + b)/2 the literal falls on.
-  two <- dec_align(c(dec_add(pad[1L], pad[1L]), dec_add(pad[a + 1L], pad[b + 1L])))
+  # Widen geometrically until the literal is enclosed: R's reading may be off
+  # by more than a few ULP where its parser lacks extended precision.
+  dir <- if (o < 0L) 1 else -1
+  near <- 0
+  far <- dir
+  while (ord_at(far) == o) {
+    near <- far
+    far <- 2 * far
+    if (abs(far) > 2^60) return(sgn * z) # no enclosing double; keep R's reading
+  }
+  # Bisect to adjacent offsets on either side of the literal.
+  while (abs(far - near) > 1) {
+    mid <- (near + far) / 2
+    if (ord_at(mid) == o) near <- mid else far <- mid
+  }
+  if (ord_at(far) == 0L) {
+    return(sgn * (z + far * h))
+  }
+  lo <- z + min(near, far) * h
+  hi <- z + max(near, far) * h
+  # Nearer of the two, i.e. which side of (lo + hi)/2 the literal falls on.
+  pad <- dec_align(c(s, dec_exact(c(lo, hi))))
+  two <- dec_align(c(dec_add(pad[1L], pad[1L]), dec_add(pad[2L], pad[3L])))
   side <- dec_cmp(two[1L], two[2L])
   if (side == 0L) {
     # Exactly halfway: to even, as IEEE 754 rounds.
-    side <- if ((cand[a] / u) %% 2 == 0) -1L else 1L
+    ulo <- max(2^(floor(log2(lo)) - 52L), 2^-1074)
+    side <- if ((lo / ulo) %% 2 == 0) -1L else 1L
   }
-  sgn * if (side < 0L) cand[a] else cand[b]
+  sgn * if (side < 0L) lo else hi
 }
 
 
@@ -232,6 +277,10 @@ sql_read_number1 <- function(s) {
 #'   is exactly how a CASE branch behaves.
 sql_eval_predicate <- function(pred, values, col) {
   pred <- trimws(pred)
+
+  # CAST(<col> AS <string type>) = '...' or IN (...) compares the value as text.
+  cast <- regmatches(pred, regexec("^CAST\\((.+?) AS .+?\\)\\s*(= '.*|IN \\(.*)$", pred, perl = TRUE))[[1L]]
+  if (length(cast) == 3L) pred <- paste(cast[2L], cast[3L])
 
   # Escape every non-word character so the column name is matched literally
   esc <- gsub("([^A-Za-z0-9_])", "\\\\\\1", col)
@@ -335,17 +384,26 @@ sql_eval_case_str <- function(case_sql, values, col) {
 #' the nearest double for a literal carrying more than fifteen digits, so a
 #' bit-exact comparison would be testing R's own string-to-double conversion
 #' rather than the SQL the package generated. The probe below detects that and
-#' relaxes those comparisons to a few ULP; everywhere else -- Linux, Windows,
-#' macOS on x86_64 -- they stay exact.
+#' relaxes those comparisons to a relative 1e-12; everywhere else -- Linux,
+#' Windows, macOS on x86_64 -- they stay exact.
 #'
 #' @return `0` where R parses exactly, a small tolerance where it does not.
 sql_read_tolerance <- function() {
+  # Without a wider long double the parser is inexact by construction.
+  ld <- .Machine$sizeof.longdouble
+  if (!isTRUE(capabilities("long.double")) || is.null(ld) || ld <= 8L) {
+    return(1e-12)
+  }
   set.seed(20260825)
   probe <- c(
     rnorm(200), 0.43675438268898403, -0.16634225323308749,
-    0.73219048278227306, -0.36497312083599037
+    0.73219048278227306, -0.36497312083599037,
+    # Built from powers of two, so exact whatever the parser does; their long
+    # plain decimals expose a parser without extended precision.
+    (2^52 + c(12345, 987654321, 31415926)) * 2^c(440, 560, -1010)
   )
-  if (all(as.numeric(sprintf("%.17g", probe)) == probe)) 0 else 1e-14
+  lit <- OptimalBinningWoE:::.ob_sql_num(probe)
+  if (isTRUE(all(as.numeric(lit) == probe))) 0 else 1e-12
 }
 
 
@@ -446,4 +504,18 @@ sql_reproduces_bin_counts <- function(model, data, features,
     }
   }
   problems
+}
+
+
+#' DuckDB connection that keeps its extension files in a temporary directory
+#'
+#' `shared_home = FALSE` also silences the storage message of recent duckdb
+#' versions; older versions lack the argument.
+duck_connect <- function() {
+  drv <- if ("shared_home" %in% names(formals(duckdb::duckdb))) {
+    duckdb::duckdb(shared_home = FALSE)
+  } else {
+    duckdb::duckdb()
+  }
+  DBI::dbConnect(drv)
 }

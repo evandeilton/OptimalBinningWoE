@@ -60,11 +60,10 @@ inline void warn_separator_hits(const std::string& sep, std::size_t hits,
 
 
 /********************************************************************
- *  Categorical Optimal Binning with Fisher's Exact Test (v2)
- *  Author : OB - 2025-04-17
- *  Licence: MIT
+ *  Categorical Optimal Binning with Fisher's Exact Test
+ *  License: MIT
  *
- *  Key changes relative to v1
+ *  Design
  *    - Merge-selection criterion uses the HIGHEST p-value
  *    - WoE-monotonicity checked after *every* merge
  *    - Safer factorial cache & NA handling
@@ -162,12 +161,8 @@ private:
   // likely than the observed one, sum_{x : P(x) <= P(a)} P(x); like R's
   // fisher.test(), "no more likely" allows a relative tolerance of 1e-7 so
   // that ties are not lost to rounding.
-  //
-  // This used to return P(a) itself -- the point probability of the observed
-  // table -- as if it were the p-value. The two are not interchangeable: the
-  // point probability shrinks with the sample size even for bins with
-  // identical event rates, so the "highest p-value" rule favoured merging the
-  // smallest bins rather than the most similar ones.
+  // The point probability P(a) is not a p-value: it shrinks with the sample
+  // size even for bins with equal rates, so it would favor merging small bins.
   //
   // The value is returned on the log scale (and capped at 0, i.e. p <= 1) so
   // that very small p-values stay comparable instead of underflowing to 0 and
@@ -209,10 +204,8 @@ private:
   }
 
   // ------------ WoE & IV ----------------------------------------
-  // Normalized Jeffreys smoothing over the current partition (audit A-09,
-  // Section 7.1). A pure category is the most informative one; it used to
-  // get WoE = IV = 0, which put it in the middle of the WoE order and drove
-  // the adjacent merges with a wrong ordering.
+  // Normalized Jeffreys smoothing over the current partition: a pure category
+  // gets a finite, extreme WoE, so it sits at an end of the WoE order.
   inline void computeWoeIv(CategoricalBin& bin) const {
     const ob::WoeIv r = ob::woe_iv(static_cast<double>(bin.count_pos),
                                    static_cast<double>(bin.count_neg),
@@ -259,7 +252,7 @@ private:
     return bin;
   }
 
-  // ------------ Initialise bins (rare categories together) ------
+  // ------------ Initialize bins (rare categories together) ------
   void initialiseBins() {
     bins.clear();
     woe_k = std::max<size_t>(category_counts.size(), 1);
@@ -306,10 +299,9 @@ private:
         bins.push_back(std::move(rare));
       } else {
         // Pooling every rare category into one bin would leave fewer than
-        // min_bins bins -- on a high-cardinality feature where every level
-        // is below bin_cutoff (e.g. 500 levels at 0.2% each) the result was a
-        // single bin holding the whole sample, with WoE = IV = 0. Instead,
-        // order the rare categories by event rate and pool neighbours only
+        // min_bins bins (e.g. 500 levels at 0.2% each would give a single
+        // bin with WoE = IV = 0). Instead, order the rare categories by event
+        // rate and pool neighbors only
         // until each pool reaches bin_cutoff, so similar categories end up
         // together and every pool but the last meets the cutoff.
         std::vector<Rare> by_rate = rare_cats;
@@ -352,9 +344,8 @@ private:
 
     refreshAll();
     // Ascending event rate, compared exactly in integers (the order of the
-    // likelihood ratio; audit A-09 / B-02). It used to be the WoE, which was
-    // 0 for pure categories and so misplaced them. Ties by ascending count,
-    // then the deterministic order built above (kept by the stable sort).
+    // likelihood ratio). Ties by ascending count, then the deterministic
+    // order built above (kept by the stable sort).
     std::stable_sort(bins.begin(), bins.end(),
                      [](const CategoricalBin& a, const CategoricalBin& b) {
                        if (rateLess(a, b)) return true;
@@ -376,11 +367,9 @@ private:
   // ------------ Local monotonicity fix --------------------------
   //
   // Merges adjacent bins whose WoE decreases, scanning from start_idx. After
-  // a merge the merged bin is compared with its LEFT neighbour as well: its
-  // WoE lies between the two it replaced, so it can now be below the bin
-  // before it. The loop used to step back to the same index instead (the
-  // "re-check backward" comment notwithstanding), which left a decreasing
-  // pair to the left unfixed.
+  // a merge the merged bin is compared with its LEFT neighbor as well: its
+  // WoE lies between the two it replaced, so it can fall below the bin
+  // before it.
   //
   // min_bins takes precedence, as documented ("the algorithm will not merge
   // below this threshold"): the repair stops once min_bins bins remain.
@@ -398,12 +387,10 @@ private:
 
   // ------------ Core merge loop ---------------------------------
   //
-  // max_bins is a hard constraint: merging continues until it is met. It
-  // used to stop at max_iterations instead, returning e.g. 89 bins for
-  // max_bins = 5 when max_iterations was small. Every merge removes a bin, so
-  // the loop ends after at most bins.size() - max_bins merges regardless;
-  // max_iterations now decides only the `converged` flag, which is FALSE when
-  // the cap was reached before the IV tolerance was met (as before).
+  // max_bins is a hard constraint: merging continues until it is met. Every
+  // merge removes a bin, so the loop ends after at most bins.size() - max_bins
+  // merges; max_iterations decides only the `converged` flag, which is FALSE
+  // when the cap was reached before the IV tolerance was met.
   void mergeLoop() {
     iterations = 0;
     double prev_iv = -1.0;
@@ -429,10 +416,8 @@ private:
       double iv_total = 0.0;
       for (const auto& b : bins) iv_total += b.iv;
       if (std::fabs(iv_total - prev_iv) < convergence_threshold) {
-        // The IV has settled. This used to break out of the loop, which
-        // abandoned the descent to max_bins; max_bins is a documented user
-        // constraint, so we record the convergence and keep merging by the
-        // same criterion.
+        // The IV has settled: record convergence but keep merging, because
+        // max_bins is a documented user constraint.
         converged = true;
       }
       prev_iv = iv_total;
@@ -563,13 +548,12 @@ Rcpp::List optimal_binning_categorical_fetb(
 
    if (IntegerVector::is_na(target[i]))
      Rcpp::stop("Target cannot contain NA.");
-   // Anything but 0/1 used to be silently counted as a negative.
+   // Anything but 0/1 is an error, not a silent negative.
    if (target[i] != 0 && target[i] != 1)
      Rcpp::stop("Target must be binary (0/1).");
    tar.push_back(target[i]);
  }
- // A single-class target used to return bins with WoE = IV = 0; every other
- // categorical algorithm rejects it.
+ // A single-class target has no WoE; every categorical algorithm rejects it.
  if (std::find(tar.begin(), tar.end(), 0) == tar.end() ||
      std::find(tar.begin(), tar.end(), 1) == tar.end())
    Rcpp::stop("Target must contain both 0 and 1 values.");

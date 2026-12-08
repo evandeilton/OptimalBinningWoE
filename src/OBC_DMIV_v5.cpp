@@ -62,15 +62,14 @@ inline void warn_separator_hits(const std::string& sep, std::size_t hits,
 
 
 /**
- * Core class implementing Optimal Binning for categorical variables using various Divergence Measures. (Version 2)
+ * Core class implementing Optimal Binning for categorical variables using various Divergence Measures.
  * Based on the theoretical framework from Zeng (2013) "Metric Divergence Measures and Information Value in Credit Scoring".
- * V2 Corrections:
- *  - Fixed crash potential in similarity matrix update after merging.
- *  - Nearest-neighbour search replaces the dense divergence matrix (merge
- *    phase O(k^2) time and O(k) memory instead of O(k^3) and O(k^2)).
- *  - Corrected calculation and reporting of L2/L-infinity divergence.
- *  - Implemented max_n_prebins logic for handling very high cardinality features.
- *  - Added const correctness and improved comments.
+ * Design notes:
+ *  - A nearest-neighbor search drives the merge phase (O(k^2) time and O(k)
+ *    memory, no dense divergence matrix).
+ *  - L2 and L-infinity divergences are computed and reported as defined.
+ *  - max_n_prebins bounds the bins entering the merge phase for very high
+ *    cardinality features.
  */
 class OBC_DMIV {
 private:
@@ -87,13 +86,12 @@ private:
   const std::string bin_method;      // 'woe' or 'woe1'
   const std::string divergence_method; // 'he', 'kl', 'tr', 'klj', 'sc', 'js', 'l1', 'l2', 'ln'
   
-  // Small constant to handle numerical issues
-  // Constant removed (uses shared definition)
+  // Small constant to handle numerical issues: EPSILON, defined in common/
   
   /**
    * Structure representing a bin of categorical values
    */
-  // Local CategoricalBin definition removed
+  // CategoricalBin is defined in common/bin_structures.h
 
   
   // Internal state
@@ -107,7 +105,7 @@ private:
   bool converged = false;            // Initialize here
   int iterations_run = 0;            // Initialize here
   
-  // Nearest-neighbour bookkeeping for the agglomerative merge (see
+  // Nearest-neighbor bookkeeping for the agglomerative merge (see
   // initialize_neighbours()): for each bin i, the smallest divergence to a bin
   // j > i and that j (-1 when there is none).
   std::vector<double> nn_div;
@@ -235,11 +233,8 @@ private:
     for (const auto& item : total_count_map) names.push_back(item.first);
     std::sort(names.begin(), names.end());
     
-    // Pre-binning (audit D-06 / X-16). bin_cutoff used to be validated and
-    // then ignored: the only pre-grouping was "fewer than 5 rows" (a fixed
-    // constant), only when the number of categories exceeded max_n_prebins,
-    // and the number of bins entering the merge phase was not bounded by
-    // max_n_prebins at all (14 371 pre-bins for max_n_prebins = 20).
+    // Pre-binning applies bin_cutoff and bounds the bins entering the merge
+    // phase by max_n_prebins.
     //
     // 1. Categories holding less than bin_cutoff of the rows are rare. In
     //    exact event-rate order, each run of consecutive rare categories is
@@ -252,7 +247,7 @@ private:
     //    measure) is merged; ties go to the leftmost pair. min_bins wins
     //    over max_n_prebins if the two conflict.
     // If pooling would leave fewer than max(2, min_bins) bins, every category
-    // keeps its own bin (as before) and the merge phase does the grouping.
+    // keeps its own bin and the merge phase does the grouping.
     {
       const double n_total = static_cast<double>(total_pos + total_neg);
       auto rate_less = [](const CategoricalBin& x, const CategoricalBin& y) {
@@ -474,11 +469,11 @@ private:
   
   
   /**
-   * Recompute the nearest-neighbour entry of row i: the smallest divergence
+   * Recompute the nearest-neighbor entry of row i: the smallest divergence
    * between bins[i] and any bins[j] with j > i, and the smallest such j.
    *
    * The scan uses a strict "<" from an initial value of double::max, exactly
-   * like the full-matrix search it replaces, so a pair whose divergence is
+   * like a full-matrix search, so a pair whose divergence is
    * double::max (the "sc" penalty) or NaN is never selected, and among equal
    * minima the smallest j wins.
    */
@@ -498,22 +493,20 @@ private:
   }
 
   /**
-   * Build the nearest-neighbour arrays for the current bins.
+   * Build the nearest-neighbor arrays for the current bins.
    *
-   * This replaces the dense k x k divergence matrix. The matrix cost O(k^2)
-   * memory (a 3,000-level feature allocated 72 MB) and every merge erased a
-   * row and a column from it and rescanned all k^2/2 entries, so the merge
-   * phase was O(k^3): 66 s for 3,000 levels. Per-row minima give the same
+   * No dense k x k divergence matrix is kept: it would cost O(k^2) memory and
+   * an O(k^3) merge phase. Per-row minima give the same
    * global minimum -- the first row holding the smallest row minimum, and in
    * it the first column, i.e. the same lexicographic tie-break as the
    * row-major scan of the matrix -- in O(k) per merge plus the rows whose
-   * neighbour was one of the two merged bins.
+   * neighbor was one of the two merged bins.
    *
    * Divergences are recomputed from the bin counts rather than cached. They
    * are a pure function of the two bins' counts and are exactly symmetric in
    * their arguments (every measure is built from commutative sums, products
    * and squared differences), so the values, and hence the merge sequence,
-   * are bit-identical to the matrix version.
+   * are bit-identical to those of a full divergence matrix.
    */
   void initialize_neighbours() {
     const size_t n = bins.size();
@@ -526,8 +519,7 @@ private:
 
   /**
    * Pair of bins with the minimum divergence (best merge candidate).
-   * Falls back to {0, 1} when no pair has a divergence below double::max,
-   * which is what the matrix scan returned in that case.
+   * Falls back to {0, 1} when no pair has a divergence below double::max.
    */
   std::pair<double, std::pair<size_t, size_t>> find_most_similar_bins() const {
     double min_divergence = std::numeric_limits<double>::max();
@@ -542,7 +534,7 @@ private:
   }
 
   /**
-   * Update the nearest-neighbour arrays after bins[b] was merged into
+   * Update the nearest-neighbor arrays after bins[b] was merged into
    * bins[a] (a < b) and erased. Called after the erase, with the original
    * indices.
    */
@@ -558,14 +550,14 @@ private:
       if (i == a) continue;
       std::ptrdiff_t& j = nn_idx[i];
       if (j == pb || (i < a && j == pa)) {
-        // Its nearest neighbour disappeared or changed: rescan the row.
+        // Its nearest neighbor disappeared or changed: rescan the row.
         stale.push_back(i);
       } else if (j > pb) {
         --j; // index shift caused by the erase
       }
     }
 
-    // Rows before `a` whose neighbour is untouched: the merged bin is a new
+    // Rows before `a` whose neighbor is untouched: the merged bin is a new
     // candidate for them. Same strict-less / smallest-index rule as the scan.
     std::vector<char> is_stale(n, 0);
     for (size_t i : stale) is_stale[i] = 1;
@@ -592,8 +584,7 @@ private:
 
     if (bins.size() <= static_cast<size_t>(max_bins)) {
       // Already at a valid stopping state: the bin-count target is met without
-      // any merging. (This used to print an unconditional "Info: ... Skipping
-      // merging phase." line to the console for every such feature.)
+      // any merging.
       converged = true;
       return;
     }
@@ -607,13 +598,10 @@ private:
 
     // Merge until max_bins is reached.
     //
-    // max_bins is a hard constraint. Merging used to stop at max_iterations,
-    // which returned 2,000 bins for max_bins = 5 on a 3,000-level feature
-    // (every level with >= 5 rows survives pre-binning, so k - max_bins
-    // merges are needed). Each merge removes one bin, so the loop terminates
-    // after at most k - max_bins merges regardless; max_iterations now only
+    // max_bins is a hard constraint. Each merge removes one bin, so the loop
+    // terminates after at most k - max_bins merges; max_iterations only
     // decides the `converged` flag: it is FALSE when the cap was reached
-    // before the tolerance was met, exactly as before.
+    // before the tolerance was met.
     while (bins.size() > static_cast<size_t>(max_bins) && bins.size() > 1) {
       if (iterations_run == max_iterations && !converged) {
         exhausted = true;
@@ -625,10 +613,8 @@ private:
       size_t bin2_idx = best_merge.second.second; // bin to remove
       if (bin1_idx > bin2_idx) std::swap(bin1_idx, bin2_idx);
 
-      // Record convergence on a small absolute change in the min divergence.
-      // This used to break out of the loop, which abandoned the descent to
-      // max_bins (299 bins for max_bins = 5 on 300 levels); the merge order
-      // is unchanged, the tolerance only sets the flag.
+      // Record convergence on a small absolute change in the min divergence;
+      // the tolerance only sets the flag and never stops the descent to max_bins.
       if (previous_min_divergence >= 0 &&
           std::fabs(current_min_divergence - previous_min_divergence) < convergence_threshold) {
         converged = true;
@@ -652,9 +638,7 @@ private:
    * min_bins needs no splitting phase. initialize_bins() clamps
    * min_bins <= max_bins <= number of initial bins, and perform_binning()
    * never merges below max_bins, so the final bin count is always within
-   * [min_bins, max_bins]. The former ensure_min_bins() / split_bin_into_two()
-   * / calculate_bin_heterogeneity() / distance-matrix split update were
-   * unreachable for that reason and have been removed.
+   * [min_bins, max_bins].
    */
 
 
@@ -928,7 +912,7 @@ public:
   }
 
   /**
-   * Execute the optimal binning algorithm (v2)
+   * Execute the optimal binning algorithm
    * @return List with binning results
    */
   Rcpp::List fit() {
@@ -1002,7 +986,7 @@ Rcpp::List optimal_binning_categorical_dmiv(
      target_vec[i] = target[i];
    }
    
-   // Create algorithm object (V2)
+   // Create the algorithm object
    OBC_DMIV obcat_v2(
        feature_vec, target_vec, min_bins, max_bins, bin_cutoff, max_n_prebins,
        bin_separator, convergence_threshold, max_iterations, bin_method,

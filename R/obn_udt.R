@@ -5,16 +5,16 @@
 #' to identify the most informative initial split points, followed by a bottom-up
 #' merging process to satisfy constraints (minimum frequency, monotonicity, max bins).
 #'
-#' Although historically referred to as "Unsupervised Decision Trees" in some contexts,
+#' Despite the name (\code{udt}, for "Unsupervised Decision Trees"),
 #' this method is strictly **supervised** (uses target variable) and operates
 #' **bottom-up** after an initial entropy-based selection of cutpoints. It is
 #' particularly effective when the relationship between feature and target is
 #' non-linear but highly informative in specific regions.
 #'
-#' @param feature Numeric vector of feature values. Missing values (NA) are handled
-#'   by placing them in a separate bin (labelled "NA"). Infinite values are valid
-#'   numeric extremes: \code{-Inf} falls in the first bin and \code{Inf} in the last
-#'   bin, and they never become cut points.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
 #'   Must have the same length as \code{feature}.
 #' @param min_bins Minimum number of bins (default: 3). Must be at least 2.
@@ -57,7 +57,7 @@
 #'     (in the reported direction when one is fixed), checked on the reported WoE and on
 #'     the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}. When
 #'     monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}),
-#'     a warning is raised. Up to version 1.14.1 nothing signalled it.}
+#'     a warning is raised.}
 #'   \item{iterations}{Integer iteration count.}
 #' }
 #'
@@ -79,9 +79,8 @@
 #' usual minimum leaf size of CART, \code{rpart}'s \code{minbucket}; it only binds for
 #' small samples). Splitting stops at \code{max_n_prebins}
 #' cutpoints or when no split has a positive gain (if fewer than \code{min_bins} leaves
-#' exist at that point, the largest leaf is split at its median). Up to version 1.14.1
-#' the \code{max_n_prebins} cutpoints with the highest IG at the root were used, and
-#' they piled up next to a single change point.
+#' exist at that point, the largest leaf is split at its median). Splitting inside
+#' each leaf keeps the cutpoints from piling up next to a single change point.
 #'
 #' \strong{Phase 2: Rare Bin Merging}
 #'
@@ -127,6 +126,7 @@
 #' \code{\link{ob_numerical_mdlp}} for a pure MDL-based approach,
 #' \code{\link{ob_numerical_sketch}} for fast approximation on large data.
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_udt <- function(feature,
                              target,
@@ -181,6 +181,11 @@ ob_numerical_udt <- function(feature,
   valid_directions <- c("none", "increasing", "decreasing", "auto")
   if (!monotonicity_direction %in% valid_directions) {
     stop(paste("monotonicity_direction must be one of:", paste(valid_directions, collapse = ", ")))
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_udt, environment(), "numerical"))
   }
 
   result <- .Call(

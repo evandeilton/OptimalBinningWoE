@@ -49,9 +49,9 @@ DataFrame OBGainsTable(List binning_result) {
  //
  // The permuted columns are built explicitly from an index vector instead of
  // the self-assigning Rcpp subset `v = v[idx]`. A stable sort keeps rows that
- // share an id in input order (std::sort left that order unspecified), and a
+ // share an id in input order (std::sort leaves that order unspecified), and a
  // missing id (NA/NaN) sorts last: a raw `<` on NaN is not a strict weak
- // ordering, which is undefined behaviour for std::sort and can walk off the
+ // ordering, which is undefined behavior for std::sort and can walk off the
  // end of the index range.
  std::vector<int> ord(static_cast<size_t>(n0));
  for (int i = 0; i < n0; ++i) ord[static_cast<size_t>(i)] = i;
@@ -142,10 +142,8 @@ DataFrame OBGainsTable(List binning_result) {
      iv[i]  = (pos_perc[i] - neg_perc[i]) * woe[i];
    } else if (total_pos > 0.0 && total_neg > 0.0 && counts[i] > 0.0) {
      // A bin without events (or non-events) is the most informative one: its
-     // raw WoE is +/-Inf. It used to get WoE = IV = 0, the value of a neutral
-     // bin, so a perfectly separating feature looked "Weak" in
-     // obwoe_select(). Normalized Jeffreys smoothing gives the most extreme
-     // finite WoE instead (audit T2 / X-01; same estimator as ob_core.h).
+     // raw WoE is +/-Inf. Normalized Jeffreys smoothing (same estimator as
+     // ob_core.h) gives the most extreme finite WoE instead of a neutral 0.
      const ob::WoeIv r = ob::woe_iv(count_pos[i], count_neg[i], total_pos, total_neg,
                                     static_cast<int>(woe.size()));
      woe[i] = r.woe;
@@ -256,7 +254,7 @@ DataFrame OBGainsTableFeature(DataFrame binned_df,
  }
  
  // Check binary target (0/1) and absence of NA
- // (Same checks and messages as before, without a std::set insert per row.)
+ // in one pass, without a std::set insert per row.
  bool has0 = false, has1 = false, other = false;
  for (R_xlen_t i = 0; i < target.size(); ++i) {
    const double t = target[i];
@@ -288,15 +286,12 @@ DataFrame OBGainsTableFeature(DataFrame binned_df,
  // Aggregate by key and retain, per group, the idbin of its LAST row (that is
  // what orders the groups).
  //
- // Grouping used to build a std::string key for every row and look it up in a
- // std::map, i.e. one allocation plus O(log k) string compares per row. It now
- // hashes one scalar per row and only materialises strings once per group.
+ // Grouping hashes one scalar per row and only materializes strings once per
+ // group.
  //
- // For group_var = "woe"/"idbin" the key used to be std::to_string(value),
- // which keeps just 6 decimals: two different WoE values agreeing to 1e-6
- // (routine for bins with close event rates) were silently pooled into one
- // group, corrupting every count and metric of the table. Groups are now
- // formed on the exact value; the label keeps the std::to_string() text unless
+ // For group_var = "woe"/"idbin" groups are formed on the exact value (the
+ // 6-decimal std::to_string() text would pool WoE values that agree to 1e-6);
+ // the label keeps the std::to_string() text unless
  // two distinct values would share it, in which case both are printed with 17
  // significant digits so the rows stay distinguishable.
  const int nrow = static_cast<int>(binned_df.nrows());
@@ -309,7 +304,7 @@ DataFrame OBGainsTableFeature(DataFrame binned_df,
  if (group_var == "bin") {
    // Equal CHARSXPs are equal strings; distinct CHARSXPs can still hold the
    // same bytes (different declared encodings), so pointer groups are merged
-   // on their text afterwards, exactly like the old string-keyed map.
+   // on their text afterwards, exactly as a string-keyed map would.
    std::unordered_map<SEXP, int> by_ptr;
    std::vector<SEXP> ptr_of;
    std::vector<int> last_row, npos, nneg;
@@ -346,8 +341,8 @@ DataFrame OBGainsTableFeature(DataFrame binned_df,
    }
  } else {
    const double* val = (group_var == "woe") ? REAL(feature_woe) : idv;
-   // Exact-value key. All NaNs of one sign form one group (to_string gave
-   // "nan"/"-nan"); +0 and -0 stay apart as they did.
+   // Exact-value key. All NaNs of one sign form one group; +0 and -0 stay
+   // apart.
    struct KeyHash {
      size_t operator()(const std::pair<int, double>& k) const {
        return std::hash<double>()(k.second) ^ (static_cast<size_t>(k.first) << 1);
@@ -387,9 +382,9 @@ DataFrame OBGainsTableFeature(DataFrame binned_df,
    }
  }
 
- // Order: label (the old std::map iteration order), then a STABLE sort on the
+ // Order: label (std::map iteration order), then a STABLE sort on the
  // group's idbin. Missing idbin sorts last (a raw `<` on NaN is not a strict
- // weak ordering, which is undefined behaviour for std::sort).
+ // weak ordering, which is undefined behavior for std::sort).
  std::vector<size_t> ordered(groups.size());
  for (size_t g = 0; g < groups.size(); ++g) ordered[g] = g;
  std::sort(ordered.begin(), ordered.end(), [&groups](size_t a, size_t b) {
@@ -477,10 +472,8 @@ DataFrame OBGainsTableFeature(DataFrame binned_df,
      iv[i]  = (pos_perc[i] - neg_perc[i]) * woe[i];
    } else if (total_pos > 0.0 && total_neg > 0.0 && counts[i] > 0.0) {
      // A bin without events (or non-events) is the most informative one: its
-     // raw WoE is +/-Inf. It used to get WoE = IV = 0, the value of a neutral
-     // bin, so a perfectly separating feature looked "Weak" in
-     // obwoe_select(). Normalized Jeffreys smoothing gives the most extreme
-     // finite WoE instead (audit T2 / X-01; same estimator as ob_core.h).
+     // raw WoE is +/-Inf. Normalized Jeffreys smoothing (same estimator as
+     // ob_core.h) gives the most extreme finite WoE instead of a neutral 0.
      const ob::WoeIv r = ob::woe_iv(count_pos[i], count_neg[i], total_pos, total_neg,
                                     static_cast<int>(woe.size()));
      woe[i] = r.woe;

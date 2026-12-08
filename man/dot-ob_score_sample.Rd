@@ -15,7 +15,9 @@
   points,
   target,
   control,
-  add_warning
+  add_warning,
+  event_level = "1",
+  levels = c("0", "1")
 )
 }
 \description{

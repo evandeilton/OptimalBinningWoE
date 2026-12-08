@@ -2,7 +2,7 @@
 % Please edit documentation in R/obc_milp.R
 \name{ob_categorical_milp}
 \alias{ob_categorical_milp}
-\title{Optimal Binning for Categorical Variables using Heuristic Algorithm}
+\title{Greedy IV-Loss Merging for Categorical Variables (named milp)}
 \usage{
 ob_categorical_milp(
   feature,
@@ -18,8 +18,8 @@ ob_categorical_milp(
 }
 \arguments{
 \item{feature}{A character vector or factor representing the categorical
-predictor variable. Missing values (NA) will be converted to the string
-"NA" and treated as a separate category.}
+predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+get a bin of their own (see "Missing values").}
 
 \item{target}{An integer vector containing binary outcome values (0 or 1).
 Must be the same length as \code{feature}. Cannot contain missing values.}
@@ -42,12 +42,13 @@ high-cardinality categorical variables. Default is 20.}
 \item{bin_separator}{Character string used to separate category names when
 multiple categories are merged into a single bin. Default is "\%;\%".}
 
-\item{convergence_threshold}{Numeric. Threshold for determining algorithm
-convergence based on changes in total Information Value. Must be positive.
-Default is 1e-6.}
+\item{convergence_threshold}{Numeric. Must be positive; accepted for
+interface compatibility and not used. Default is 1e-6.}
 
-\item{max_iterations}{Integer. Maximum number of iterations for the
-optimization process. Must be positive. Default is 1000.}
+\item{max_iterations}{Integer. Must be positive. It does not limit the
+merges: merging always continues until \code{max_bins} is reached, and
+\code{converged} is \code{FALSE} when that took more than
+\code{max_iterations} merges. Default is 1000.}
 }
 \value{
 A list containing the results of the optimal binning procedure:
@@ -68,8 +69,8 @@ A list containing the results of the optimal binning procedure:
 }
 }
 \description{
-This function performs optimal binning for categorical variables using a
-heuristic merging approach to maximize Information Value (IV) while
+This function performs binning for categorical variables by greedy
+merging to maximize Information Value (IV) while
 maintaining monotonic Weight of Evidence (WoE). Despite its name containing
 "MILP", it does NOT use Mixed Integer Linear Programming but rather a greedy
 optimization algorithm.
@@ -89,7 +90,7 @@ The algorithm follows these steps:
 Key features include:
 \itemize{
   \item Bayesian smoothing to stabilize WoE estimates for sparse categories
-  \item Automatic handling of missing values (converted to "NA" category)
+  \item Missing values in a bin of their own (see "Missing values")
   \item Monotonicity constraint enforcement
   \item Configurable minimum and maximum bin counts
   \item Rare category pooling based on relative frequency thresholds
@@ -122,6 +123,30 @@ the platform.
         CPLEX would be required.
 }
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA}, and the level \code{"NA"},
+with a warning of class \code{"obwoe_literal_na"}) always get a bin of
+their own, whatever their number, labeled \code{"NA"}, placed last and
+flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine groups the levels of the other rows, so the other bins are those
+of the non-missing rows. With that bin present, \code{woe}, \code{iv} and
+\code{total_iv} of every bin are computed over all rows by the formula of
+\code{\link{obwoe}} (smoothing 0.5, the missing-value bin counted among the
+bins; one class against the rest for a multinomial target), the engine's
+own values are kept in \code{woe_engine}, \code{iv_engine} and
+\code{total_iv_engine}, and other per-bin fields are \code{NA} for that
+bin. An engine that reports no \code{total_iv}
+(\code{ob_categorical_fetb}) gains one, and its \code{total_iv_engine} is
+the sum of \code{iv_engine}. The engine's scalar summaries, such as
+\code{total_divergence}, \code{total_iv_corrected} and \code{log_score},
+describe the non-missing rows only, while \code{total_iv} covers all rows.
+Without missing values the output is the engine's. A feature whose values
+are all missing, or whose non-missing rows lack a target class, is an
+error, as is a single non-missing level for \code{ob_categorical_cm},
+\code{ob_categorical_dmiv} and \code{ob_categorical_ivb}, which need two.
+}
+
 \examples{
 # Generate sample data
 set.seed(123)

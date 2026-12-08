@@ -14,14 +14,14 @@ ob_categorical_dmiv(
   bin_separator = "\%;\%",
   convergence_threshold = 1e-06,
   max_iterations = 1000,
-  bin_method = "woe1",
+  bin_method = "woe",
   divergence_method = "l2"
 )
 }
 \arguments{
 \item{feature}{A character vector or factor representing the categorical
-predictor variable to be binned. Missing values are automatically
-converted to the category \code{"NA"}.}
+predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+get a bin of their own (see "Missing values").}
 
 \item{target}{An integer vector of binary outcomes (0/1) corresponding
 to each observation in \code{feature}. Missing values are not permitted.}
@@ -36,7 +36,7 @@ this constraint is satisfied. Defaults to 5.}
 
 \item{bin_cutoff}{Numeric. Frequency threshold for rare category handling.
 Categories with relative frequency below this value are pooled with
-their neighbours in event-rate order before the merging phase (see
+their neighbors in event-rate order before the merging phase (see
 Pre-binning Strategy). Must be in (0, 1). Defaults to 0.05.}
 
 \item{max_n_prebins}{Integer. Maximum number of bins entering the main
@@ -60,14 +60,19 @@ Defaults to 1000. When it is used up before the convergence tolerance is
 met, \code{converged} is \code{FALSE}; merging still continues until
 \code{max_bins} is satisfied, since \code{max_bins} is a hard constraint.}
 
-\item{bin_method}{Character string specifying the Weight of Evidence
-calculation method. Must be one of:
+\item{bin_method}{Character string specifying the formula of the returned
+\code{woe}, with \eqn{b_i} events and \eqn{g_i} non-events in bin
+\eqn{i}, and totals \eqn{B} and \eqn{G}. Must be one of:
 \describe{
-  \item{\code{"woe"}}{Traditional WoE: \eqn{\ln\left(\frac{p_i/P}{n_i/N}\right)}}
-  \item{\code{"woe1"}}{Smoothed WoE (Zeng): \eqn{\ln\left(\frac{g_i + 0.5}{b_i + 0.5}\right)}}
+  \item{\code{"woe"}}{(default) standard WoE without smoothing,
+    \eqn{\ln[(b_i/B)/(g_i/G)]}, each share floored at \eqn{10^{-10}}}
+  \item{\code{"woe1"}}{Zeng's log odds \eqn{\ln[(b_i + 0.5)/(g_i + 0.5)]},
+    which differs from WoE by about \eqn{\ln(G/B)}}
 }
-The smoothed variant provides numerical stability for sparse bins.
-Defaults to \code{"woe1"}.}
+The bins are ordered by this WoE before they are merged, and ties in
+divergence go to the first pair in that order, so the value can change
+the level groups when divergences tie, and it sets the order of the
+returned bins. \code{\link{obwoe}} uses \code{"woe1"}.}
 
 \item{divergence_method}{Character string specifying the divergence measure
 used for determining bin similarity. Must be one of:
@@ -147,14 +152,37 @@ closer event rate. Frequent categories keep their own bin. While more than \code
 event-rate order) with the smallest divergence is merged. Pooled bins are
 labeled with the categories they contain, so they can be mapped when the
 binning is applied. Pooling is skipped when it would leave fewer than
-\code{min_bins} bins. (Up to version 1.14.1 \code{bin_cutoff} had no
-effect and only categories with fewer than 5 rows were pooled.)
+\code{min_bins} bins.
 
 \strong{Ties:} categories with equal event rates or WoE values are ordered
 by ascending count, then by category name (byte-wise), and equal counts by
 name, so the fitted bins do not depend on the row order of the data or on
 the platform.
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA}, and the level \code{"NA"},
+with a warning of class \code{"obwoe_literal_na"}) always get a bin of
+their own, whatever their number, labeled \code{"NA"}, placed last and
+flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine groups the levels of the other rows, so the other bins are those
+of the non-missing rows. With that bin present, \code{woe}, \code{iv} and
+\code{total_iv} of every bin are computed over all rows by the formula of
+\code{\link{obwoe}} (smoothing 0.5, the missing-value bin counted among the
+bins; one class against the rest for a multinomial target), the engine's
+own values are kept in \code{woe_engine}, \code{iv_engine} and
+\code{total_iv_engine}, and other per-bin fields are \code{NA} for that
+bin. An engine that reports no \code{total_iv}
+(\code{ob_categorical_fetb}) gains one, and its \code{total_iv_engine} is
+the sum of \code{iv_engine}. The engine's scalar summaries, such as
+\code{total_divergence}, \code{total_iv_corrected} and \code{log_score},
+describe the non-missing rows only, while \code{total_iv} covers all rows.
+Without missing values the output is the engine's. A feature whose values
+are all missing, or whose non-missing rows lack a target class, is an
+error, as is a single non-missing level for \code{ob_categorical_cm},
+\code{ob_categorical_dmiv} and \code{ob_categorical_ivb}, which need two.
+}
+
 \examples{
 \donttest{
 # Example 1: Basic usage with synthetic credit data

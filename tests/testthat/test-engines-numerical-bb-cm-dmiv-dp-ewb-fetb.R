@@ -1,19 +1,19 @@
-# Audit group numA: bb, cm, dmiv, dp, ewb, fetb (numerical engines).
+# Invariants and edge cases of the numerical engines bb, cm, dmiv, dp, ewb and
+# fetb.
 #
-# Every test named "regression: ..." fails on the code before this audit and
-# passes after it. The "invariants" block checks, for each engine, the output
-# contract on a range of shapes (ties, heavy tails, tiny/huge scales, tiny n,
-# German credit): counts sum to the number of non-missing observations, no
-# empty bin, at most max_bins bins, finite strictly increasing cutpoints (one
-# fewer than bins), counts consistent with the cutpoints under the (a, b]
-# rule, finite WoE/IV, and no warning of any kind.
+# The edge-case tests pin one behavior each. The "invariants" block checks,
+# for each engine, the output contract on a range of shapes (ties, heavy
+# tails, tiny/huge scales, tiny n, German credit): counts sum to the number of
+# non-missing observations, no empty bin, at most max_bins bins, finite
+# strictly increasing cutpoints (one fewer than bins), counts consistent with
+# the cutpoints under the (a, b] rule, finite WoE/IV, and no warning of any
+# kind.
 
-# Forensic audit X-11 (B-05, C-09, E-14): the numerical engines now warn when
-# a requested monotonic WoE is not reached (the merges stop at min_bins) and
-# report it in `$monotonic`. That warning is the documented signal, not a
-# defect, so the "no warning" checks in this file let it through and still
-# fail on any other warning.
-allow_x11_warning <- function(expr) {
+# The numerical engines warn when a requested monotonic WoE is not reached
+# (the merges stop at min_bins) and report it in `$monotonic`. That warning is
+# the documented signal, so the "no warning" checks in this file let it
+# through and still fail on any other warning.
+allow_monotonic_warning <- function(expr) {
   withCallingHandlers(expr, warning = function(w) {
     if (grepl("monotonic WoE was requested", conditionMessage(w), fixed = TRUE))
       invokeRestart("muffleWarning")
@@ -57,6 +57,9 @@ binning_problems <- function(r, x, y, max_bins) {
 
 # Contract checks shared by the tests below (one expectation per fit).
 expect_valid_binning <- function(r, x, y, max_bins, info = "") {
+  # A trailing missing-value bin is checked apart; the engine bins follow
+  # the contract on the non-missing rows.
+  if (!is.null(r$is_na_bin)) r <- expect_na_bin(r, is.na(x), y, info = info)
   expect_identical(binning_problems(r, x, y, max_bins), character(0), info = info)
 }
 
@@ -95,7 +98,7 @@ test_that("invariants hold for bb, cm, dmiv, dp, ewb and fetb", {
         fn <- ob_num(sub("_.*", "", a))
         info <- paste(a, nm, n)
         r <- NULL
-        expect_no_warning(r <- allow_x11_warning(do.call(fn, c(list(feature = x, target = y), params[[a]]))))
+        expect_no_warning(r <- allow_monotonic_warning(do.call(fn, c(list(feature = x, target = y), params[[a]]))))
         # equal-width EWB cannot always produce bins on a range dominated by
         # outliers; everything else must satisfy the contract.
         expect_valid_binning(r, x, y, max_bins = 5, info = info)
@@ -112,7 +115,7 @@ test_that("invariants hold on the German credit numerical features", {
   for (v in num) {
     for (a in c("bb", "cm", "dmiv", "dp", "ewb", "fetb")) {
       r <- NULL
-      expect_no_warning(r <- allow_x11_warning(ob_num(a)(gc[[v]], gc$target)))
+      expect_no_warning(r <- allow_monotonic_warning(ob_num(a)(gc[[v]], gc$target)))
       expect_valid_binning(r, gc[[v]], gc$target, max_bins = 5, info = paste(a, v))
     }
   }
@@ -131,10 +134,9 @@ test_that("monotonic engines return monotonic WoE whenever min_bins allows it", 
   }
 })
 
-test_that("regression: unified NA / Inf contract for all six engines", {
-  # NA/NaN rows are excluded silently (cm and dp used to stop, ewb warned,
-  # fetb counted NA in a bin); -Inf/+Inf are extreme values in the first/last
-  # bin and never cut points (cm used to stop); an NA target is an error.
+test_that("unified NA / Inf contract for all six engines", {
+  # NA/NaN rows form a trailing bin; -Inf/+Inf are extreme values in the
+  # first/last bin and never cut points; an NA target is an error.
   set.seed(12)
   n <- 2000
   x <- rnorm(n)
@@ -146,8 +148,9 @@ test_that("regression: unified NA / Inf contract for all six engines", {
   for (a in c("bb", "cm", "dmiv", "dp", "ewb", "fetb")) {
     r <- NULL
     expect_no_warning(r <- ob_num(a)(x, y))
-    expect_equal(sum(r$count), sum(!is.na(x)), info = a)
+    expect_equal(r$count[length(r$bin)], sum(is.na(x)), info = a)
     expect_valid_binning(r, x, y, max_bins = 5, info = a)
+    expect_engine_part(r, ob_num(a)(x[!is.na(x)], y[!is.na(x)]), info = a)
     y2 <- y
     y2[10] <- NA
     expect_error(ob_num(a)(x, y2), info = a)
@@ -171,11 +174,11 @@ test_that("regression: unified NA / Inf contract for all six engines", {
 # ---------------------------------------------------------------------------
 # FETB
 # ---------------------------------------------------------------------------
-test_that("regression: fetb merges the pair with the highest two-sided p-value", {
+test_that("fetb merges the pair with the highest two-sided p-value", {
   # Two large bins with IDENTICAL event rates and one small, different bin.
-  # The old criterion (hypergeometric point probability of the observed
-  # table) is small for large tables even under perfect independence, so it
-  # merged the small bin instead of the two identical ones.
+  # The hypergeometric point probability of the observed table is small for
+  # large tables even under perfect independence, so it is not the criterion:
+  # the two identical bins are merged, not the small one.
   x <- c(rep(1, 300), rep(2, 300), rep(3, 6))
   y <- c(rep(0:1, c(200, 100)), rep(0:1, c(200, 100)), rep(0:1, c(3, 3)))
   r <- ob_numerical_fetb(x, y, min_bins = 2, max_bins = 2, max_n_prebins = 3)
@@ -187,7 +190,7 @@ test_that("regression: fetb merges the pair with the highest two-sided p-value",
   expect_equal(as.numeric(r$cutpoints), 2)
 })
 
-test_that("regression: fetb honours max_bins (no early IV-convergence exit)", {
+test_that("fetb honors max_bins (no early IV-convergence exit)", {
   set.seed(99)
   n <- 20000
   x <- runif(n)
@@ -197,8 +200,8 @@ test_that("regression: fetb honours max_bins (no early IV-convergence exit)", {
   expect_true(r$converged)
 })
 
-test_that("regression: fetb creates at most max_n_prebins pre-bins and no empty bin", {
-  # step = floor(39 / 20) = 1 used to make 39 pre-bins, the last one empty.
+test_that("fetb creates at most max_n_prebins pre-bins and no empty bin", {
+  # With step = floor(39 / 20) = 1, pre-binning must not make 39 pre-bins.
   x <- 1:39
   y <- as.integer(x > 20)
   r <- ob_numerical_fetb(x, y, min_bins = 2, max_bins = 50, max_n_prebins = 20)
@@ -207,19 +210,20 @@ test_that("regression: fetb creates at most max_n_prebins pre-bins and no empty 
   expect_equal(sum(r$count), 39)
 })
 
-test_that("regression: fetb excludes missing feature values and rejects NA targets", {
+test_that("fetb bins missing feature values apart and rejects NA targets", {
   set.seed(3)
   x <- rnorm(200)
   y <- rbinom(200, 1, plogis(x))
   x[c(5, 50, 150)] <- NA
   r <- ob_numerical_fetb(x, y)
-  expect_equal(sum(r$count), 197)
+  expect_equal(sum(r$count[!r$is_na_bin]), 197)
+  expect_equal(r$count[r$is_na_bin], 3)
   expect_valid_binning(r, x, y, max_bins = 5)
 
   y2 <- y
   y2[7] <- NA
   expect_error(ob_numerical_fetb(rnorm(200), y2), "binary")
-  expect_error(ob_numerical_fetb(c(NA_real_, NA_real_), c(0, 1)), "non-missing")
+  expect_error(ob_numerical_fetb(c(NA_real_, NA_real_), c(0, 1)), "is missing")
 })
 
 test_that("fetb handles infinite values and validates its parameters", {
@@ -266,10 +270,10 @@ cm_reference <- function(x, y, n_init, n_final) {
   list(cut = up[-length(up)], count = cnt)
 }
 
-test_that("regression: cm merges by the current chi-square of each adjacent pair", {
-  # The old triangular cache returned stale statistics after every merge and
-  # used the unclamped Yates term; both made the greedy merge sequence differ
-  # from ChiMerge. min_bins = max_bins isolates the chi-square merging.
+test_that("cm merges by the current chi-square of each adjacent pair", {
+  # Chi-squares are recomputed after every merge with the clamped Yates term,
+  # so the greedy merge sequence follows ChiMerge. min_bins = max_bins
+  # isolates the chi-square merging.
   for (s in 1:5) {
     set.seed(s)
     x <- rnorm(400)
@@ -281,8 +285,9 @@ test_that("regression: cm merges by the current chi-square of each adjacent pair
   }
 })
 
-test_that("regression: cm chi-square does not overflow on large bins", {
-  # count * pair_pos was an int product: > 2^31 for bins of 50,000 rows.
+test_that("cm chi-square does not overflow on large bins", {
+  # count * pair_pos exceeds 2^31 for bins of 50,000 rows, so it must not be
+  # computed in int.
   set.seed(1)
   n <- 250000
   x <- rnorm(n)
@@ -292,7 +297,7 @@ test_that("regression: cm chi-square does not overflow on large bins", {
   expect_equal(as.numeric(r$cutpoints), ref$cut)
 })
 
-test_that("regression: cm never splits tied values across bins", {
+test_that("cm never splits tied values across bins", {
   # A run of ties reaching into the final chunk was split: part of it went
   # to a new last bin although the cutpoint assigns all of it below.
   x <- c(1:85, rep(100, 15))
@@ -303,7 +308,7 @@ test_that("regression: cm never splits tied values across bins", {
   }
 })
 
-test_that("regression: cm equal-width bins are right-closed and labels contiguous", {
+test_that("cm equal-width bins are right-closed and labels contiguous", {
   x <- rep(0:10, each = 20)
   y <- rep(c(0, 1, 1, 0, 1), length.out = length(x))
   r <- ob_numerical_cm(x, y, min_bins = 2, max_bins = 10, max_n_prebins = 20,
@@ -315,7 +320,7 @@ test_that("regression: cm equal-width bins are right-closed and labels contiguou
   expect_identical(lo, up)
 })
 
-test_that("regression: cm keeps distinct values on a tiny scale apart", {
+test_that("cm keeps distinct values on a tiny scale apart", {
   set.seed(4)
   x <- runif(300) * 1e-11
   y <- rbinom(300, 1, plogis(as.numeric(scale(x)) * 2))
@@ -324,7 +329,7 @@ test_that("regression: cm keeps distinct values on a tiny scale apart", {
   expect_valid_binning(r, x, y, max_bins = 5)
 })
 
-test_that("regression: cm reports each warning once, for the final binning", {
+test_that("cm reports each warning once, for the final binning", {
   set.seed(5)
   x <- rnorm(1000)
   y <- rbinom(1000, 1, plogis(2 * x))
@@ -353,9 +358,9 @@ test_that("cm Chi2 variant and parameter checks", {
 # ---------------------------------------------------------------------------
 # BB / DMIV
 # ---------------------------------------------------------------------------
-test_that("regression: bb and dmiv return monotonic WoE", {
-  # A single merge pass comparing stale WoE left 4 non-monotonic bins
-  # (min_bins = 3) for this sample.
+test_that("bb and dmiv return monotonic WoE", {
+  # A single merge pass comparing stale WoE would leave 4 non-monotonic bins
+  # (min_bins = 3) for this sample; WoE is recomputed after every merge.
   set.seed(134)
   x <- rnorm(150)
   y <- rbinom(150, 1, plogis(x))
@@ -366,7 +371,7 @@ test_that("regression: bb and dmiv return monotonic WoE", {
   }
 })
 
-test_that("regression: bb and dmiv never return an empty bin", {
+test_that("bb and dmiv never return an empty bin", {
   set.seed(2)
   x <- c(rep(0, 5), rnorm(3))
   y <- c(0, 1, rbinom(6, 1, 0.5))
@@ -377,7 +382,7 @@ test_that("regression: bb and dmiv never return an empty bin", {
   }
 })
 
-test_that("regression: bb and dmiv separate two values closer than 1e-10", {
+test_that("bb and dmiv separate two values closer than 1e-10", {
   x <- rep(c(1e-11, 2e-11), each = 50)
   y <- rep(c(0, 1), c(50, 50))
   for (a in c("bb", "dmiv")) {
@@ -386,7 +391,7 @@ test_that("regression: bb and dmiv separate two values closer than 1e-10", {
   }
 })
 
-test_that("regression: bb and dmiv never use an infinite boundary", {
+test_that("bb and dmiv never use an infinite boundary", {
   x <- c(rep(-Inf, 10), rnorm(80), rep(Inf, 10))
   y <- rep(0:1, 50)
   for (a in c("bb", "dmiv")) {
@@ -400,22 +405,24 @@ test_that("regression: bb and dmiv never use an infinite boundary", {
   }
 })
 
-test_that("bb and dmiv exclude NA, report errors, and accept all divergences", {
+test_that("bb and dmiv bin NA apart, report errors, and accept all divergences", {
   set.seed(8)
   x <- rnorm(300)
   y <- rbinom(300, 1, plogis(x))
   x[1:5] <- NA
   for (a in c("bb", "dmiv")) {
     r <- ob_num(a)(x, y)
-    expect_equal(sum(r$count), 295)
+    expect_equal(sum(r$count[!r$is_na_bin]), 295)
+    expect_equal(r$count[r$is_na_bin], 5)
   }
   for (dm in c("he", "kl", "tr", "klj", "sc", "js", "l1", "l2", "ln")) {
     r <- ob_numerical_dmiv(x, y, divergence_method = dm, bin_method = "woe")
     expect_valid_binning(r, x, y, max_bins = 5, info = dm)
-    expect_equal(r$total_divergence, sum(r$divergence))
+    expect_equal(r$total_divergence, sum(r$divergence, na.rm = TRUE))
+    expect_true(is.na(r$divergence[length(r$bin)]))
   }
-  expect_error(ob_numerical_bb(rep(NA_real_, 4), c(0, 1, 0, 1)), "non-NA")
-  expect_error(ob_numerical_dmiv(rep(NA_real_, 4), c(0, 1, 0, 1)), "non-NA")
+  expect_error(ob_numerical_bb(rep(NA_real_, 4), c(0, 1, 0, 1)), "is missing")
+  expect_error(ob_numerical_dmiv(rep(NA_real_, 4), c(0, 1, 0, 1)), "is missing")
   expect_error(ob_numerical_bb(rnorm(10), rep(0:1, 5), max_n_prebins = 2), "max_n_prebins")
   expect_error(ob_numerical_dmiv(rnorm(10), rep(0:1, 5), min_bins = 1), "min_bins")
 })
@@ -423,7 +430,7 @@ test_that("bb and dmiv exclude NA, report errors, and accept all divergences", {
 # ---------------------------------------------------------------------------
 # DP
 # ---------------------------------------------------------------------------
-test_that("regression: dp never returns an empty bin", {
+test_that("dp never returns an empty bin", {
   set.seed(1)
   x <- rnorm(5)
   y <- c(0, 1, rbinom(3, 1, 0.5))
@@ -432,7 +439,7 @@ test_that("regression: dp never returns an empty bin", {
   expect_valid_binning(r, x, y, max_bins = 5)
 })
 
-test_that("regression: dp result respects the monotonic trend after rare-bin merges", {
+test_that("dp result respects the monotonic trend after rare-bin merges", {
   set.seed(6)
   x <- rlnorm(60, 0, 2)
   y <- rbinom(60, 1, plogis(0.8 * as.numeric(scale(rank(x)))))
@@ -441,7 +448,7 @@ test_that("regression: dp result respects the monotonic trend after rare-bin mer
   expect_valid_binning(r, x, y, max_bins = 5)
 })
 
-test_that("regression: dp splits two values without a non-finite cutpoint", {
+test_that("dp splits two values without a non-finite cutpoint", {
   for (v in list(c(1, Inf), c(-Inf, 5), c(-1.5e308, 1.6e308))) {
     x <- rep(v, 10)
     y <- rep(0:1, each = 10)
@@ -459,7 +466,7 @@ test_that("regression: dp splits two values without a non-finite cutpoint", {
 # ---------------------------------------------------------------------------
 # EWB
 # ---------------------------------------------------------------------------
-test_that("regression: ewb bins a tiny-scale feature and counts each row once", {
+test_that("ewb bins a tiny-scale feature and counts each row once", {
   set.seed(9)
   x <- runif(200) * 1e-11
   y <- rbinom(200, 1, plogis(as.numeric(scale(x)) * 2))
@@ -468,7 +475,7 @@ test_that("regression: ewb bins a tiny-scale feature and counts each row once", 
   expect_valid_binning(r, x, y, max_bins = 5)
 })
 
-test_that("regression: ewb assigns boundary values to the bin below", {
+test_that("ewb assigns boundary values to the bin below", {
   x <- rep(0:10, each = 10)
   y <- rep(c(0, 1, 0, 1, 1), length.out = 110)
   r <- ob_numerical_ewb(x, y, min_bins = 2, max_bins = 10, max_n_prebins = 5,
@@ -476,7 +483,7 @@ test_that("regression: ewb assigns boundary values to the bin below", {
   expect_valid_binning(r, x, y, max_bins = 10)
 })
 
-test_that("regression: ewb handles overflowing ranges and infinite values", {
+test_that("ewb handles overflowing ranges and infinite values", {
   x <- c(-1e308, 1e308, rnorm(40))
   y <- rep(0:1, 21)
   r <- ob_numerical_ewb(x, y, min_bins = 2)
@@ -489,21 +496,26 @@ test_that("regression: ewb handles overflowing ranges and infinite values", {
   expect_valid_binning(r3, x3, y, max_bins = 5)
 })
 
-test_that("regression: ewb WoE uses the class totals of the binned rows", {
+test_that("ewb WoE uses the class totals of the binned rows", {
   set.seed(10)
   x <- rnorm(300)
   y <- rbinom(300, 1, plogis(x))
   x[y == 1][1:20] <- NA
   r <- NULL
   expect_no_warning(r <- ob_numerical_ewb(x, y))
-  nb <- length(r$bin)
+  # The engine WoE uses the totals of the non-missing rows.
+  e <- na_engine_part(r)
+  nb <- length(e$bin)
   tp <- sum(y[!is.na(x)] == 1)
   tn <- sum(y[!is.na(x)] == 0)
-  woe <- log(((r$count_pos + 0.5) / (tp + 0.5 * nb)) / ((r$count_neg + 0.5) / (tn + 0.5 * nb)))
-  expect_equal(r$woe, woe)
+  woe <- log(((e$count_pos + 0.5) / (tp + 0.5 * nb)) / ((e$count_neg + 0.5) / (tn + 0.5 * nb)))
+  expect_equal(e$woe, woe)
+  # The reported WoE uses all rows, the missing-value bin counted in J.
+  expect_na_bin(r, is.na(x), y)
+  expect_identical(r$count_pos[nb + 1L], 20L)
 })
 
-test_that("regression: ewb drops empty equal-width intervals", {
+test_that("ewb drops empty equal-width intervals", {
   set.seed(11)
   x <- c(rlnorm(500, 0, 2), 1e4)
   y <- rbinom(501, 1, 0.3)
@@ -521,12 +533,12 @@ test_that("ewb few-unique path labels the last bin open-ended", {
 })
 
 # ---------------------------------------------------------------------------
-# Inputs that used to crash R (kept last: on the old code they abort the
-# process rather than fail).
+# Inputs that could crash R (kept last: a crash aborts the process rather
+# than failing a test).
 # ---------------------------------------------------------------------------
-test_that("regression: cm equal-width no longer crashes on an overflowing range", {
-  # (1e308 - (-1e308)) / width was Inf / Inf = NaN, cast to int and used as
-  # an index: segmentation fault.
+test_that("cm equal-width handles an overflowing range", {
+  # (1e308 - (-1e308)) / width is Inf / Inf = NaN, which must never be cast
+  # to int and used as an index.
   x <- c(0.26, -1e308, 0, -1e308, 0.54, 1, 0, 1e308, 0.54, -1, 0.26, 0.54)
   y <- c(0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0)
   r <- ob_numerical_cm(x, y, min_bins = 2, max_bins = 8, max_n_prebins = 40,
@@ -534,6 +546,6 @@ test_that("regression: cm equal-width no longer crashes on an overflowing range"
   expect_equal(sum(r$count), length(x))
 })
 
-test_that("regression: fetb rejects max_n_prebins = 0 instead of dividing by zero", {
+test_that("fetb rejects max_n_prebins = 0 instead of dividing by zero", {
   expect_error(ob_numerical_fetb(rnorm(10), rep(0:1, 5), max_n_prebins = 0), "max_n_prebins")
 })

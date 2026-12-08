@@ -46,6 +46,15 @@ create_test_data <- function(n = 500, seed = 42) {
   )
 }
 
+# The small samples below have few events for max_bins = 7. prep() muffles
+# only that warning, so every other warning stays visible to the tests.
+quiet_few_events <- function(expr) {
+  withCallingHandlers(expr, obwoe_few_events = function(w) {
+    invokeRestart("muffleWarning")
+  })
+}
+prep <- function(x, ...) quiet_few_events(recipes::prep(x, ...))
+
 # Create small test data for faster tests
 create_small_data <- function(n = 100, seed = 123) {
   create_test_data(n = n, seed = seed)
@@ -96,6 +105,50 @@ test_that(".universal_algorithms returns correct list", {
   expect_true("mob" %in% uni_algos)
   expect_false("mdlp" %in% uni_algos)
   expect_false("ivb" %in% uni_algos)
+})
+
+test_that("obwoe_algorithms() filters equal the internal algorithm sets", {
+  same_set <- function(a, b) {
+    expect_identical(anyDuplicated(a), 0L)
+    expect_identical(sort(a), sort(b))
+  }
+  al <- obwoe_algorithms()
+  expect_identical(nrow(al), 29L)
+  same_set(al$algorithm, setdiff(.valid_algorithms(), "auto"))
+  expect_identical(obwoe_algorithms(type = "all"), al)
+
+  uni <- .universal_algorithms()
+  num_only <- .numerical_only_algorithms()
+  cat_only <- .categorical_only_algorithms()
+  same_set(obwoe_algorithms("universal")$algorithm, uni)
+  same_set(obwoe_algorithms("numerical_only")$algorithm, num_only)
+  same_set(obwoe_algorithms("categorical_only")$algorithm, cat_only)
+  same_set(obwoe_algorithms("numerical")$algorithm, c(uni, num_only))
+  same_set(obwoe_algorithms("categorical")$algorithm, c(uni, cat_only))
+  expect_identical(obwoe_algorithms("multinomial")$algorithm, "jedi_mwoe")
+  expect_identical(length(obwoe_algorithms("numerical")$algorithm), 22L)
+  expect_identical(length(obwoe_algorithms("categorical")$algorithm), 17L)
+
+  # Filtered rows are the matching rows of the full table, same columns
+  for (ty in c("numerical", "categorical", "universal", "numerical_only",
+               "categorical_only", "multinomial")) {
+    sub <- obwoe_algorithms(ty)
+    expect_identical(names(sub), names(al))
+    expect_identical(rownames(sub), as.character(seq_len(nrow(sub))))
+    full <- al[match(sub$algorithm, al$algorithm), , drop = FALSE]
+    rownames(full) <- NULL
+    expect_identical(sub, full)
+  }
+  expect_error(obwoe_algorithms("numeric_only"), "should be one of")
+})
+
+test_that("internal algorithm sets are not exported", {
+  exports <- getNamespaceExports("OptimalBinningWoE")
+  expect_false(any(c(
+    ".valid_algorithms", ".numerical_only_algorithms",
+    ".categorical_only_algorithms", ".universal_algorithms"
+  ) %in% exports))
+  expect_true("obwoe_algorithms" %in% exports)
 })
 
 
@@ -241,12 +294,9 @@ test_that("step_obwoe accepts valid algorithm names", {
 })
 
 
-test_that("[B3/C-05] print.step_obwoe works with algorithm = tune::tune()", {
-  # x$algorithm can be an unevaluated language object before the step is
-  # prepped -- tune::tune() returns a call, not a string. print.step_obwoe()
-  # used to do sprintf("%s", x$algorithm), which errors on a language
-  # object instead of formatting it, so print(rec) broke for any recipe
-  # tagging step_obwoe(algorithm = tune()) for hyperparameter tuning.
+test_that("print.step_obwoe works with algorithm = tune::tune()", {
+  # Before prep, x$algorithm can be a call (tune::tune()), not a string;
+  # print() must format it so a recipe tagged for tuning still prints.
   skip_if_not_installed("tune")
 
   df <- create_small_data()
@@ -290,13 +340,10 @@ test_that("prep.step_obwoe resolves 'auto' algorithm for binary target", {
   expect_equal(prepped$steps[[1]]$algorithm, "jedi")
 })
 
-test_that("[B2/C-02] prep.step_obwoe resolves 'auto' using observed levels only", {
-  # 'auto' used to switch to the multiclass algorithm ("jedi_mwoe") whenever
-  # the outcome factor *declared* more than 2 levels, even if only 2 were
-  # actually observed in the training rows (e.g. after a filter or a
-  # resample). That produced a matrix-valued 'woe' and corrupted bake()
-  # with silent linear-index recycling. It must resolve like a genuine
-  # binary target when only two levels are observed.
+test_that("prep.step_obwoe resolves 'auto' using observed levels only", {
+  # An outcome factor that declares more than 2 levels but has only 2 in the
+  # training rows (e.g. after a filter or a resample) is a binary target, so
+  # 'auto' must not resolve to the multiclass algorithm.
   skip_if_not_installed("OptimalBinningWoE")
 
   df <- create_small_data()
@@ -464,14 +511,10 @@ test_that("bake.step_obwoe works with output='woe'", {
   expect_type(baked$age, "double") # WoE values are numeric
 })
 
-test_that("[C5/A-03] bake.step_obwoe handles a numerical column arriving as a factor", {
-  # vals_num <- as.numeric(vals) returns the integer LEVEL CODES when vals
-  # is a factor, not the numeric values the levels represent, so bin
-  # assignment was silently wrong for a numerical predictor delivered as a
-  # factor at bake() time (e.g. a data source that stores everything as
-  # factors). This compares the WoE assigned to a factor-typed copy of the
-  # column against the WoE assigned to the original numeric column: they
-  # must be identical, and bake() must warn about the type mismatch.
+test_that("bake.step_obwoe handles a numerical column arriving as a factor", {
+  # A factor holding numbers is binned by the values its levels represent,
+  # not by its level codes: the WoE of a factor-typed copy of the column must
+  # equal the WoE of the numeric column, and bake() warns about the type.
   skip_if_not_installed("OptimalBinningWoE")
 
   df <- create_small_data()
@@ -587,7 +630,10 @@ test_that("bake.step_obwoe handles NA values with na_woe", {
     step_obwoe(age, outcome = "target", output = "woe", na_woe = -999)
 
   prepped <- prep(rec, training = df)
-  baked <- bake(prepped, new_data = df_with_na)
+  expect_warning(
+    baked <- bake(prepped, new_data = df_with_na),
+    "without a missing-value bin were scored at na_woe = -999: age \\(10 rows\\)"
+  )
 
   # NAs should get na_woe value
   expect_equal(baked$age[1:10], rep(-999, 10))
@@ -600,8 +646,12 @@ test_that("bake.step_obwoe handles unseen categories", {
   df_new <- df
   df_new$employment[1:5] <- "NewCategory"
 
+  # Pooling off: no bin holds the pooled rare levels, so unseen_woe applies.
   rec <- recipe(target ~ employment, data = df) %>%
-    step_obwoe(employment, outcome = "target", output = "woe", na_woe = 0)
+    step_obwoe(employment,
+      outcome = "target", output = "woe", na_woe = 0,
+      unseen_woe = 0, control = list(min_level_count = 0)
+    )
 
   prepped <- prep(rec, training = df)
 
@@ -610,7 +660,7 @@ test_that("bake.step_obwoe handles unseen categories", {
 
   baked <- bake(prepped, new_data = df_new)
 
-  # Unseen category should get na_woe value
+  # Unseen category should get unseen_woe value
   expect_equal(baked$employment[1:5], rep(0, 5))
 })
 
@@ -689,7 +739,9 @@ test_that("tidy.step_obwoe returns correct structure for untrained step", {
   tid <- tidy(rec, number = 1)
 
   expect_s3_class(tid, "tbl_df")
-  expect_named(tid, c("terms", "bin", "woe", "iv", "id"))
+  expect_named(tid, c(
+    "terms", "bin", "woe", "iv", "is_na_bin", "is_special_bin", "event_level", "id"
+  ))
   expect_true(all(is.na(tid$woe)))
 })
 
@@ -705,7 +757,9 @@ test_that("tidy.step_obwoe returns one row per bin for trained step", {
   tid <- tidy(prepped, number = 1)
 
   expect_s3_class(tid, "tbl_df")
-  expect_named(tid, c("terms", "bin", "woe", "iv", "id"))
+  expect_named(tid, c(
+    "terms", "bin", "woe", "iv", "is_na_bin", "is_special_bin", "event_level", "id"
+  ))
 
   # Should have multiple rows (one per bin)
   expect_gt(nrow(tid), 1L)
@@ -786,9 +840,16 @@ test_that("obwoe_algorithm returns valid dials parameter", {
   param <- obwoe_algorithm()
 
   expect_s3_class(param, "qual_param")
-  expect_true(length(param$values) == 30L)
+  expect_true(length(param$values) == 28L)
   expect_true("auto" %in% param$values)
   expect_true("jedi" %in% param$values)
+  expect_false("jedi_mwoe" %in% param$values)
+  expect_false("oslp" %in% param$values)
+  # Default binary set is the full id set minus jedi_mwoe and oslp, in order
+  expect_identical(
+    param$values,
+    setdiff(.valid_algorithms(), c("jedi_mwoe", "oslp"))
+  )
 })
 
 test_that("obwoe_algorithm accepts custom values", {
@@ -797,6 +858,29 @@ test_that("obwoe_algorithm accepts custom values", {
   param <- obwoe_algorithm(values = c("jedi", "mob", "dp"))
 
   expect_equal(param$values, c("jedi", "mob", "dp"))
+})
+
+test_that("obwoe_algorithm keeps oslp valid when passed explicitly", {
+  skip_if_not_installed("dials")
+  skip_if_not_installed("recipes")
+
+  param <- obwoe_algorithm(values = c("oslp", "mrblp"))
+  expect_identical(param$values, c("oslp", "mrblp"))
+
+  # A step with oslp preps and gives the same WoE as obwoe() with oslp
+  set.seed(11)
+  df <- data.frame(x = rnorm(400), y = rbinom(400, 1, 0.3))
+  df$x <- df$x + df$y
+  rec <- recipes::prep(
+    step_obwoe(recipes::recipe(y ~ x, data = df), x,
+      outcome = "y", algorithm = "oslp", min_bins = 3L, max_bins = 5L
+    ),
+    training = df
+  )
+  baked <- recipes::bake(rec, new_data = df)
+  fit <- obwoe(df, "y", "x", algorithm = "oslp", min_bins = 3L, max_bins = 5L)
+  expect_gte(length(fit$results$x$woe), 3L)
+  expect_equal(baked$x, obwoe_apply(df, fit)$x_woe, tolerance = 1e-12)
 })
 
 test_that("obwoe_min_bins returns valid dials parameter", {
@@ -871,7 +955,7 @@ test_that("step_obwoe works in a workflow", {
     workflows::add_model(mod)
 
   # Fit the workflow
-  fitted_wf <- generics::fit(wf, data = df)
+  fitted_wf <- quiet_few_events(generics::fit(wf, data = df))
 
   expect_s3_class(fitted_wf, "workflow")
 })

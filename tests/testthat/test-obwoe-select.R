@@ -3,9 +3,13 @@
 #
 # The reference figures used below come from the Statlog (German Credit)
 # benchmark, whose per-variable Information Values are widely published for
-# the ungrouped categorical attributes. Where the optimiser keeps one bin per
+# the ungrouped categorical attributes. Where the optimizer keeps one bin per
 # category, the IV computed here must equal that published value exactly.
 # ===========================================================================#
+
+# The fits below are not about bin sizes: obwoe() runs without the
+# binning-constraints warning, every other warning stays visible.
+obwoe <- function(...) quiet_constraints(OptimalBinningWoE::obwoe(...))
 
 test_that("every candidate variable appears in the output", {
   skip_if_no_german()
@@ -32,8 +36,9 @@ test_that("Information Value reproduces published German Credit figures", {
   skip_if_no_german()
   df <- german_credit()
 
-  # Attributes the optimiser keeps ungrouped (one bin per category), so the IV
-  # must equal the textbook value for the full cross-tabulation.
+  # Attributes the optimizer keeps ungrouped (one bin per category), so the
+  # unsmoothed IV (woe_smoothing = 0) must equal the textbook value for the
+  # full cross-tabulation.
   reference <- c(
     status = 0.66601,
     credit_history = 0.29323,
@@ -51,7 +56,10 @@ test_that("Information Value reproduces published German Credit figures", {
     people_liable = 0.00004
   )
 
-  model <- obwoe(df, target = "target", feature = names(reference), max_bins = 12)
+  model <- obwoe(df,
+    target = "target", feature = names(reference), max_bins = 12,
+    control = control.obwoe(woe_smoothing = 0)
+  )
   sel <- as.data.frame(obwoe_select(model, sort_by = "feature"))
 
   got <- sel$total_iv[match(names(reference), sel$feature)]
@@ -71,11 +79,17 @@ test_that("IV, KS, AUC and Gini match an independent raw-data computation", {
   for (f in sel$feature[!sel$error]) {
     woe <- scored[[paste0(f, "_woe")]]
 
-    # IV from the observation-level cross-tabulation
+    # IV from the observation-level cross-tabulation of the bins, with the
+    # default smoothing of 0.5 per cell
+    tbin <- table(factor(scored[[paste0(f, "_bin")]], levels = model$results[[f]]$bin), y)
+    k <- nrow(tbin)
+    q1 <- (tbin[, "1"] + 0.5) / (sum(tbin[, "1"]) + 0.5 * k)
+    q0 <- (tbin[, "0"] + 0.5) / (sum(tbin[, "0"]) + 0.5 * k)
+    iv_ref <- sum((q1 - q0) * log(q1 / q0))
+
     tb <- table(woe, y)
     p1 <- tb[, "1"] / sum(tb[, "1"])
     p0 <- tb[, "0"] / sum(tb[, "0"])
-    iv_ref <- sum((p1 - p0) * log(p1 / p0))
 
     # KS on the WoE-ordered cumulative distributions
     o <- order(as.numeric(rownames(tb)))
@@ -104,6 +118,11 @@ test_that("Siddiqi strength bands are applied at the documented cut-offs", {
       "Unpredictive", "Unpredictive", "Weak", "Weak", "Medium", "Medium",
       "Strong", "Strong", "Suspicious", "Suspicious", "Error"
     )
+  )
+  # An infinite IV has no band, matching the IV_UNDEFINED reason.
+  expect_equal(
+    as.character(OptimalBinningWoE:::.ob_iv_class(c(Inf, -Inf), c(FALSE, FALSE))),
+    c("Undefined", "Undefined")
   )
 })
 
@@ -319,7 +338,7 @@ test_that("top_n keeps only the best passing variables", {
 })
 
 
-test_that("detail = 'full' returns one row per optimised bin", {
+test_that("detail = 'full' returns one row per optimized bin", {
   skip_if_no_german()
   df <- german_credit()
   model <- obwoe(df, target = "target", max_bins = 6)
@@ -440,13 +459,30 @@ test_that("the criteria used are attached to the result", {
 })
 
 
-test_that("a data.table is returned when the package is available", {
+test_that("a tibble is returned with and without data.table", {
   skip_if_not_installed("data.table")
   skip_if_no_german()
   df <- german_credit()
   model <- obwoe(df, target = "target", feature = c("duration", "age"))
-  expect_s3_class(obwoe_select(model), "data.table")
-  expect_s3_class(obwoe_select(model, detail = "full"), "data.table")
+  loadNamespace("data.table")
+  with_dt <- obwoe_select(model)
+  expect_true(inherits(with_dt, "tbl_df"))
+  expect_false(inherits(with_dt, "data.table"))
+  expect_true(inherits(obwoe_select(model, detail = "full"), "tbl_df"))
+  local_mocked_bindings(
+    .ob_has_dt = function() FALSE,
+    .package = "OptimalBinningWoE"
+  )
+  without_dt <- obwoe_select(model)
+  expect_true(inherits(without_dt, "tbl_df"))
+  expect_true(inherits(obwoe_select(model, detail = "full"), "tbl_df"))
+  # Same content either way, and the selection criteria travel along.
+  expect_identical(as.data.frame(without_dt), as.data.frame(with_dt))
+  expect_identical(attr(with_dt, "obwoe_criteria")$n_features, 2L)
+  expect_identical(
+    with_dt$total_iv,
+    model$summary$total_iv[match(with_dt$feature, model$summary$feature)]
+  )
 })
 
 
@@ -525,7 +561,7 @@ test_that("the base-R fallback produces identical content without data.table", {
   slow_full <- obwoe_select(model, detail = "full")
 
   expect_false(inherits(slow_summary, "data.table"))
-  expect_s3_class(slow_summary, "data.frame")
+  expect_true(inherits(slow_summary, "tbl_df"))
 
   expect_equal(
     as.data.frame(slow_summary), as.data.frame(fast_summary),

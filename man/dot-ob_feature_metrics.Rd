@@ -4,7 +4,7 @@
 \alias{.ob_feature_metrics}
 \title{Internal: Per-Feature Metric Extraction}
 \usage{
-.ob_feature_metrics(res, feature, bin_separator = "\%;\%")
+.ob_feature_metrics(res, feature, bin_separator = "\%;\%", summary_iv = NULL)
 }
 \arguments{
 \item{res}{A single feature result from an \code{"obwoe"} object.}
@@ -12,6 +12,9 @@
 \item{feature}{Feature name.}
 
 \item{bin_separator}{Separator used inside merged categorical bin labels.}
+
+\item{summary_iv}{The feature's \code{total_iv} in the model summary, used
+for results that store no total (see \code{.ob_reported_bins()}).}
 }
 \value{
 A list with \code{summary} (a named list of scalars) and

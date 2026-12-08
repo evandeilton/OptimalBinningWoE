@@ -1,4 +1,4 @@
-# Regression and invariant tests for the R-level interface: obwoe(),
+# Invariants and edge cases of the R-level interface: obwoe(),
 # obwoe_apply(), step_obwoe(), obwoe_select(), obwoe_sql(), obwoe_psi() and the
 # scorecard pipeline.
 
@@ -51,11 +51,14 @@ test_that(".ob_split_categories inverts the join, empty pieces included", {
 
 test_that("obwoe_apply categorical lookup matches the per-row reference", {
   df <- cat_data()
-  fit <- obwoe(df, "target", algorithm = "cm", max_bins = 4)
+  expect_warning(
+    fit <- obwoe(df, "target", algorithm = "cm", max_bins = 4),
+    "the level \"NA\" is treated as a missing value"
+  )
   expect_false(fit$summary$error)
   nd <- df[1:300, ]
   nd$v[1:3] <- c("UNSEEN", NA, "NA")
-  out <- obwoe_apply(nd, fit, na_woe = -7)
+  out <- obwoe_apply(nd, fit, na_woe = -7, unseen_woe = -7)
   ref <- ref_apply_cat(nd$v, fit$results$v$bin, fit$results$v$woe, na_woe = -7)
   expect_identical(out$v_bin, ref$bin)
   expect_identical(out$v_woe, ref$woe)
@@ -65,7 +68,10 @@ test_that("obwoe_apply categorical lookup matches the per-row reference", {
 
 test_that("a category listed in two bins resolves to the first bin, as in SQL", {
   df <- cat_data(seed = 2)
-  fit <- obwoe(df, "target", algorithm = "cm", max_bins = 3)
+  expect_warning(
+    fit <- obwoe(df, "target", algorithm = "cm", max_bins = 3),
+    "the level \"NA\" is treated as a missing value"
+  )
   r <- fit$results$v
   k <- length(r$bin)
   expect_gte(k, 2L)
@@ -81,9 +87,9 @@ test_that("a category listed in two bins resolves to the first bin, as in SQL", 
 })
 
 test_that("the empty-string category is scored with its fitted bin", {
-  # Before the fix, a bin label equal to "" (or ending in the separator) lost
-  # its empty category when split, so "" was scored as na_woe by
-  # obwoe_apply(), fell to ELSE in obwoe_sql() and to na_woe in bake().
+  # A bin label equal to "" (or ending in the separator) keeps its empty
+  # category when split, so "" gets its fitted WoE in obwoe_apply(),
+  # obwoe_sql() and bake(), not na_woe or ELSE.
   set.seed(3)
   n <- 2000
   v <- sample(c("", "a", "b", "c", "d"), n, replace = TRUE)
@@ -149,16 +155,30 @@ test_that("obwoe() summary has one typed row per feature", {
     vapply(s, class, ""),
     c(feature = "character", type = "character", algorithm = "character",
       n_bins = "integer", total_iv = "numeric", converged = "logical",
-      iterations = "integer", error = "logical")
+      iterations = "integer", error = "logical", n_obs = "integer",
+      n_na = "integer", na_pct = "numeric", n_special = "integer",
+      total_iv_engine = "numeric",
+      min_bin_count = "integer", min_bin_pct = "numeric",
+      n_bins_below_cutoff = "integer", n_empty_cells = "integer",
+      monotonic = "logical", n_monotonic_violations = "integer",
+      n_equal_adjacent = "integer", n_post_merges = "integer",
+      constraints_met = "logical")
   )
   expect_identical(.row_names_info(s), -4L)
   # errors are recorded as rows, not dropped
-  fit2 <- obwoe(df, "target", algorithm = "mdlp")
+  expect_warning(
+    fit2 <- obwoe(df, "target", algorithm = "mdlp"),
+    paste(
+      "Binning failed for 2 feature\\(s\\): c \\(Algorithm 'mdlp' does not",
+      "support categorical features\\), d \\(Algorithm 'mdlp'"
+    ),
+    class = "obwoe_binning_failed"
+  )
   expect_identical(fit2$summary$error, c(FALSE, FALSE, TRUE, TRUE))
   expect_identical(nrow(fit2$summary), 4L)
 })
 
-test_that("step_obwoe honours a custom bin separator at bake time", {
+test_that("step_obwoe honors a custom bin separator at bake time", {
   skip_if_not_installed("recipes")
   set.seed(6)
   n <- 3000
@@ -268,7 +288,9 @@ test_that("scoring does not warn about variables the scorecard does not use", {
 
 test_that("a clean binning pipeline raises no warnings", {
   df <- german_credit()
-  fit <- expect_no_warning(obwoe(df, "target"))
+  # Only the report of categorical bins below bin_cutoff is expected.
+  fit <- expect_no_warning(quiet_constraints(obwoe(df, "target")))
+  expect_identical(sum(!fit$summary$constraints_met), 7L)
   expect_no_warning(obwoe_apply(df, fit))
   expect_no_warning(obwoe_select(fit, detail = "full"))
   expect_no_warning(obwoe_sql(fit))
@@ -285,7 +307,10 @@ test_that("apply and bake agree on numerical bins, including cut points", {
   fit <- obwoe(df, "target", algorithm = "mob")
   cp <- fit$results$x$cutpoints
   nd <- data.frame(x = c(cp, cp + 1e-9, -Inf, Inf, NA))
-  ap <- obwoe_apply(nd, fit, na_woe = -5)
+  expect_warning(
+    ap <- obwoe_apply(nd, fit, na_woe = -5),
+    "scored at na_woe = -5: x \\(1 rows\\)"
+  )
   k <- findInterval(nd$x, cp, left.open = TRUE) + 1L
   expect_identical(ap$x_bin[1:(2 * length(cp) + 2)], fit$results$x$bin[k[1:(2 * length(cp) + 2)]])
   expect_identical(ap$x_woe[nrow(nd)], -5)
@@ -294,7 +319,11 @@ test_that("apply and bake agree on numerical bins, including cut points", {
   p <- recipes::prep(step_obwoe(recipes::recipe(target ~ x, data = dff), x,
     outcome = "target", algorithm = "mob", na_woe = -5, max_bins = 7
   ), training = dff)
-  expect_equal(recipes::bake(p, new_data = nd)$x, ap$x_woe)
+  expect_warning(
+    bk <- recipes::bake(p, new_data = nd),
+    "scored at na_woe = -5: x \\(1 rows\\)"
+  )
+  expect_equal(bk$x, ap$x_woe)
 })
 
 # ---------------------------------------------------------------------------
@@ -327,7 +356,7 @@ test_that("obwoe() rejects malformed arguments with clear messages", {
   expect_error(obwoe(d1, "target"), "missing values")
   d2 <- d
   d2$target <- 0L
-  expect_error(obwoe(d2, "target"), "binary \\(0/1\\) or multinomial")
+  expect_error(obwoe(d2, "target"), "must be coded 0/1 \\(binary\\) or 0, 1, ..., K-1")
   expect_error(control.obwoe(bin_cutoff = 1), "between 0 and 1")
   # a plain list is accepted as control
   f <- obwoe(d, "target", feature = "a", control = list(bin_cutoff = 0.1))
@@ -337,32 +366,28 @@ test_that("obwoe() rejects malformed arguments with clear messages", {
 
 test_that("obwoe() records dispatch failures per feature", {
   d <- small_fit_data()
-  f <- obwoe(d, "target", algorithm = "nosuch")
+  f <- suppress_failures(obwoe(d, "target", algorithm = "nosuch"))
   expect_true(all(f$summary$error))
   expect_match(f$results$a$error, "Unknown algorithm")
-  f <- obwoe(d, "target", algorithm = "gmb")
+  expect_warning(
+    f <- obwoe(d, "target", algorithm = "gmb"),
+    "a \\(Algorithm 'gmb' does not support numerical features\\)",
+    class = "obwoe_binning_failed"
+  )
   expect_match(f$results$a$error, "does not support numerical")
   f <- obwoe(d, "target", feature = "a", algorithm = "fast_mdlp")
   expect_false(f$summary$error)
   d$target[1:30] <- 2L
-  f <- obwoe(d, "target", feature = "a", algorithm = "mob")
+  f <- suppress_failures(obwoe(d, "target", feature = "a", algorithm = "mob"))
   expect_match(f$results$a$error, "multinomial target")
   local_mocked_bindings(.get_algorithm_registry = function() {
     list(zzz = list(numerical = TRUE, categorical = TRUE, multinomial = FALSE))
   })
-  f <- obwoe(small_fit_data(), "target", feature = "a", algorithm = "zzz")
+  f <- suppress_failures(obwoe(small_fit_data(), "target", feature = "a", algorithm = "zzz"))
   expect_match(f$results$a$error, "Function 'ob_numerical_zzz' not found")
 })
 
 test_that("internal helpers cover their degenerate inputs", {
-  iv <- OptimalBinningWoE:::.ob_iv_from_counts
-  expect_equal(iv(c(10, 20), c(30, 5)), {
-    p <- (c(10, 20) + 0.5) / 31
-    q <- (c(30, 5) + 0.5) / 36
-    sum((p - q) * log(p / q))
-  })
-  expect_identical(iv(c(1, NA), c(2, 3)), NA_real_)
-  expect_identical(iv(c(0, 0), c(2, 3)), NA_real_)
   expect_identical(OptimalBinningWoE:::.ob_bin_separator(list()), "%;%")
   expect_identical(OptimalBinningWoE:::.ob_split_categories("a%;%", ""), strsplit("a%;%", ""))
   alg <- obwoe_algorithms()
@@ -379,7 +404,7 @@ test_that("print, summary and plot methods cover every branch", {
   d$strong <- rnorm(n)
   d$cat <- sample(c("p", "q"), n, TRUE)
   d$target <- rbinom(n, 1, plogis(2.5 * d$strong))
-  f <- obwoe(d, "target", algorithm = "mdlp") # 'cat' errors
+  f <- suppress_failures(obwoe(d, "target", algorithm = "mdlp")) # 'cat' errors
   out <- capture.output(print(f))
   expect_true(any(grepl("errors", out)))
   expect_true(any(grepl("and .* more", out)))
@@ -443,7 +468,7 @@ test_that("obwoe_apply() refuses what it cannot score and flags odd cut points",
   mc <- f
   mc$target_type <- "multinomial"
   expect_error(obwoe_apply(d, mc), "Multiclass")
-  # duplicated cut points that no longer match the bin count: fallback mapping
+  # duplicated cut points that do not match the bin count: fallback mapping
   dup <- f
   r <- dup$results$a
   k <- length(r$bin)
@@ -504,9 +529,9 @@ test_that("obwoe_gains() resolves its inputs or explains why it cannot", {
 })
 
 test_that("obwoe_gains() orders numeric groups by value, not as text", {
-  # Before the fix the groups of a numeric column were sorted as strings
-  # ("1", "10", "11", "12", "2", ...), so KS and AUC were accumulated in an
-  # order unrelated to the score: KS 25.7% here instead of 50.0%.
+  # Sorting the groups as strings ("1", "10", "11", "12", "2", ...) would
+  # accumulate KS and AUC in an order unrelated to the score (KS 25.7% here
+  # instead of 50.0%).
   set.seed(1)
   n <- 5000
   x <- sample(1:12, n, TRUE)
@@ -519,7 +544,7 @@ test_that("obwoe_gains() orders numeric groups by value, not as text", {
   expect_equal(g$metrics$ks, 49.95525, tolerance = 1e-6)
   w <- data.frame(t = y, x_woe = c(-3.1, -2, -1.8, 0.1)[x %% 4 + 1])
   gw <- obwoe_gains(w, target = "t", feature = "x", use_column = "woe")
-  expect_identical(gw$table$woe, c(-3.1, -2, -1.8, 0.1))
+  expect_identical(gw$table$bin, c("-3.1", "-2", "-1.8", "0.1"))
 })
 
 test_that("engine resolution: custom engines and missing packages", {
@@ -558,14 +583,25 @@ test_that("step_obwoe() argument checks, degenerate columns and print paths", {
     names(b),
     c("a", "a_woe", "a_bin", "b", "c", "c_woe", "c_bin", "target")
   )
-  # a feature whose obwoe() call fails outright is skipped with a warning
+  # a missing outcome value stops prep()
   d3 <- d2
   d3$target[1] <- NA
-  expect_warning(
-    p3 <- recipes::prep(step_obwoe(recipes::recipe(target ~ ., data = d3), a,
+  expect_error(
+    recipes::prep(step_obwoe(recipes::recipe(target ~ ., data = d3), a,
       outcome = "target"
     ), training = d3),
-    "Failed to bin variable 'a'"
+    "contains missing values"
+  )
+  # a feature whose obwoe() call fails outright is skipped with a warning
+  expect_warning(
+    p3 <- with_mocked_bindings(
+      recipes::prep(step_obwoe(recipes::recipe(target ~ ., data = d2), a,
+        outcome = "target"
+      ), training = d2),
+      obwoe = function(...) stop("binning failed")
+    ),
+    "Binning failed for 1 feature\\(s\\): a \\(binning failed\\)\\.",
+    class = "obwoe_binning_failed"
   )
   expect_length(p3$steps[[1]]$binning_results, 0L)
   expect_match(capture.output(print(p3$steps[[1]])), "0 features", all = FALSE)
@@ -576,11 +612,17 @@ test_that("step_obwoe() argument checks, degenerate columns and print paths", {
   st$binning_results$a$woe <- 0.25
   nd <- d2[1:4, ]
   nd$a[2] <- NA
-  bb <- recipes::bake(st, new_data = tibble::as_tibble(nd))
+  expect_warning(
+    bb <- recipes::bake(st, new_data = tibble::as_tibble(nd)),
+    "scored at na_woe = 0: a \\(1 rows\\)"
+  )
   expect_identical(bb$a_woe, c(0.25, st$na_woe, 0.25, 0.25))
   expect_identical(bb$a_bin, c("(-Inf;+Inf)", NA, "(-Inf;+Inf)", "(-Inf;+Inf)"))
   st$binning_results$a$cutpoints <- NA_real_
-  bb <- recipes::bake(st, new_data = tibble::as_tibble(nd))
+  expect_warning(
+    bb <- recipes::bake(st, new_data = tibble::as_tibble(nd)),
+    "scored at na_woe = 0: a \\(1 rows\\)"
+  )
   expect_identical(bb$a_woe, c(0.25, st$na_woe, 0.25, 0.25))
   # output = "both" on the last column of the frame
   last <- d2[c("target", "a")]
@@ -685,7 +727,7 @@ test_that("score helpers: scaling print, pruning inputs and PSI branches", {
   expect_identical(obwoe_psi(rnorm(5), 1:5, n_groups = 1L)$flag, "stable")
   set.seed(23)
   expect_identical(obwoe_psi(rnorm(4000), rnorm(4000, 0.35))$flag, "watch")
-  # missing and repeated levels used to abort with unrelated errors
+  # missing and repeated levels are handled, not aborted with unrelated errors
   p <- obwoe_psi(c("a", "b", NA), c("a", "b"), levels = c("a", "b", NA, "a"))
   expect_identical(p$table$band, c("a", "b"))
   expect_identical(p$psi, 0)
@@ -708,16 +750,21 @@ test_that("obwoe_scorecard() argument checks and split variants", {
     "only one class"
   )
   expect_error(
-    obwoe_scorecard(df, "default", validation = list(df[1:10, ])),
+    quiet_constraints(obwoe_scorecard(df, "default", validation = list(df[1:10, ]))),
     "named list"
   )
   expect_error(
-    obwoe_scorecard(df, "default", validation = list(v = df[1:50, names(df) != "default"])),
+    quiet_constraints(obwoe_scorecard(df, "default",
+      validation = list(v = df[1:50, names(df) != "default"])
+    )),
     "missing column"
   )
   vna <- df[1:50, ]
   vna$default[1] <- NA
-  expect_error(obwoe_scorecard(df, "default", validation = list(v = vna)), "missing value")
+  expect_error(
+    quiet_constraints(obwoe_scorecard(df, "default", validation = list(v = vna))),
+    "missing value"
+  )
   bad <- df
   bad$default <- factor(ifelse(bad$default == 1, "b", ifelse(seq_len(nrow(bad)) %% 2, "g", "h")))
   expect_error(obwoe_scorecard(bad, "default"), "exactly two levels")
@@ -759,7 +806,7 @@ test_that("obwoe_scorecard() pipeline exits and diagnostics", {
     split = rep(c(TRUE, FALSE), 500)
   ))
   expect_identical(sc3$split, "explicit logical index")
-  # an old object without $control scores with na_woe = 0
+  # an object without $control scores with na_woe = 0
   old <- sc3
   old$control <- NULL
   expect_equal(predict(old, german_credit()[1:5, ]), predict(sc3, german_credit()[1:5, ]))
@@ -771,15 +818,18 @@ test_that("obwoe_scorecard() pipeline exits and diagnostics", {
   expect_error(predict(sc4, german_credit()), "non-additive")
   nc <- list(fit = glm_e$fit, link = glm_e$link, coef = glm_e$coef,
     diagnostics = function(object) list(converged = FALSE))
-  expect_error(obwoe_scorecard(german_credit(), "target", engine = nc), "did not converge")
   expect_error(
-    obwoe_scorecard(german_credit(), "target",
+    quiet_constraints(obwoe_scorecard(german_credit(), "target", engine = nc)),
+    "did not converge"
+  )
+  expect_error(
+    quiet_constraints(obwoe_scorecard(german_credit(), "target",
       engine = list(fit = glm_e$fit, link = glm_e$link, coef = function(o) {
         cf <- glm_e$coef(o)
         cf[-1] <- -abs(cf[-1])
         cf
       })
-    ),
+    )),
     "Every variable took a negative coefficient"
   )
   # degenerate score metrics
@@ -803,8 +853,8 @@ test_that("obwoe_report() writes every sheet and checks its inputs", {
     obwoe_report(sc, f, control = control.obwoe_scorecard(overwrite = FALSE)),
     "overwrite is FALSE"
   )
-  # an object saved before 1.13.1/1.13.6 (no control, no band breaks), from a
-  # non-additive engine (no points table)
+  # an object without control and band breaks, from a non-additive engine
+  # (no points table)
   old <- sc
   old$control <- NULL
   old$band_breaks <- NULL
@@ -834,17 +884,33 @@ test_that("points SQL and cutoff table reject what they cannot represent", {
   expect_error(ct(c(1, 2), c(0, NA)), "target value\\(s\\) are missing")
 })
 
-test_that("remaining fallbacks: IV from counts, all-NA cut points, SQL skips", {
+test_that("an engine result without IV is recounted; one without cut points is a bug", {
   d <- small_fit_data()
-  # an algorithm reporting neither total_iv nor a per-bin iv
+  # An algorithm reporting neither total_iv nor a per-bin iv, with wrong counts.
+  local_mocked_bindings(.dispatch_algorithm = function(...) {
+    list(bin = c("lo", "hi"), woe = c(-0.5, 0.5), count = c(10L, 12L),
+      count_pos = c(2L, 8L), count_neg = c(8L, 4L), cutpoints = 0)
+  })
+  f <- obwoe(d, "target", feature = "a")
+  r <- f$results$a
+  b <- c(sum(d$target[d$a <= 0]), sum(d$target[d$a > 0]))
+  n <- c(sum(d$a <= 0), sum(d$a > 0))
+  p <- (b + 0.5) / (sum(b) + 1)
+  q <- (n - b + 0.5) / (sum(n - b) + 1)
+  expect_identical(r$count, n)
+  expect_identical(r$count_pos, b)
+  expect_equal(f$summary$total_iv, sum((p - q) * log(p / q)), tolerance = 1e-12)
+  expect_identical(r$woe_engine, c(-0.5, 0.5))
+  expect_identical(r$iv_engine, c(NA_real_, NA_real_))
+  expect_identical(f$summary$total_iv_engine, NA_real_)
+
   local_mocked_bindings(.dispatch_algorithm = function(...) {
     list(bin = c("lo", "hi"), woe = c(-0.5, 0.5), count = c(10L, 12L),
       count_pos = c(2L, 8L), count_neg = c(8L, 4L))
   })
-  f <- obwoe(d, "target", feature = "a")
-  expect_equal(
-    f$summary$total_iv,
-    OptimalBinningWoE:::.ob_iv_from_counts(c(2L, 8L), c(8L, 4L))
+  expect_error(obwoe(d, "target", feature = "a"),
+    "Internal error in ob_numerical_jedi\\(\\): 2 bins for 0 cut points",
+    class = "obwoe_internal_error"
   )
 })
 
@@ -861,7 +927,7 @@ test_that("cut points that are all missing, or inconsistent with the bins", {
   expect_false(grepl("a_woe", s))
 })
 
-test_that("plot colours cover a missing and a strong IV", {
+test_that("plot colors cover a missing and a strong IV", {
   pdf(NULL)
   on.exit(grDevices::dev.off(), add = TRUE)
   x <- structure(list(summary = data.frame(
@@ -915,17 +981,16 @@ test_that("step_obwoe() reports an outcome missing from the training data", {
   expect_error(recipes::prep(rec, training = d), "Outcome column 'zzz' not found")
 })
 
-test_that("a numerical binner's trailing NA bin is honoured by apply, SQL and select", {
-  # ob_numerical_udt() gives missing values a bin of their own. Before the fix
-  # obwoe_apply() counted it as a bin/interval mismatch, warned, and scored
-  # every row at the mean WoE; obwoe_sql() dropped the feature.
+test_that("a numerical binner's trailing NA bin is honored by apply, SQL and select", {
+  # ob_numerical_udt() gives missing values a bin of their own; it is not a
+  # bin/interval mismatch, so obwoe_apply() and obwoe_sql() score with it.
   set.seed(2)
   n <- 2000
   x <- rnorm(n)
   x[sample(n, 100)] <- NA
   y <- rbinom(n, 1, plogis(ifelse(is.na(x), 1, x)))
   d <- data.frame(x = x, target = y)
-  f <- obwoe(d, "target", algorithm = "udt")
+  f <- quiet_constraints(obwoe(d, "target", algorithm = "udt"))
   r <- f$results$x
   k <- length(r$bin)
   expect_identical(r$bin[k], "NA")
@@ -974,12 +1039,12 @@ test_that("targets that are not integer class labels are rejected, not truncated
   set.seed(11)
   x <- rnorm(200)
   y <- rbinom(200, 1, 0.4)
-  # as.integer() used to turn 0.7 into class 0 without a word.
+  # as.integer() would turn 0.7 into class 0 without a word.
   expect_error(ob_numerical_ewb(x, y * 0.7), "whole-number")
   expect_error(ob_categorical_cm(sample(letters[1:4], 200, TRUE), y + 0.5), "whole-number")
   expect_error(ob_numerical_jedi(x, ifelse(y == 1, "yes", "no")), "numeric class labels")
   df <- data.frame(x = x, target = y * 0.7)
-  expect_error(obwoe(df, "target"), "whole-number")
+  expect_error(obwoe(df, "target"), "must be coded 0/1 .*found values 0, 0.7")
   # Unambiguous encodings keep working and give the same fit.
   ref <- ob_numerical_ewb(x, y)
   expect_identical(ob_numerical_ewb(x, as.numeric(y))$cutpoints, ref$cutpoints)

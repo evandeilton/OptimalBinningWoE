@@ -55,42 +55,45 @@
 #' @title Internal: Deployment SQL That Returns Points
 #'
 #' @description
-#' Reuses the \code{\link{obwoe_sql}} machinery — the same interval convention,
-#' the same escaping, the same explicit \code{IS NULL} branch — but emits the
-#' integer points of each bin instead of its Weight of Evidence, and sums them
-#' into the score. This is what a deployment engineer actually runs: the card,
-#' not the model.
+#' Reuses the \code{\link{obwoe_sql}} machinery (the same interval convention,
+#' escaping and explicit \code{IS NULL} branch) but emits the integer points of
+#' each bin instead of its Weight of Evidence, and sums them into the score.
+#' The total equals \code{predict(x, type = "card")}.
 #'
 #' @param x An \code{"obwoe_scorecard"} object.
 #' @param table Source table name.
 #' @param dialect SQL dialect.
 #' @param keep_columns Columns carried through unchanged.
+#' @param quote Identifier quoting mode: \code{"auto"}, \code{"always"} or
+#'   \code{"never"}.
+#' @param indent String prefixed to each \code{WHEN} line.
+#' @param explicit_bounds,trim_categories As in \code{\link{obwoe_sql}}.
+#' @param comment Prepend the header comment?
+#' @param style \code{"select"}, \code{"cte"}, \code{"view"}, or \code{"case"}
+#'   for the named per-variable points expressions.
+#' @param view_name Name of the view or CTE.
 #'
-#' @return A character scalar holding the statement.
+#' @return A character scalar holding the statement, or for
+#'   \code{style = "case"} a named character vector with a \code{"header"}
+#'   attribute.
 #'
 #' @keywords internal
-.ob_points_sql <- function(x, table, dialect, keep_columns = NULL) {
+.ob_points_sql <- function(x, table, dialect, keep_columns = NULL,
+                           quote = "auto", indent = "    ",
+                           explicit_bounds = TRUE, trim_categories = FALSE,
+                           comment = TRUE, style = "select",
+                           view_name = "scorecard_points") {
   d <- .ob_sql_dialect(dialect)
   specs <- .ob_sql_spec(x$binning)
   bin_sep <- .ob_bin_separator(x$binning)
 
   items <- character(0)
   if (!is.null(keep_columns)) {
-    items <- .ob_sql_ident(keep_columns, d, "auto")
+    items <- .ob_sql_ident(keep_columns, d, quote)
   }
 
-  # [C-08/A-08] Reuses the SAME "bins consistent with cutpoints" guard
-  # obwoe_sql() applies (R/obwoe_sql.R, around the "Numerical features must
-  # have a cut-point vector consistent with the bins" comment). Without it,
-  # a duplicated cutpoint (floating-point ties collapsed by unique()) makes
-  # length(cp) + 1L != k, and .ob_sql_case() indexes its per-bin literal
-  # vector one past its length for the affected WHEN branch: R silently
-  # returns NA for the out-of-bounds element, sprintf("%s", NA) renders the
-  # literal text "NA" into the generated SQL, and the branch becomes
-  # `<col> <= NA` -- broken, uncaught SQL instead of a warning. Kept as a
-  # for loop (not vapply) so an inconsistent feature can be skipped, the
-  # same way obwoe_sql() skips it, instead of corrupting the whole
-  # statement.
+  # A feature whose distinct cut points do not match its bins is skipped with
+  # a warning, as in obwoe_sql(), instead of emitting a broken literal.
   ok_final <- character(0)
   exprs <- character(0)
   for (feat in x$final) {
@@ -98,32 +101,43 @@
     tbl <- x$points[x$points$variable == feat, , drop = FALSE]
     tbl <- tbl[order(tbl$bin_id), , drop = FALSE]
     k <- nrow(tbl)
-    values <- .ob_sql_num(tbl$points)
+    values <- .ob_sql_num(tbl$points, d = d)
 
-    # A value in no fitted bin scores this variable's na_woe fallback, read
-    # from the points table itself so that SQL and R cannot drift apart.
+    # A value in no fitted bin scores the variable's "points_na" fallback,
+    # read from the points table so that SQL and R use one number.
     neutral <- unname(attr(x$points, "points_na")[[feat]])
-    null_value <- .ob_sql_num(neutral)
+    null_value <- .ob_sql_num(neutral, d = d)
+    else_value <- null_value
 
-    # NULL scores the points of the missing-value bin when the binner built
-    # one, exactly as the R card score does: obwoe_apply() routes a missing
-    # value to that bin (categorical: the first bin holding "NA", "Missing"
-    # or ""; numerical: a trailing "NA" bin). The neutral points were
-    # returned before, so the deployed SQL and predict(type = "card")
-    # disagreed on every missing value of such a variable.
+    # NULL scores the points of the missing-value bin when there is one, as
+    # predict(type = "card") does.
+    sp_vals <- numeric(0)
+    sp_then <- character(0)
     if (identical(spec$type, "numerical")) {
-      num_na <- .ob_numeric_na_bin(tbl$bin, spec$cutpoints)
-      if (!is.na(num_na)) {
-        null_value <- values[num_na]
-        values <- values[-num_na]
-        k <- k - 1L
-      }
-    } else {
-      hit <- which(vapply(
-        .ob_split_categories(tbl$bin, bin_sep),
-        function(p) any(p %in% c("NA", "Missing", "")), logical(1)
+      # Intervals, special codes and the missing-value bin, from the flags
+      # when the binning stores them.
+      lay <- .ob_numeric_layout(list(
+        bin = tbl$bin, cutpoints = spec$cutpoints, is_na_bin = spec$is_na_bin,
+        is_special_bin = spec$is_special_bin, special_value = spec$special_value
       ))
-      if (length(hit) > 0L) null_value <- values[hit[1L]]
+      if (!is.na(lay$na)) null_value <- values[lay$na]
+      sp_vals <- lay$special_value
+      sp_then <- values[lay$special]
+      values <- values[lay$interval]
+      k <- length(values)
+    } else {
+      sp <- .ob_special_bins(spec, bin_sep)
+      if (sp$flagged) {
+        # Flagged bins: missing values, and categories in no bin.
+        if (!is.na(sp$na)) null_value <- values[sp$na]
+        if (!is.na(sp$other)) else_value <- values[sp$other]
+      } else {
+        hit <- which(vapply(
+          .ob_split_categories(tbl$bin, bin_sep),
+          function(p) any(p %in% c("NA", "Missing", "")), logical(1)
+        ))
+        if (length(hit) > 0L) null_value <- values[hit[1L]]
+      }
     }
 
     if (identical(spec$type, "numerical")) {
@@ -144,20 +158,15 @@
 
     expr <- .ob_sql_case(
       spec = spec, feature = feat,
-      col = .ob_sql_ident(feat, d, "auto"), d = d,
+      col = .ob_sql_ident(feat, d, quote), d = d,
       values = values,
-      else_value = .ob_sql_num(neutral),
+      else_value = else_value,
       null_value = null_value,
-      explicit_bounds = TRUE, indent = "    ",
-      # NOTE: "%;%" is hardcoded here, same as obwoe_sql()'s own default
-      # (R/obwoe_sql.R) that R/obwoe_report.R's "10_SQL_WoE" sheet inherits a
-      # [B-02] The model's real separator, now that [B-01] makes obwoe()
-      # record the control it was fitted with. This was hard-coded to "%;%"
-      # before: a model fitted with a custom separator had the points SQL
-      # split its bin labels on the wrong string, silently corrupting the
-      # categorical mapping in the deployed scorecard.
+      explicit_bounds = explicit_bounds, indent = indent,
+      # Grouped categories are split on the separator the model was fitted with.
       bin_separator = bin_sep,
-      trim_categories = FALSE
+      trim_categories = trim_categories,
+      special_values = sp_vals, special_then = sp_then
     )
     ok_final <- c(ok_final, feat)
     exprs <- c(exprs, expr)
@@ -166,25 +175,6 @@
   if (length(ok_final) == 0L) {
     stop("No variable produced a valid points SQL expression.")
   }
-
-  aliases <- .ob_sql_ident(paste0(ok_final, "_points"), d, "auto")
-  inner <- c(items, sprintf("%s AS %s", exprs, aliases))
-
-  # The total is computed in an outer SELECT. Referring to a select-list alias
-  # from another expression in the same SELECT is a MySQL extension; ANSI SQL,
-  # SQLite, PostgreSQL, SQL Server and Oracle all reject it.
-  keep_out <- if (is.null(keep_columns)) {
-    character(0)
-  } else {
-    .ob_sql_ident(keep_columns, d, "auto")
-  }
-  outer <- c(
-    keep_out, aliases,
-    sprintf(
-      "%s AS %s", paste(aliases, collapse = " + "),
-      .ob_sql_ident("score", d, "auto")
-    )
-  )
 
   header <- c(
     "-- ---------------------------------------------------------------",
@@ -198,17 +188,50 @@
     "-- The score is the sum of the integer points below.",
     "-- ---------------------------------------------------------------"
   )
+  if (!isTRUE(comment)) header <- character(0)
 
-  paste(c(
-    header,
+  if (identical(style, "case")) {
+    out <- stats::setNames(exprs, paste0(ok_final, "_points"))
+    if (length(header) > 0L) attr(out, "header") <- paste(header, collapse = "\n")
+    return(out)
+  }
+
+  aliases <- .ob_sql_ident(paste0(ok_final, "_points"), d, quote)
+  inner <- c(items, sprintf("%s AS %s", exprs, aliases))
+
+  # The total is computed in an outer SELECT. Referring to a select-list alias
+  # from another expression in the same SELECT is a MySQL extension; ANSI SQL,
+  # SQLite, PostgreSQL, SQL Server and Oracle all reject it.
+  outer <- c(
+    items, aliases,
+    sprintf(
+      "%s AS %s", paste(aliases, collapse = " + "),
+      .ob_sql_ident("score", d, quote)
+    )
+  )
+
+  # Oracle accepts no AS before a table alias.
+  alias_kw <- if (identical(dialect, "oracle")) ") t" else ") AS t"
+  body <- paste(c(
     "SELECT",
     paste(outer, collapse = ",\n"),
     "FROM (",
     "SELECT",
     paste(inner, collapse = ",\n"),
-    sprintf("FROM %s", .ob_sql_ident(table, d, "auto")),
-    ") AS t;"
+    sprintf("FROM %s", .ob_sql_ident(table, d, quote)),
+    alias_kw
   ), collapse = "\n")
+
+  vn <- .ob_sql_ident(view_name, d, quote)
+  sql <- switch(style,
+    "select" = body,
+    "cte" = paste0(
+      sprintf("WITH %s AS (\n", vn), body, "\n)\nSELECT * FROM ", vn
+    ),
+    "view" = paste0(.ob_sql_view_head(vn, d), body)
+  )
+
+  paste0(paste(c(header, sql), collapse = "\n"), ";")
 }
 
 
@@ -293,7 +316,7 @@
 #' @return The path written, invisibly.
 #'
 #' @details
-#' The workbook has one sheet per stage, in the order a reviewer reads them:
+#' The workbook has one sheet per stage, in the order a model validator reads them:
 #'
 #' \tabular{ll}{
 #'   \code{01_Model_Summary} \tab provenance, the funnel, headline metrics \cr
@@ -513,18 +536,16 @@ obwoe_report <- function(x,
     as.data.frame(.ob_rbind(cutoffs), stringsAsFactors = FALSE), digits)
 
   # -- 10/11 SQL ----------------------------------------------------------- #
-  # [C-02/A-01] Use the na_woe the scorecard itself was built with (stored in
-  # x$control as of 1.13.1), not obwoe_sql()'s own default of 0, so the SQL
-  # emitted here returns the same value predict(x, ..., type = "score") or
-  # type = "card" does for an unseen category. Falls back to this call's own
-  # 'control' (or its default) for a scorecard object saved before 1.13.1,
-  # which carries no $control.
+  # Use the na_woe the scorecard was built with (x$control), not obwoe_sql()'s
+  # default of 0, so the SQL returns what predict(x, type = "score" or "card")
+  # does for an unseen category. Objects without $control use this call's
+  # 'control'.
   na_value <- if (!is.null(x$control) && !is.null(x$control$na_woe)) {
     x$control$na_woe
   } else {
     control$na_woe
   }
-  # [B-02] Same separator the model carries, so the WoE-form SQL splits bin
+  # Same separator the model carries, so the WoE-form SQL splits bin
   # labels exactly as obwoe_apply() does rather than assuming the default.
   woe_sql <- obwoe_sql(x$binning,
     table = table, features = x$final,
@@ -586,7 +607,8 @@ obwoe_report <- function(x,
 #' @description
 #' Mean of the continuous score inside each band of the 07_Score_Gains sheet.
 #' Bands are the ones frozen on the training sample (`x$band_breaks`, or
-#' recomputed from the training score for objects fitted before 1.13.6), and
+#' recomputed from the training score for objects without stored band
+#' breaks), and
 #' rows are matched by band label so a mismatch yields `NA`, never a shifted
 #' number.
 #' @keywords internal

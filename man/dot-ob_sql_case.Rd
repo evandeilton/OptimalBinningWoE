@@ -15,7 +15,9 @@
   explicit_bounds,
   indent,
   bin_separator,
-  trim_categories = FALSE
+  trim_categories = FALSE,
+  special_values = numeric(0),
+  special_then = character(0)
 )
 }
 \arguments{
@@ -27,7 +29,8 @@
 
 \item{d}{Dialect list.}
 
-\item{values}{Character vector of THEN literals, one per bin.}
+\item{values}{Character vector of THEN literals, one per bin (numerical:
+one per interval, in order).}
 
 \item{else_value}{Character scalar used by the ELSE branch.}
 
@@ -41,6 +44,11 @@
 
 \item{trim_categories}{Logical; strip surrounding whitespace from category
 names after splitting a merged bin label.}
+
+\item{special_values}{Numeric codes of the special-value bins of a
+numerical feature.}
+
+\item{special_then}{Character THEN literals of those bins.}
 }
 \value{
 A character scalar holding the CASE expression.

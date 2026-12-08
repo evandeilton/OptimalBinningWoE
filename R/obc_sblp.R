@@ -1,17 +1,19 @@
-#' Optimal Binning for Categorical Variables using SBLP
+#' Exact Dynamic Programming for Categorical Variables (named sblp)
 #'
-#' This function performs optimal binning for categorical variables using the
-#' Similarity-Based Logistic Partitioning (SBLP) algorithm. This approach
-#' combines logistic properties (sorting categories by event rate) with dynamic
-#' programming to find the optimal partition that maximizes Information Value (IV).
+#' This function performs binning for categorical variables by exact dynamic
+#' programming: categories (after rare categories are grouped) are sorted by
+#' event rate, and a dynamic program finds the contiguous partition of that
+#' order that maximizes the Information Value (IV) under the engine's own
+#' Laplace smoothing. Despite the name (Similarity-Based Logistic
+#' Partitioning), no logistic model is fitted.
 #'
 #' The SBLP algorithm follows these steps:
 #' \enumerate{
-#'   \item \strong{Preprocessing}: Handling of missing values and calculation of
-#'         initial statistics.
+#'   \item \strong{Preprocessing}: Calculation of initial statistics on the
+#'         non-missing rows.
 #'   \item \strong{Rare Category Consolidation}: Categories with frequency below
-#'         \code{bin_cutoff} are merged with statistically similar categories based
-#'         on their target rates.
+#'         \code{bin_cutoff} are merged with categories of similar smoothed
+#'         event rate.
 #'   \item \strong{Sorting}: Unique categories (or merged groups) are sorted by
 #'         their exact empirical event rate (probability of target=1).
 #'   \item \strong{Dynamic Programming}: for every number of bins \eqn{K} in
@@ -21,13 +23,10 @@
 #'         IV; the \eqn{K} with the largest IV is kept (the smallest on ties).
 #' }
 #'
-#' Since the forensic audit (finding B-02) the DP optimizes exactly the
-#' reported \code{total_iv} (it used to normalize the smoothing by the number
-#' of categories in each segment and to try only \code{max_bins}), categories
-#' are ordered by their exact event rate instead of a smoothed one, and the
-#' former post-processing (merging non-monotone bins, or re-chunking the
-#' categories into groups of equal size) was removed: bins contiguous in
-#' event-rate order are monotone by construction.
+#' The DP optimizes exactly the reported \code{total_iv} over every \eqn{K} in
+#' \code{[min_bins, max_bins]}, and categories are ordered by their exact
+#' event rate. No post-processing merges or re-chunks the bins: bins
+#' contiguous in event-rate order are monotone by construction.
 #'
 #' A key feature of this implementation is the use of \strong{Laplace Smoothing}
 #' (controlled by the \code{alpha} parameter) to prevent infinite WoE values
@@ -52,8 +51,8 @@
 #' the platform.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable. Missing values (NA) will be converted to the string
-#'   "NA" and treated as a separate category.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector containing binary outcome values (0 or 1).
 #'   Must be the same length as \code{feature}. Cannot contain missing values.
 #' @param min_bins Integer. Minimum number of bins to create. Must be at least
@@ -132,6 +131,7 @@
 #' feature_with_na[sample(length(feature_with_na), 50)] <- NA
 #' result_na <- ob_categorical_sblp(feature_with_na, target)
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_sblp <- function(feature,
                                 target,
@@ -148,11 +148,13 @@ ob_categorical_sblp <- function(feature,
     feature <- as.character(feature)
   }
 
-  # Convert NA values to "NA" string to ensure they are handled as a category
-  feature[is.na(feature)] <- "NA"
-
   # Ensure target is integer
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_sblp, environment(), "categorical"))
+  }
 
   # Call the C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_sblp",

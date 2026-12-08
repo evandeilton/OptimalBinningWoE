@@ -9,7 +9,7 @@
 \arguments{
 \item{x}{An object of class \code{"obwoe_sql"}.}
 
-\item{...}{Additional arguments (currently ignored).}
+\item{...}{Ignored.}
 }
 \value{
 Invisibly returns \code{x}.

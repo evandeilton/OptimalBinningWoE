@@ -97,11 +97,22 @@
 #' "this field was blank" information survives outlier treatment. The input
 #' vector is never modified.
 #'
+#' \strong{Missing-value code and binning}: to the binning engines and to
+#' \code{\link{obwoe}}, \code{num_miss_value} (default \code{-999}) is an
+#' ordinary value. Lying below the observed values, it falls in the lowest
+#' bin, which can also hold the lowest observed values: some engines give the
+#' code an interval of its own, such as \code{(-Inf;-999]}, others do not.
+#' To keep missing values apart,
+#' pass the feature to \code{obwoe()} with its \code{NA} values, which get a
+#' bin of their own, or declare the code with
+#' \code{control.obwoe(special_values = -999)}, which also gives it its own
+#' bin.
+#'
 #' \strong{Use Cases}:
 #' \itemize{
 #'   \item \strong{Before binning}: Stabilize binning algorithms by removing
 #'     extreme values that could create singleton bins.
-#'   \item \strong{Data quality audit}: Identify features with excessive missingness
+#'   \item \strong{Data quality checks}: Identify features with excessive missingness
 #'     or outliers.
 #'   \item \strong{Model deployment}: Ensure test data undergoes identical
 #'     preprocessing as training data.

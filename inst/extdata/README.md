@@ -8,8 +8,8 @@ attributes (7 numerical, 13 categorical) and a binary credit-risk label.
 * **Source:** UCI Machine Learning Repository, dataset 144 —
   <https://archive.ics.uci.edu/dataset/144/statlog+german+credit+data>
 * **Donor:** Hans Hofmann, Universität Hamburg (1994).
-* **Licence:** Creative Commons Attribution 4.0 International (CC BY 4.0),
-  the licence UCI applies to its repository datasets.
+* **License:** Creative Commons Attribution 4.0 International (CC BY 4.0),
+  the license UCI applies to its repository datasets.
 * **Encoding of the label:** `credit_risk` is `1` for a good customer and `0`
   for a bad one, so the event (default) indicator used throughout the package
   examples and tests is `1 - credit_risk`, giving a 30% event rate.

@@ -47,9 +47,8 @@ inline std::uint64_t double_key(double v) {
 // documented) and the largest number of distinct target classes observed for
 // a single value. Rows whose target is NA are ignored.
 //
-// Numeric values are compared exactly. They used to be keyed by
-// std::to_string(), which prints six decimals, so e.g. 1e-7, 2e-7 and 3e-7
-// all collapsed into "0.000000" and -0 counted apart from 0.
+// Numeric values are compared exactly (not by a six-decimal text key), so
+// 1e-7 and 2e-7 stay distinct and -0 equals 0.
 Rcpp::IntegerVector create_frequency_table(SEXP x, const Rcpp::IntegerVector& target) {
   if (Rf_isNull(x) || target.size() == 0) {
     Rcpp::warning("Input is null or empty");

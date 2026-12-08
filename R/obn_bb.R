@@ -1,13 +1,16 @@
-#' Optimal Binning for Numerical Variables using Branch and Bound Algorithm
+#' Greedy Minimum-IV Merging for Numerical Variables (named bb)
 #'
-#' Performs supervised discretization of continuous numerical variables using a
-#' Branch and Bound-style approach. This algorithm optimally creates bins based
-#' on the relationship with a binary target variable, maximizing Information
-#' Value (IV) while optionally enforcing monotonicity in Weight of Evidence (WoE).
+#' Performs supervised discretization of continuous numerical variables by
+#' greedy merging: starting from quantile pre-bins, it repeatedly merges the
+#' adjacent pair whose fusion keeps the largest total Information Value (IV),
+#' optionally enforcing monotonicity in Weight of Evidence (WoE). Despite the
+#' name (branch and bound), nothing is branched or bounded and the search is
+#' not exact.
 #'
-#' @param feature A numeric vector representing the continuous predictor variable
-#'   to be binned. Missing values (\code{NA}/\code{NaN}) are excluded from the fit;
-#'   \code{-Inf}/\code{Inf} fall in the first/last bin.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}. Must have the same length as \code{feature}.
 #' @param min_bins Integer. The minimum number of bins to produce. Must be \eqn{\ge} 2.
@@ -49,8 +52,7 @@
 #'   }
 #'
 #' @details
-#' The algorithm proceeds in several distinct phases to ensure stability and
-#' optimality:
+#' The algorithm proceeds in several phases:
 #'
 #' \enumerate{
 #'   \item \strong{Pre-binning:} The numerical feature is initially discretized
@@ -114,6 +116,7 @@
 #'
 #' cat("Total IV:", result$total_iv, "\n")
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_bb <- function(feature, target, min_bins = 3, max_bins = 5,
                             bin_cutoff = 0.05, max_n_prebins = 20,
@@ -134,6 +137,11 @@ ob_numerical_bb <- function(feature, target, min_bins = 3, max_bins = 5,
   # Basic dimension check before C++ call
   if (length(feature) != length(target)) {
     stop("Length of 'feature' and 'target' must match.")
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_bb, environment(), "numerical"))
   }
 
   # .Call Interface

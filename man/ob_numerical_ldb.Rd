@@ -17,11 +17,10 @@ ob_numerical_ldb(
 )
 }
 \arguments{
-\item{feature}{Numeric vector of feature values to be binned. Missing values (NA)
-Missing values (\code{NA}/\code{NaN}) are excluded from the fit
-silently, so the bin counts sum to the number of non-missing rows. Infinite
-values are legitimate extremes: they never become cutpoints and are counted
-in the first (\code{-Inf}) or last (\code{+Inf}) bin.}
+\item{feature}{A numeric vector representing the continuous predictor variable.
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.}
 
 \item{target}{Integer vector of binary target values (must contain only 0 and 1).
 Must have the same length as \code{feature}. Missing values are not permitted (an error is raised).}
@@ -45,7 +44,7 @@ bins (default: TRUE). When enabled, bins violating monotonicity are iteratively
 merged until global monotonicity is achieved.}
 
 \item{convergence_threshold}{Convergence threshold for iterative optimization
-(default: 1e-6). Currently used for future extensions.}
+(default: 1e-6). Accepted for interface compatibility and not used.}
 
 \item{max_iterations}{Maximum number of iterations for merging operations
 (default: 1000). Prevents infinite loops in edge cases. The \code{max_bins}
@@ -70,8 +69,8 @@ A list containing:
   \item{monotonic}{Logical. TRUE when the final WoE of the regular bins is monotone
     (in the reported direction when one is fixed), checked on the reported WoE and on
     the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}. When
-    monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}), a
-    warning is raised. Up to version 1.14.1 nothing signalled it.}
+    monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}),
+    a warning is raised.}
   \item{iterations}{Integer count of iterations performed during optimization.}
   \item{total_iv}{Numeric scalar representing the total Information Value
     (sum of all bin IVs).}
@@ -125,8 +124,7 @@ and \eqn{K} is the total number of bins. The Information Value for bin \eqn{i} i
 
 \deqn{\text{IV}_i = \left(\text{DistGood}_i - \text{DistBad}_i\right) \times \text{WoE}_i \ge 0}
 
-(the same smoothed distributions as the WoE; up to version 1.14.1 the unsmoothed
-distributions were used here, which could make a bin's IV negative).
+(the same smoothed distributions as the WoE, so no bin's IV is negative).
 
 Total IV aggregates discriminatory power: \eqn{\text{IV}_{\text{total}} = \sum_{i=1}^{K} \text{IV}_i}.
 
@@ -191,6 +189,29 @@ Two merging criteria are applied sequentially:
 
 For large datasets the initial sort, \eqn{O(n \log n)}, dominates runtime.
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. The engines that report no \code{total_iv}
+(\code{ob_numerical_fast_mdlp}, \code{ob_numerical_fetb},
+\code{ob_numerical_jedi} and \code{ob_numerical_jedi_mwoe}) gain one, and
+their \code{total_iv_engine} is the sum of \code{iv_engine}. The engine's
+scalar summaries, such as \code{gini}, \code{ks}, \code{monotonic},
+\code{total_divergence} and \code{total_iv_corrected}, describe the
+non-missing rows only, while \code{total_iv} covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.
+}
+
 \examples{
 \donttest{
 # Simulate credit scoring data

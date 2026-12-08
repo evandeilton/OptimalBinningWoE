@@ -1,15 +1,15 @@
-#' Optimal Binning using K-means Inspired Initialization (KMB)
+#' Equal-Width Initialization with Greedy Merging for Numerical Variables (named kmb)
 #'
-#' Performs supervised discretization of continuous numerical variables using a
-#' K-means inspired binning strategy. Initial bin boundaries are determined by placing
-#' centroids uniformly across the feature range and defining cuts at midpoints.
-#' The algorithm then optimizes these bins using statistical constraints.
+#' Performs supervised discretization of continuous numerical variables from an
+#' equal-width start: centroids are placed uniformly across the feature range
+#' and cuts at their midpoints, which gives equal-width bins. No k-means
+#' (Lloyd) iteration is run. The initial bins are then merged greedily under
+#' rare-bin, monotonicity and bin-count constraints.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
-#'   Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
-#'   fit silently, so the bin counts sum to the number of non-missing rows;
-#'   \code{-Inf} and \code{+Inf} are kept as extreme values of the first and
-#'   last bin and never become a cutpoint.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}. Must have the same length as \code{feature}.
 #'   A missing value in \code{target} is an error.
@@ -25,7 +25,7 @@
 #' @param enforce_monotonic Logical. If \code{TRUE}, the algorithm enforces a
 #'   monotonic relationship in the Weight of Evidence (WoE) across bins.
 #'   Defaults to \code{TRUE}.
-#' @param convergence_threshold Numeric. Currently unused: every step of this
+#' @param convergence_threshold Numeric. Not used: every step of this
 #'   algorithm stops on a bin-count or monotonicity condition. Kept for
 #'   interface compatibility. Defaults to 1e-6.
 #' @param max_iterations Integer. Safety limit for the maximum number of iterations.
@@ -48,15 +48,14 @@
 #'       monotone (in the reported direction when one is fixed), checked on the reported
 #'       WoE and on the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}.
 #'       When monotonicity was requested and this is FALSE (the merges stop at
-#'       \code{min_bins}), a warning is raised. Up to version 1.14.1 nothing signalled it.
+#'       \code{min_bins}), a warning is raised.
 #'   }
 #'
 #' @details
-#' The KMB algorithm offers a unique initialization strategy compared to standard
-#' binning methods:
+#' The KMB algorithm proceeds in two steps:
 #'
 #' \enumerate{
-#'   \item \strong{Initialization (K-means Style):}
+#'   \item \strong{Initialization (evenly spaced centroids):}
 #'   Instead of using quantiles, \eqn{m} centroids are placed uniformly, where
 #'   \eqn{m} is the smaller of \code{max_n_prebins} and the number of distinct
 #'   values, clamped to \code{[min_bins, max_bins]},
@@ -70,15 +69,14 @@
 #'     \item \strong{Rare Bin Merging:} Bins below \code{bin_cutoff} are merged with
 #'           their most similar neighbor (by event rate), as long as more than
 #'           \code{min_bins} bins remain. An interval that holds no observation
-#'           at all is always merged into its neighbour; if that leaves fewer
+#'           at all is always merged into its neighbor; if that leaves fewer
 #'           than \code{min_bins} bins, the most populous bin is bisected at the
 #'           midpoint of its value range until \code{min_bins} is reached. Only a
 #'           feature with fewer distinct values than \code{min_bins} ends below
 #'           it (with a warning).
 #'     \item \strong{Monotonicity:} If \code{enforce_monotonic = TRUE}, adjacent bins
 #'           violating the WoE trend are merged. Both directions are tried and the one
-#'           that reaches a monotone WoE (else the larger total IV) is kept; up to version
-#'           1.14.1 the first two bins decided the direction.
+#'           that reaches a monotone WoE (else the larger total IV) is kept.
 #'     \item \strong{Bin Count Adjustment:} If the number of bins exceeds \code{max_bins},
 #'           the algorithm greedily merges adjacent bins with the smallest absolute
 #'           difference in Information Value.
@@ -101,6 +99,7 @@
 #' print(result_kmb$bin)
 #' print(paste("KMB Total IV:", round(result_kmb$total_iv, 4)))
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_kmb <- function(feature, target, min_bins = 3, max_bins = 5,
                              bin_cutoff = 0.05, max_n_prebins = 20,
@@ -119,6 +118,11 @@ ob_numerical_kmb <- function(feature, target, min_bins = 3, max_bins = 5,
   # Dimension Check
   if (length(feature) != length(target)) {
     stop("Length of 'feature' and 'target' must match.")
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_kmb, environment(), "numerical"))
   }
 
   # .Call Interface

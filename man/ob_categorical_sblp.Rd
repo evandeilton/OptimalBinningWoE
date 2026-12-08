@@ -2,7 +2,7 @@
 % Please edit documentation in R/obc_sblp.R
 \name{ob_categorical_sblp}
 \alias{ob_categorical_sblp}
-\title{Optimal Binning for Categorical Variables using SBLP}
+\title{Exact Dynamic Programming for Categorical Variables (named sblp)}
 \usage{
 ob_categorical_sblp(
   feature,
@@ -19,8 +19,8 @@ ob_categorical_sblp(
 }
 \arguments{
 \item{feature}{A character vector or factor representing the categorical
-predictor variable. Missing values (NA) will be converted to the string
-"NA" and treated as a separate category.}
+predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+get a bin of their own (see "Missing values").}
 
 \item{target}{An integer vector containing binary outcome values (0 or 1).
 Must be the same length as \code{feature}. Cannot contain missing values.}
@@ -75,19 +75,21 @@ A list containing the results of the optimal binning procedure:
 }
 }
 \description{
-This function performs optimal binning for categorical variables using the
-Similarity-Based Logistic Partitioning (SBLP) algorithm. This approach
-combines logistic properties (sorting categories by event rate) with dynamic
-programming to find the optimal partition that maximizes Information Value (IV).
+This function performs binning for categorical variables by exact dynamic
+programming: categories (after rare categories are grouped) are sorted by
+event rate, and a dynamic program finds the contiguous partition of that
+order that maximizes the Information Value (IV) under the engine's own
+Laplace smoothing. Despite the name (Similarity-Based Logistic
+Partitioning), no logistic model is fitted.
 }
 \details{
 The SBLP algorithm follows these steps:
 \enumerate{
-  \item \strong{Preprocessing}: Handling of missing values and calculation of
-        initial statistics.
+  \item \strong{Preprocessing}: Calculation of initial statistics on the
+        non-missing rows.
   \item \strong{Rare Category Consolidation}: Categories with frequency below
-        \code{bin_cutoff} are merged with statistically similar categories based
-        on their target rates.
+        \code{bin_cutoff} are merged with categories of similar smoothed
+        event rate.
   \item \strong{Sorting}: Unique categories (or merged groups) are sorted by
         their exact empirical event rate (probability of target=1).
   \item \strong{Dynamic Programming}: for every number of bins \eqn{K} in
@@ -97,13 +99,10 @@ The SBLP algorithm follows these steps:
         IV; the \eqn{K} with the largest IV is kept (the smallest on ties).
 }
 
-Since the forensic audit (finding B-02) the DP optimizes exactly the
-reported \code{total_iv} (it used to normalize the smoothing by the number
-of categories in each segment and to try only \code{max_bins}), categories
-are ordered by their exact event rate instead of a smoothed one, and the
-former post-processing (merging non-monotone bins, or re-chunking the
-categories into groups of equal size) was removed: bins contiguous in
-event-rate order are monotone by construction.
+The DP optimizes exactly the reported \code{total_iv} over every \eqn{K} in
+\code{[min_bins, max_bins]}, and categories are ordered by their exact
+event rate. No post-processing merges or re-chunks the bins: bins
+contiguous in event-rate order are monotone by construction.
 
 A key feature of this implementation is the use of \strong{Laplace Smoothing}
 (controlled by the \code{alpha} parameter) to prevent infinite WoE values
@@ -138,6 +137,30 @@ the platform.
         monotone by construction.
 }
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA}, and the level \code{"NA"},
+with a warning of class \code{"obwoe_literal_na"}) always get a bin of
+their own, whatever their number, labeled \code{"NA"}, placed last and
+flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine groups the levels of the other rows, so the other bins are those
+of the non-missing rows. With that bin present, \code{woe}, \code{iv} and
+\code{total_iv} of every bin are computed over all rows by the formula of
+\code{\link{obwoe}} (smoothing 0.5, the missing-value bin counted among the
+bins; one class against the rest for a multinomial target), the engine's
+own values are kept in \code{woe_engine}, \code{iv_engine} and
+\code{total_iv_engine}, and other per-bin fields are \code{NA} for that
+bin. An engine that reports no \code{total_iv}
+(\code{ob_categorical_fetb}) gains one, and its \code{total_iv_engine} is
+the sum of \code{iv_engine}. The engine's scalar summaries, such as
+\code{total_divergence}, \code{total_iv_corrected} and \code{log_score},
+describe the non-missing rows only, while \code{total_iv} covers all rows.
+Without missing values the output is the engine's. A feature whose values
+are all missing, or whose non-missing rows lack a target class, is an
+error, as is a single non-missing level for \code{ob_categorical_cm},
+\code{ob_categorical_dmiv} and \code{ob_categorical_ivb}, which need two.
+}
+
 \examples{
 # Generate sample data
 set.seed(123)

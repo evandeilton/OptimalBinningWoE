@@ -7,7 +7,8 @@
 #' predictive power while maintaining statistical significance.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable to be binned.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}.
 #' @param min_bins Integer. Minimum number of bins to produce. Must be >= 2.
@@ -103,9 +104,10 @@
 #' \emph{Proceedings of the Tenth National Conference on Artificial Intelligence}
 #' (pp. 123-128).
 #'
-#' Liu, B., & Setiono, R. (1995). Chi2: Feature selection and discretization
+#' Liu, H., & Setiono, R. (1995). Chi2: Feature selection and discretization
 #' of numeric attributes. In \emph{Proceedings of the Seventh IEEE International
-#' Conference on Tools with Artificial Intelligence} (pp. 372-377).
+#' Conference on Tools with Artificial Intelligence} (pp. 388-391).
+#' \doi{10.1109/TAI.1995.479783}
 #'
 #' @author Developed as part of the OptimalBinningWoE package
 #'
@@ -143,6 +145,7 @@
 #' cat("Standard ChiMerge bins:", result$metadata$n_bins, "\n")
 #' cat("Chi2 algorithm bins:", result_chi2$metadata$n_bins, "\n")
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_cm <- function(feature, target, min_bins = 3, max_bins = 5,
                               bin_cutoff = 0.05, max_n_prebins = 20,
@@ -156,11 +159,15 @@ ob_categorical_cm <- function(feature, target, min_bins = 3, max_bins = 5,
     feature <- as.character(feature)
   }
 
-  # Handle NA values in feature
-  feature[is.na(feature)] <- "NA"
-
   # Convert target to integer and validate
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_cm, environment(), "categorical",
+      min_categories = 2L
+    ))
+  }
 
   # Call the C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_cm",

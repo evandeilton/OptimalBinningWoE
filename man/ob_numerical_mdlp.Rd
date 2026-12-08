@@ -2,7 +2,7 @@
 % Please edit documentation in R/obn_mdlp.R
 \name{ob_numerical_mdlp}
 \alias{ob_numerical_mdlp}
-\title{Optimal Binning for Numerical Features using Minimum Description Length Principle}
+\title{Bottom-Up MDL-Cost Merging for Numerical Features (mdlp)}
 \usage{
 ob_numerical_mdlp(
   feature,
@@ -17,11 +17,10 @@ ob_numerical_mdlp(
 )
 }
 \arguments{
-\item{feature}{Numeric vector of feature values to be binned. Missing values (NA)
-Missing values (\code{NA}/\code{NaN}) are excluded from the fit
-silently, so the bin counts sum to the number of non-missing rows. Infinite
-values are legitimate extremes: they never become cutpoints and are counted
-in the first (\code{-Inf}) or last (\code{+Inf}) bin.}
+\item{feature}{A numeric vector representing the continuous predictor variable.
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.}
 
 \item{target}{Integer vector of binary target values (must contain only 0 and 1).
 Must have the same length as \code{feature}. Missing values are not permitted (an error is raised).}
@@ -45,8 +44,8 @@ Higher values allow finer granularity but increase computational cost. Must be
 at least 2.}
 
 \item{convergence_threshold}{Convergence threshold for iterative optimization
-(default: 1e-6). Currently used internally for future extensions; MDLP convergence
-is primarily determined by the MDL cost function.}
+(default: 1e-6). Accepted for interface compatibility and not used: the MDL
+cost function and \code{max_iterations} decide when merging stops.}
 
 \item{max_iterations}{Maximum number of iterations for bin merging operations
 (default: 1000). Prevents infinite loops in pathological cases. A warning is
@@ -80,16 +79,15 @@ A list containing:
 }
 }
 \description{
-Implements the Minimum Description Length Principle (MDLP) for supervised
-discretization of numerical features. MDLP balances model complexity (number
-of bins) and data fit (information gain) through a rigorous information-theoretic
-framework, automatically determining the optimal number of bins without arbitrary
-thresholds.
-
-Unlike heuristic methods, MDLP provides a \strong{theoretically grounded stopping
-criterion} based on the trade-off between encoding the binning structure and
-encoding the data given that structure. This makes it particularly robust against
-overfitting in noisy datasets.
+Discretizes numerical features by bottom-up merging under a Minimum
+Description Length (MDL) cost: starting from equal-frequency pre-bins, it
+merges, one adjacent pair at a time, the pair whose merge lowers the cost
+\eqn{\log_2(k-1) + \sum_i m_i \mathrm{Ent}(S_i)} the most, and stops at a
+local optimum of that cost, at \code{max_bins} or at \code{min_bins}.
+Further merges then enforce \code{max_bins}, \code{bin_cutoff} and
+monotonicity. The search is greedy, not exact, and it is not the recursive
+Fayyad-Irani criterion, which \code{\link{ob_numerical_fast_mdlp}}
+implements.
 }
 \details{
 \strong{Algorithm Overview}
@@ -102,7 +100,7 @@ Input data is validated for:
 \itemize{
   \item Binary target (only 0 and 1 values)
   \item Parameter consistency (\code{min_bins <= max_bins}, valid ranges)
-  \item Missing values: \code{NA}/\code{NaN} rows are excluded silently and
+  \item Missing values: \code{NA}/\code{NaN} rows get a bin of their own, and
     \code{Inf} values are kept in the extreme bins
 }
 
@@ -160,10 +158,6 @@ merged, continuing until:
   \item \code{max_iterations} is reached
 }
 
-\strong{Theoretical Guarantee} (Fayyad & Irani, 1993): The MDL criterion
-provides a **consistent estimator** of the true discretization complexity under
-mild regularity conditions, unlike ad-hoc stopping rules.
-
 \strong{Phase 4: Rare Bin Handling}
 
 Bins with frequency \eqn{n_i / N < \text{bin\_cutoff}} are merged with adjacent
@@ -209,7 +203,7 @@ Information Value is computed as:
 
 \tabular{lll}{
   \strong{Method} \tab \strong{Stopping Criterion} \tab \strong{Optimality} \cr
-  MDLP \tab Information-theoretic (MDL cost) \tab Local optimum with theoretical guarantees \cr
+  MDLP \tab Information-theoretic (MDL cost) \tab Local optimum of the MDL cost (greedy) \cr
   LDB \tab Heuristic (density minima) \tab No formal optimality \cr
   MBLP \tab Heuristic (IV loss threshold) \tab Greedy approximation \cr
   ChiMerge \tab Statistical (\eqn{\chi^2} test) \tab Dependent on significance level \cr
@@ -228,6 +222,29 @@ Information Value is computed as:
 For typical credit scoring datasets (\eqn{N \sim 10^5}, \eqn{k \sim 5}), runtime
 is dominated by sorting.
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. The engines that report no \code{total_iv}
+(\code{ob_numerical_fast_mdlp}, \code{ob_numerical_fetb},
+\code{ob_numerical_jedi} and \code{ob_numerical_jedi_mwoe}) gain one, and
+their \code{total_iv_engine} is the sum of \code{iv_engine}. The engine's
+scalar summaries, such as \code{gini}, \code{ks}, \code{monotonic},
+\code{total_divergence} and \code{total_iv_corrected}, describe the
+non-missing rows only, while \code{total_iv} covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.
+}
+
 \examples{
 \donttest{
 # Simulate overdispersed credit scoring data with noise

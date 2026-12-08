@@ -8,8 +8,8 @@
 #' features.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable to be binned. Missing values are automatically
-#'   converted to the category \code{"NA"}.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector of binary outcomes (0/1) corresponding
 #'   to each observation in \code{feature}. Missing values are not permitted.
 #' @param min_bins Integer. Minimum number of bins to produce. Must be >= 2.
@@ -27,9 +27,9 @@
 #'   when multiple categories are merged into a single bin. Defaults to "\%;\%".
 #'   A warning is issued when a category name contains it, since such labels
 #'   cannot be split back into categories.
-#' @param convergence_threshold Numeric. Convergence tolerance for the iterative
-#'   optimization process based on IV change. Algorithm stops when
-#'   \eqn{|\Delta IV| <} \code{convergence_threshold}. Must be > 0. Defaults to 1e-6.
+#' @param convergence_threshold Numeric. Not validated, and it does not change the
+#'   result: the dynamic program is solved once, so the IV change it is compared
+#'   with is zero. Defaults to 1e-6.
 #' @param max_iterations Integer. Maximum number of optimization iterations.
 #'   Prevents excessive computation. Must be > 0. Defaults to 1000.
 #'
@@ -49,8 +49,10 @@
 #'
 #' @details
 #' The Information Value Binning (IVB) algorithm uses dynamic programming to
-#' find the globally optimal binning solution that maximizes total IV subject
-#' to constraints on bin count and monotonicity.
+#' find the contiguous partition of the event-rate-ordered pre-bins that
+#' maximizes total IV subject to constraints on bin count. The search is exact
+#' over the pre-bins; the pooling of rare categories and the limit of
+#' \code{max_n_prebins} pre-bins are greedy steps.
 #'
 #' \strong{Algorithm Workflow:}
 #' \enumerate{
@@ -113,14 +115,14 @@
 #'
 #' \strong{Computational Complexity:}
 #' \itemize{
-#'   \item Time: \eqn{O(k^2 \cdot n)} where \eqn{k} = max_bins, \eqn{n} = categories
+#'   \item Time: \eqn{O(k \cdot n^2)} where \eqn{k} = max_bins, \eqn{n} = pre-bins
 #'   \item Space: \eqn{O(k \cdot n)} for DP tables and cumulative caches
 #'   \item IV calculations are \eqn{O(1)} due to cumulative statistics caching
 #' }
 #'
 #' \strong{Advantages over Alternative Methods:}
 #' \itemize{
-#'   \item \strong{Global optimality}: Guaranteed maximum IV (within constraint space)
+#'   \item \strong{Exact search}: maximum IV over contiguous partitions of the ordered pre-bins
 #'   \item \strong{Bayesian regularization}: Robust to sparse bins and class imbalance
 #'   \item \strong{Efficient caching}: Cumulative stats and IV memoization
 #'   \item \strong{Adaptive monotonicity}: Context-aware threshold for enforcement
@@ -140,8 +142,8 @@
 #'
 #' @references
 #' Navas-Palencia, G. (2020). Optimal binning: mathematical programming
-#' formulation and solution approach. \emph{Expert Systems with Applications},
-#' 158, 113508. \doi{10.1016/j.eswa.2020.113508}
+#' formulation. \emph{arXiv preprint} arXiv:2001.08025.
+#' \doi{10.48550/arXiv.2001.08025}
 #'
 #' Bellman, R. (1957). \emph{Dynamic Programming}. Princeton University Press.
 #'
@@ -234,6 +236,7 @@
 #' cat("\nIVB typically achieves highest IV due to explicit optimization\n")
 #' }
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_ivb <- function(feature, target,
                                min_bins = 3,
@@ -247,8 +250,14 @@ ob_categorical_ivb <- function(feature, target,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_ivb, environment(), "categorical",
+      min_categories = 2L
+    ))
+  }
 
   # Invoke C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_ivb",

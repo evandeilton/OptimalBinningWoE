@@ -1,14 +1,13 @@
-# Regression and invariant tests for the "core" audit: gains tables
+# Invariants and edge cases of the shared core: gains tables
 # (OB_Utils.cpp), obcorr() (OB_Correlation.cpp), the internal Newton-IRLS logistic
 # regression (OB_LogisticRegression.cpp), ob_numerical_udt() (OBN_UDT_v5.cpp)
 # and the shared header src/common/optimal_binning_common.h.
 
-# Forensic audit X-11 (B-05, C-09, E-14): the numerical engines now warn when
-# a requested monotonic WoE is not reached (the merges stop at min_bins) and
-# report it in `$monotonic`. That warning is the documented signal, not a
-# defect, so the "no warning" checks in this file let it through and still
-# fail on any other warning.
-allow_x11_warning <- function(expr) {
+# The numerical engines warn when a requested monotonic WoE is not reached
+# (the merges stop at min_bins) and report it in `$monotonic`. That warning is
+# the documented signal, so the "no warning" checks in this file let it
+# through and still fail on any other warning.
+allow_monotonic_warning <- function(expr) {
   withCallingHandlers(expr, warning = function(w) {
     if (grepl("monotonic WoE was requested", conditionMessage(w), fixed = TRUE))
       invokeRestart("muffleWarning")
@@ -23,8 +22,8 @@ gains_reference <- function(id, cnt, pos, neg) {
   cnt <- cnt[o]; pos <- pos[o]; neg <- neg[o]
   pp <- pos / sum(pos); np <- neg / sum(neg)
   # Pure bins (no events or no non-events): normalized Jeffreys smoothing with
-  # K = number of bins and WoE capped at +/-20, since the forensic audit (T2);
-  # they used to get WoE = IV = 0, the value of a neutral bin.
+  # K = number of bins and WoE capped at +/-20, so they are never scored as a
+  # neutral bin (WoE = IV = 0).
   K <- length(pos)
   ps <- (pos + 0.5) / (sum(pos) + 0.5 * K); ns <- (neg + 0.5) / (sum(neg) + 0.5 * K)
   ws <- pmin(pmax(log(ps / ns), -20), 20)
@@ -80,7 +79,7 @@ test_that("obwoe_gains_score sorts a missing id last and keeps tied ids in input
   expect_identical(g$bin[1:2], c("B1", "B2"))
 })
 
-test_that("obwoe_gains_variable no longer pools WoE values equal to 6 decimals", {
+test_that("obwoe_gains_variable does not pool WoE values equal to 6 decimals", {
   df <- data.frame(
     feature = 1:4, bin = c("a", "a", "b", "b"),
     woe = c(0.1234561, 0.1234561, 0.1234564, 0.1234564), idbin = c(1, 1, 2, 2)
@@ -120,8 +119,7 @@ test_that("distance correlation is the Szekely-Rizzo-Bakirov statistic", {
   x <- rnorm(120)
   df <- data.frame(a = x, b = x, c = 10 * x, d = rnorm(120), e = exp(x))
   r <- obcorr(df, method = "distance", threads = 1)
-  # A variable with itself (or a rescaled copy) has dCor = 1; it used to be
-  # 1.69 and 0.53 here.
+  # A variable with itself (or a rescaled copy) has dCor = 1.
   expect_equal(r$distance[r$x == "a" & r$y == "b"], 1, tolerance = 1e-12)
   expect_equal(r$distance[r$x == "a" & r$y == "c"], 1, tolerance = 1e-12)
   for (k in seq_len(nrow(r))) {
@@ -176,8 +174,8 @@ test_that("obcorr agrees with stats::cor (pairwise complete) and Hoeffding's D",
     a <- df[[r$x[k]]]; b <- df[[r$y[k]]]
     cc <- complete.cases(a, b)
     expect_equal(r$pearson[k], cor(a[cc], b[cc]), tolerance = 1e-12)
-    # Spearman ranks the complete pairs only (it used to rank every
-    # non-missing value of each column)
+    # Spearman ranks the complete pairs only, not every non-missing value of
+    # each column
     expect_equal(r$spearman[k], cor(a[cc], b[cc], method = "spearman"), tolerance = 1e-12)
     expect_equal(r$kendall[k], cor(a[cc], b[cc], method = "kendall"), tolerance = 1e-12)
     expect_equal(r$hoeffding[k], ref_hoeffd(a[cc], b[cc]), tolerance = 1e-10)
@@ -315,7 +313,7 @@ udt_invariants <- function(r, n, max_bins) {
 }
 
 test_that("UDT terminates when min_bins exceeds the number of distinct values", {
-  # 3 <= #distinct < min_bins used to spin forever in the min_bins split loop
+  # 3 <= #distinct < min_bins must end the min_bins split loop
   set.seed(1)
   x <- sample(1:3, 300, TRUE)
   y <- rbinom(300, 1, 0.3)
@@ -340,12 +338,12 @@ test_that("UDT Gini is 2 * AUC - 1 of the binned WoE", {
 
 test_that("UDT merges the adjacent pair with the smallest IV loss", {
   # Bins 3 and 4 have identical event rates, so merging them loses (almost) no
-  # IV; the old criterion merged the pair with the smallest IV *sum* (1 and 2).
+  # IV, while the pair with the smallest IV *sum* is 1 and 2.
   v <- rep(1:5, each = 200)
   rate <- c(0.50, 0.52, 0.10, 0.10, 0.90)
   y <- unlist(lapply(rate, function(r) c(rep(1, r * 200), rep(0, 200 - r * 200))))
-  # Forensic audit X-13 / Section 15.5: K is now chosen by BIC in
-  # [min_bins, max_bins], so with min_bins = 2 the merges continue and bins 1
+  # K is chosen by BIC in [min_bins, max_bins], so with min_bins = 2 the
+  # merges continue and bins 1
   # and 2 (rates 0.50 / 0.52, no evidence for two bins) are merged as well.
   # min_bins = 4 pins K = 4 and keeps testing which pair is merged first.
   r <- ob_numerical_udt(v, y, min_bins = 4, max_bins = 4, bin_cutoff = 0.01)
@@ -358,9 +356,10 @@ test_that("UDT merges the adjacent pair with the smallest IV loss", {
 
 test_that("UDT handles an all-missing feature and zero smoothing", {
   set.seed(4)
-  r <- ob_numerical_udt(rep(NA_real_, 50), rbinom(50, 1, 0.5))
-  expect_identical(r$bin, "NA")
-  expect_equal(sum(r$count), 50) # was 100 (a "(nan;nan]" bin plus the NA bin)
+  expect_error(
+    ob_numerical_udt(rep(NA_real_, 50), rbinom(50, 1, 0.5)),
+    "Every value of 'feature' is missing"
+  )
 
   x <- rep(c(1, 2), each = 50)
   y <- c(rep(0, 50), rep(0:1, 25))
@@ -375,7 +374,7 @@ test_that("UDT puts +-Inf in the edge bins and only NaN in the NA bin", {
   y <- c(rbinom(400, 1, 0.4), 1L, 0L, 1L, 0L, 1L)
   r <- ob_numerical_udt(x, y, min_bins = 3, max_bins = 5)
   reg <- r$bin != "NA"
-  expect_equal(r$count[!reg], 2L) # NA and NaN only (the Infs used to land here)
+  expect_equal(r$count[!reg], 2L) # NA and NaN only; the Infs are regular values
   expect_true(all(is.finite(r$cutpoints)))
   # counts agree with routing every finite/infinite value through the cut points
   b <- findInterval(x[!is.na(x)], r$cutpoints, left.open = TRUE) + 1L
@@ -401,8 +400,8 @@ test_that("UDT invariants hold across random and adversarial inputs", {
     )
     y <- rbinom(n, 1, 0.35); y[1:2] <- c(0L, 1L)
     mb <- sample(3:6, 1)
-    # The honest-monotonicity warning (audit X-11) is allowed; any other is not.
-    expect_no_warning(r <- allow_x11_warning(ob_numerical_udt(x, y, min_bins = 2, max_bins = mb,
+    # The monotonicity warning is allowed; any other is not.
+    expect_no_warning(r <- allow_monotonic_warning(ob_numerical_udt(x, y, min_bins = 2, max_bins = mb,
       monotonicity_direction = c("none", "auto", "increasing")[k %% 3 + 1])))
     udt_invariants(r, n, mb)
   }
@@ -412,13 +411,13 @@ test_that("UDT invariants hold across random and adversarial inputs", {
 # Shared header: gaussian_kde_grid()/gaussian_kde_sorted() on an overflowing span
 # ---------------------------------------------------------------------------
 test_that("KDE-based binning copes with a feature range that overflows", {
-  # hi - lo = Inf used to give dx = Inf and a size_t conversion of NaN
-  # (undefined behaviour) inside the shared KDE helpers.
+  # hi - lo = Inf must not give dx = Inf and a size_t conversion of NaN
+  # (undefined behavior) inside the shared KDE helpers.
   set.seed(11)
   x <- c(rnorm(300), -1.5e308, 1.5e308)
   y <- rbinom(302, 1, 0.4)
   for (f in list(ob_numerical_ldb, ob_numerical_lpdb)) {
-    expect_no_warning(r <- allow_x11_warning(f(x, y)))
+    expect_no_warning(r <- allow_monotonic_warning(f(x, y)))
     expect_equal(sum(r$count), 302)
   }
 })

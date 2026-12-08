@@ -41,10 +41,8 @@ inline double mrblp_safe_cut(double a, double b) {
 }
 
 /**
- * Significance level of the pure-bin evidence rule (audit B-03 / B-04).
- * Chosen on the paired 20-seed differential gate among the pre-registered
- * levels 0.10 / 0.05 / 0.01 (audit/diffs/54-*, 55-*): 0.05 and 0.10 still
- * isolated chance-pure bins of 4-6 rows in samples of 28-42 rows.
+ * Significance level of the pure-bin evidence rule. Levels of 0.05 or 0.10
+ * still isolate chance-pure bins of 4-6 rows in samples of 28-42 rows.
  */
 constexpr double kPureBinAlpha = 0.01;
 
@@ -426,8 +424,7 @@ private:
         } else if (smallest_idx == bins.size() - 1) {
           mergeBins(bins.size() - 2);
         } else {
-          // IV actually lost by each merge (audit X-08 / D-12): the former
-          // "loss" IV_a + IV_b never subtracted the IV of the merged bin.
+          // IV actually lost by each merge, net of the IV of the merged bin.
           const double iv_loss_left = mergeLoss(smallest_idx - 1);
           const double iv_loss_right = mergeLoss(smallest_idx);
           mergeBins(iv_loss_left <= iv_loss_right ? smallest_idx - 1 : smallest_idx);
@@ -441,7 +438,7 @@ private:
   }
 
   /**
-   * @brief Pure bins must be supported by evidence (audit B-04 / X-08).
+   * @brief Pure bins must be supported by evidence.
    *
    * The smoothed IV of a pure bin is large, so the IV-loss criterion never
    * merges a block without events into a bin with events, and with a high
@@ -452,7 +449,7 @@ private:
    *     occurrences under the global rate rejects chance,
    *     P0 = (1 - r0)^n <= alpha (r0^n for a bin without non-events),
    *     alpha = kPureBinAlpha, i.e. n * r0 >~ 4.6. Otherwise the least
-   *     supported pure bin is merged with the neighbour whose merge keeps the
+   *     supported pure bin is merged with the neighbor whose merge keeps the
    *     largest reported IV, and the test is repeated.
    * Perfect separation survives (n * r0 is large); min_bins is respected.
    */
@@ -464,7 +461,7 @@ private:
     }
     if (tp == 0.0 || tn == 0.0) return;  // one class: no evidence to weigh
 
-    // 1. Same-class pure neighbours.
+    // 1. Same-class pure neighbors.
     size_t i = 0;
     while (i + 1 < bins.size() && static_cast<int>(bins.size()) > min_bins &&
            iterations_run < max_iterations) {
@@ -574,9 +571,9 @@ private:
   /**
    * @brief Monotonicity enforcement followed by reduction to max_bins.
    *
-   * The earlier version also stopped enforcing as soon as the first and last
-   * bins had (nearly) the same WoE, returning a non-monotonic binning that the
-   * documentation promises cannot occur. The reduction to max_bins can itself
+   * Enforcement does not stop when the first and last bins have (nearly) the
+   * same WoE, so the result is monotonic as documented. The reduction to
+   * max_bins can itself
    * re-create a violation (the smoothed WoE of a merged bin need not lie
    * between its parts), so monotonicity is enforced again afterwards.
    */
@@ -603,9 +600,7 @@ private:
    * @brief IV lost by merging bins i and i+1: the change of the REPORTED total
    * IV (K bins before, K - 1 after, computeWoEIV()'s estimator with every bin
    * renormalized). It can be negative (merging pure bins raises the smoothed
-   * IV). The exact one-step change of the reported objective was preferred
-   * over a fixed-K per-pair loss after a comparison on 1800 differential runs
-   * (audit/diffs/55-*).
+   * IV). This is the exact one-step change of the reported objective.
    */
   double mergeLoss(size_t i) const {
     double tp = 0.0, tn = 0.0, iv_now = 0.0;
@@ -640,9 +635,9 @@ private:
   /**
    * @brief Left index of the adjacent pair whose merge loses the least IV.
    *
-   * Audit B-04 / X-08: the pair used to be the one with the smallest
-   * |IV_i - IV_{i+1}|, which is 0 for two bins with opposite WoE and equal IV
-   * -- the most distinct pair. Ties keep the leftmost pair.
+   * The loss is mergeLoss(), not |IV_i - IV_{i+1}|, which is 0 for two bins
+   * with opposite WoE and equal IV -- the most distinct pair. Ties keep the
+   * leftmost pair.
    */
   size_t findMinIVLossMerge() const {
     double best = std::numeric_limits<double>::infinity();

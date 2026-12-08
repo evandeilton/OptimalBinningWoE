@@ -1,6 +1,5 @@
-# Audit of the categorical engines jedi, jedi_mwoe, mba, milp, mob and sab:
-# regression tests for the bugs fixed in that audit, and invariants that every
-# result must satisfy (counts add up, at most max_bins bins, finite and
+# Categorical engines jedi, jedi_mwoe, mba, milp, mob and sab: edge cases that
+# pin one behavior each, and invariants that every result must satisfy (counts add up, at most max_bins bins, finite and
 # monotone WoE, no warnings on valid input).
 
 # 8 equally frequent categories whose event rate rises from 0.1 to 0.8.
@@ -105,15 +104,22 @@ test_that("category names containing the separator are kept intact", {
   }
 })
 
-test_that("NA in the feature becomes the 'NA' category", {
+test_that("missing values form a trailing bin of their own, never merged", {
   set.seed(6)
   f <- sample(c("a", "b", "c", "d", NA), 500, TRUE)
   y <- rbinom(500, 1, 0.3)
+  miss <- is.na(f)
   for (a in catb_binary_algos) {
     fn <- get(paste0("ob_categorical_", a))
     set.seed(1)
     r <- fn(f, y, max_bins = 5)
-    expect_true("NA" %in% unlist(strsplit(r$bin, "%;%", fixed = TRUE)))
+    J <- length(r$bin)
+    # The last bin is exactly "NA", alone, and no other bin holds "NA".
+    expect_identical(r$bin[J], "NA", info = a)
+    expect_identical(r$is_na_bin, c(rep(FALSE, J - 1L), TRUE), info = a)
+    expect_false("NA" %in% unlist(strsplit(r$bin[-J], "%;%", fixed = TRUE)), info = a)
+    expect_equal(r$count[J], sum(miss), info = a)
+    expect_equal(r$count_pos[J], sum(y[miss]), info = a)
     expect_equal(sum(r$count), 500)
   }
 })
@@ -151,8 +157,8 @@ test_that("a target outside {0, 1} is rejected, not counted", {
 # ---------------------------------------------------------------------------
 test_that("jedi keeps the most frequent rare categories, not the rarest", {
   # four frequent categories and 20 rare ones of sizes 1..20. Up to min_bins
-  # rare categories stay separate; the old pre-binning picked the rarest
-  # (1, 2 and 3 observations) and they survived as bins of their own.
+  # rare categories stay separate, chosen among the most frequent rare ones,
+  # not the rarest (1, 2 and 3 observations).
   set.seed(8)
   sz <- 1:20
   f <- c(rep(c("A", "B", "C", "D"), each = 240), rep(sprintf("r%02d", sz), sz))
@@ -165,7 +171,7 @@ test_that("jedi keeps the most frequent rare categories, not the rarest", {
 })
 
 test_that("jedi merges the WoE-adjacent pair with the smallest IV loss", {
-  # With more than 10 pre-bins the old IV cache returned stale totals.
+  # With more than 10 pre-bins the IV totals are recomputed after each merge.
   set.seed(9)
   k <- 25
   f <- rep(sprintf("c%02d", 1:k), each = 80)
@@ -220,8 +226,8 @@ test_that("jedi_mwoe returns consistent multiclass results (3-5 classes)", {
 })
 
 test_that("jedi_mwoe with max_bins = 1 terminates", {
-  # merge_adjacent_bins() was a no-op on two bins, so the final
-  # `while (bins > max_bins)` loop spun forever for these category counts.
+  # Two bins must merge into one, or the `while (bins > max_bins)` loop
+  # would never end for these category counts.
   for (k in c(3, 5, 7)) {
     set.seed(4)
     f <- sample(sprintf("c%02d", 1:k), 800, TRUE)
@@ -258,8 +264,8 @@ test_that("jedi_mwoe pre-binning handles 1000 categories", {
 # mba
 # ---------------------------------------------------------------------------
 test_that("mba reduces to max_bins without spurious warnings", {
-  # identical event rates: merges that cost (almost) no IV used to stop the
-  # reduction and raise "Could not reduce number of bins" once per merge.
+  # identical event rates: merges that cost (almost) no IV must not stop the
+  # reduction or raise "Could not reduce number of bins".
   f <- rep(sprintf("c%02d", 1:30), each = 100)
   y <- rep(c(rep(1L, 30), rep(0L, 70)), 30)
   expect_no_warning(r <- ob_categorical_mba(f, y, bin_cutoff = 0.01))
@@ -320,17 +326,16 @@ test_that("sab actually searches and is reproducible under set.seed()", {
   r2 <- ob_categorical_sab(d$f, d$y)
   expect_identical(r1, r2)
   catb_check_binary(r1, d$f, d$y, 5)
-  # Forensic audit C-02 (X-12): the annealing search was replaced by an exact
-  # DP, so no iterative search runs (iterations = 0) and the result is the
-  # optimum by construction; the stopping-window bug this checked is gone.
+  # The search is an exact DP, so no iterative search runs (iterations = 0)
+  # and the result is the optimum by construction.
   expect_identical(r1$iterations, 0L)
   expect_true(r1$converged)
   expect_gt(r1$total_iv, 0.95)
 })
 
-test_that("sab honours min_bins when every category can be its own bin", {
+test_that("sab honors min_bins when every category can be its own bin", {
   # three categories, each above bin_cutoff; merging the two nearly pure ones
-  # raises the smoothed IV, and 2 bins came back for about 1 seed in 5
+  # raises the smoothed IV, yet three bins must come back for every seed
   f <- c(rep("A", 222), rep("B", 101), rep("C", 77))
   y <- c(rep(1L, 39), rep(0L, 183), 1L, rep(0L, 100), 1L, 1L, rep(0L, 75))
   set.seed(161)

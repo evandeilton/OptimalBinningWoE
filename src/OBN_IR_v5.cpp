@@ -698,7 +698,7 @@ private:
     }
     if (!monotone_increasing) std::reverse(st.begin(), st.end());
 
-    // Realise the pooling on the bins, in one pass.
+    // Realize the pooling on the bins, in one pass.
     std::vector<NumericalBin> pooled;
     pooled.reserve(st.size());
     size_t start = 0;
@@ -831,11 +831,9 @@ private:
 };
 
 
-// Audit X-11 (B-05, C-09, E-14): honest monotonicity flag. The merge loops
-// that enforce monotonicity stop at min_bins and used to return a WoE that is
-// not monotonic with no signal at all (converged = TRUE, a direction label
-// that only states the intended direction). The final WoE of the regular bins
-// (a missing-value bin labelled "NA" is excluded) is now verified and
+// Monotonicity flag. The merge loops that enforce monotonicity stop at
+// min_bins, so the requested order may not be reached. The final WoE of the
+// regular bins (a missing-value bin labeled "NA" is excluded) is checked and
 // reported as `monotonic`: non-decreasing for dir > 0, non-increasing for
 // dir < 0, either for dir == 0 (tolerance 1e-9). The same order is required
 // of the reference WoE, log((pos + 0.5) / (neg + 0.5)) up to a constant (the

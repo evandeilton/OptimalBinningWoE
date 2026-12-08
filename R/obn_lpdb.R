@@ -1,17 +1,16 @@
-#' Optimal Binning using Local Polynomial Density Binning (LPDB)
+#' Kernel Density Binning for Numerical Variables (named lpdb)
 #'
-#' Performs supervised discretization of continuous numerical variables using a
-#' novel approach that combines non-parametric density estimation with
-#' information-theoretic optimization. The algorithm first identifies natural
+#' Performs supervised discretization of continuous numerical variables by
+#' density-based cut points followed by greedy merging. The algorithm first
+#' identifies natural
 #' clusters and boundaries in the feature distribution using a Gaussian kernel
 #' density estimate (no local polynomial is fitted), then refines the bins to
 #' maximize predictive power.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
-#'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit
-#'   silently, so the bin counts sum to the number of non-missing rows. Infinite
-#'   values are legitimate extremes: they never become cutpoints and are counted
-#'   in the first (\code{-Inf}) or last (\code{+Inf}) bin.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}. Must have the same length as \code{feature}. Missing values are not permitted (an error is raised).
 #' @param min_bins Integer. The minimum number of bins to produce. Must be \eqn{\ge} 2.
@@ -28,8 +27,8 @@
 #'   it does not change the result. Defaults to 3.
 #' @param enforce_monotonic Logical. If \code{TRUE}, the algorithm forces the
 #'   Weight of Evidence (WoE) trend to be strictly monotonic. Defaults to \code{TRUE}.
-#' @param convergence_threshold Numeric. The threshold for determining convergence
-#'   during the iterative merging process. Defaults to 1e-6.
+#' @param convergence_threshold Numeric. Accepted for interface compatibility and
+#'   not used. Defaults to 1e-6.
 #' @param max_iterations Integer. Safety limit for the maximum number of merging
 #'   iterations. Defaults to 1000.
 #'
@@ -51,7 +50,7 @@
 #'       monotone (in the reported direction when one is fixed), checked on the reported
 #'       WoE and on the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}.
 #'       When monotonicity was requested and this is FALSE (the merges stop at
-#'       \code{min_bins}), a warning is raised. Up to version 1.14.1 nothing signalled it.
+#'       \code{min_bins}), a warning is raised.
 #'   }
 #'
 #' @details
@@ -99,6 +98,7 @@
 #' print(result$bin) # Should ideally find cuts near -1.5 and 1.5
 #' print(result$monotonicity)
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_lpdb <- function(feature, target, min_bins = 3, max_bins = 5,
                               bin_cutoff = 0.05, max_n_prebins = 20,
@@ -125,8 +125,10 @@ ob_numerical_lpdb <- function(feature, target, min_bins = 3, max_bins = 5,
     stop("Target contains missing values, which are not permitted.")
   }
 
-  # NA/NaN in the feature are excluded silently by the C++ engine (the
-  # package-wide numerical NA contract); no warning for valid input.
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_lpdb, environment(), "numerical"))
+  }
 
   # .Call Interface
   .Call("_OptimalBinningWoE_optimal_binning_numerical_lpdb",

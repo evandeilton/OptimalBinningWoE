@@ -1,9 +1,9 @@
-#' Optimal Binning for Categorical Variables using a User-Defined Technique (UDT)
+#' Jensen-Shannon Divergence Merging for Categorical Variables (named udt)
 #'
-#' This function performs optimal binning for categorical variables using a
-#' User-Defined Technique (UDT) that combines frequency-based grouping with
-#' statistical similarity measures to create meaningful bins for predictive
-#' modeling.
+#' This function performs binning for categorical variables by greedy
+#' divergence-driven merging: rare categories are pooled, then the pair of
+#' bins with the smallest Jensen-Shannon divergence is merged until
+#' \code{max_bins} remain. The search is not exact.
 #'
 #' The UDT algorithm follows these steps:
 #' \enumerate{
@@ -58,8 +58,8 @@
 #' the platform.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable. Missing values (NA) will be converted to the string
-#'   "NA" and treated as a separate category.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector containing binary outcome values (0 or 1).
 #'   Must be the same length as \code{feature}. Cannot contain missing values.
 #' @param min_bins Integer. Minimum number of bins to create. Must be at least
@@ -70,8 +70,8 @@
 #'   individual categories. Categories with frequency below this proportion
 #'   will be merged into a collective "rare" bin before optimization.
 #'   Value must be between 0 and 1. Default is 0.05 (5\%).
-#' @param max_n_prebins Integer. Upper limit on initial bins after frequency
-#'   filtering. Controls computational complexity in early stages. Default is 20.
+#' @param max_n_prebins Integer. Must be at least \code{min_bins}; accepted for
+#'   interface compatibility and not used. Default is 20.
 #' @param bin_separator Character string used to separate category names when
 #'   multiple categories are combined into a single bin. Default is "\%;\%".
 #' @param convergence_threshold Numeric. Threshold for determining algorithm
@@ -142,6 +142,7 @@
 #' feature_with_na[sample(length(feature_with_na), 150)] <- NA
 #' result_na <- ob_categorical_udt(feature_with_na, target)
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_udt <- function(feature,
                                target,
@@ -157,11 +158,13 @@ ob_categorical_udt <- function(feature,
     feature <- as.character(feature)
   }
 
-  # Convert NA values to special string to ensure they are handled as a category
-  feature[is.na(feature)] <- "NA"
-
   # Ensure target is integer
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_udt, environment(), "categorical"))
+  }
 
   # Call the C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_udt",

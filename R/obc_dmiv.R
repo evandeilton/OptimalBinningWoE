@@ -7,8 +7,8 @@
 #' structures for credit scoring and binary classification tasks.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable to be binned. Missing values are automatically
-#'   converted to the category \code{"NA"}.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector of binary outcomes (0/1) corresponding
 #'   to each observation in \code{feature}. Missing values are not permitted.
 #' @param min_bins Integer. Minimum number of bins to produce. Must be >= 2.
@@ -19,7 +19,7 @@
 #'   this constraint is satisfied. Defaults to 5.
 #' @param bin_cutoff Numeric. Frequency threshold for rare category handling.
 #'   Categories with relative frequency below this value are pooled with
-#'   their neighbours in event-rate order before the merging phase (see
+#'   their neighbors in event-rate order before the merging phase (see
 #'   Pre-binning Strategy). Must be in (0, 1). Defaults to 0.05.
 #' @param max_n_prebins Integer. Maximum number of bins entering the main
 #'   merging phase: above it, adjacent bins (in event-rate order) with the
@@ -38,14 +38,19 @@
 #'   Defaults to 1000. When it is used up before the convergence tolerance is
 #'   met, \code{converged} is \code{FALSE}; merging still continues until
 #'   \code{max_bins} is satisfied, since \code{max_bins} is a hard constraint.
-#' @param bin_method Character string specifying the Weight of Evidence
-#'   calculation method. Must be one of:
+#' @param bin_method Character string specifying the formula of the returned
+#'   \code{woe}, with \eqn{b_i} events and \eqn{g_i} non-events in bin
+#'   \eqn{i}, and totals \eqn{B} and \eqn{G}. Must be one of:
 #'   \describe{
-#'     \item{\code{"woe"}}{Traditional WoE: \eqn{\ln\left(\frac{p_i/P}{n_i/N}\right)}}
-#'     \item{\code{"woe1"}}{Smoothed WoE (Zeng): \eqn{\ln\left(\frac{g_i + 0.5}{b_i + 0.5}\right)}}
+#'     \item{\code{"woe"}}{(default) standard WoE without smoothing,
+#'       \eqn{\ln[(b_i/B)/(g_i/G)]}, each share floored at \eqn{10^{-10}}}
+#'     \item{\code{"woe1"}}{Zeng's log odds \eqn{\ln[(b_i + 0.5)/(g_i + 0.5)]},
+#'       which differs from WoE by about \eqn{\ln(G/B)}}
 #'   }
-#'   The smoothed variant provides numerical stability for sparse bins.
-#'   Defaults to \code{"woe1"}.
+#'   The bins are ordered by this WoE before they are merged, and ties in
+#'   divergence go to the first pair in that order, so the value can change
+#'   the level groups when divergences tie, and it sets the order of the
+#'   returned bins. \code{\link{obwoe}} uses \code{"woe1"}.
 #' @param divergence_method Character string specifying the divergence measure
 #'   used for determining bin similarity. Must be one of:
 #'   \describe{
@@ -116,8 +121,7 @@
 #' event-rate order) with the smallest divergence is merged. Pooled bins are
 #' labeled with the categories they contain, so they can be mapped when the
 #' binning is applied. Pooling is skipped when it would leave fewer than
-#' \code{min_bins} bins. (Up to version 1.14.1 \code{bin_cutoff} had no
-#' effect and only categories with fewer than 5 rows were pooled.)
+#' \code{min_bins} bins.
 #'
 #' \strong{Ties:} categories with equal event rates or WoE values are ordered
 #' by ascending count, then by category name (byte-wise), and equal counts by
@@ -204,6 +208,7 @@
 #' cat("Algorithm converged:", result_prebin$converged, "\n")
 #' }
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_dmiv <- function(feature, target,
                                 min_bins = 3,
@@ -213,14 +218,20 @@ ob_categorical_dmiv <- function(feature, target,
                                 bin_separator = "%;%",
                                 convergence_threshold = 1e-6,
                                 max_iterations = 1000,
-                                bin_method = "woe1",
+                                bin_method = "woe",
                                 divergence_method = "l2") {
   # Input preprocessing
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_dmiv, environment(), "categorical",
+      min_categories = 2L
+    ))
+  }
 
   # Invoke C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_dmiv",

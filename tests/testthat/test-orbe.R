@@ -316,8 +316,11 @@ test_that("numerical orbe follows the NA and infinity rules", {
   x_na <- c(x, NA, NaN, NA)
   y_na <- c(y, 1L, 0L, 1L)
   fit_na <- ob_numerical_orbe(x_na, y_na)
-  expect_identical(fit_na$bin, fit$bin)
-  expect_identical(fit_na$count, fit$count)
+  expect_identical(fit_na$bin, c(fit$bin, "NA"))
+  expect_identical(fit_na$count, c(fit$count, 3L))
+  expect_identical(fit_na$woe_lower[length(fit_na$bin)], NA_real_)
+  expect_na_bin(fit_na, is.na(x_na), y_na)
+  expect_engine_part(fit_na, fit)
 
   x_inf <- c(x, -Inf, Inf)
   y_inf <- c(y, 0L, 1L)
@@ -326,7 +329,7 @@ test_that("numerical orbe follows the NA and infinity rules", {
   expect_true(all(is.finite(fit_inf$cutpoints)))
 
   expect_error(ob_numerical_orbe(c(1, 2, 3), c(1L, NA, 0L)), "missing")
-  expect_error(ob_numerical_orbe(rep(NA_real_, 4), c(0L, 1L, 0L, 1L)), "non-missing")
+  expect_error(ob_numerical_orbe(rep(NA_real_, 4), c(0L, 1L, 0L, 1L)), "is missing")
 })
 
 test_that("numerical orbe validates its arguments", {
@@ -456,25 +459,30 @@ test_that("categorical orbe finds the best set partition under the evidence", {
   }
 })
 
-test_that("categorical orbe keeps missing values apart from a category \"NA\"", {
-  f <- c(rep("NA", 60), rep(NA, 60), rep("b", 80))
-  y <- c(rep(0:1, c(57, 3)), rep(0:1, c(15, 45)), rep(0:1, c(40, 40)))
+test_that("categorical orbe puts missing values and the level \"NA\" in one trailing bin", {
+  f <- c(rep("NA", 60), rep(NA, 60), rep("b", 80), rep("c", 40))
+  y <- c(rep(0:1, c(57, 3)), rep(0:1, c(15, 45)), rep(0:1, c(40, 40)), rep(0:1, c(30, 10)))
   expect_warning(
     fit <- ob_categorical_orbe(f, y, min_bins = 1, bin_cutoff = 0, se_rule = 0),
-    "missing values and a category named"
+    class = "obwoe_literal_na"
   )
-  # Two separate categories, labeled "NA", in different groups
-  expect_equal(length(fit$bin), 3)
-  expect_equal(sum(unlist(strsplit(fit$bin, "%;%", fixed = TRUE)) == "NA"), 2)
-  expect_equal(as.integer(fit$count_pos), c(3L, 40L, 45L))
+  J <- length(fit$bin)
+  expect_equal(as.integer(fit$count[J]), 120L)
+  expect_equal(as.integer(fit$count_pos[J]), 48L)
+  # No other bin holds a missing value.
+  expect_setequal(unlist(strsplit(fit$bin[-J], "%;%", fixed = TRUE)), c("b", "c"))
+  expect_na_bin(fit, is.na(f) | f %in% "NA", y)
 
-  # Only missing values: no warning, a category labeled "NA"
-  f2 <- c(rep("a", 60), rep(NA, 60), rep("b", 80))
+  # Only missing values: no warning, the same trailing bin
+  f2 <- c(rep("a", 60), rep(NA, 60), rep("b", 80), rep("c", 40))
   expect_no_warning(fit2 <- ob_categorical_orbe(f2, y, min_bins = 1, bin_cutoff = 0, se_rule = 0))
-  expect_true("NA" %in% unlist(strsplit(fit2$bin, "%;%", fixed = TRUE)))
+  J2 <- length(fit2$bin)
+  expect_identical(fit2$bin[J2], "NA")
+  expect_setequal(unlist(strsplit(fit2$bin[-J2], "%;%", fixed = TRUE)), c("a", "b", "c"))
+  expect_identical(c(fit2$woe_lower[J2], fit2$woe_upper[J2], fit2$woe_se[J2]), rep(NA_real_, 3))
   applied <- ob_apply_woe_cat(fit2, f2)
   expect_true(all(is.finite(applied$woe)))
-  expect_equal(unique(applied$woe[is.na(f2)]), fit2$woe[grepl("NA", fit2$bin, fixed = TRUE)])
+  expect_equal(unique(applied$woe[is.na(f2)]), fit2$woe[J2])
 })
 
 test_that("categorical orbe returns a valid fit ordered by WoE", {

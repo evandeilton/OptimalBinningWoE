@@ -1,14 +1,16 @@
-#' Optimal Binning for Categorical Variables using Dynamic Programming
+#' Exact Dynamic Programming for Categorical Variables
 #'
-#' Performs supervised discretization of categorical variables using a dynamic
-#' programming algorithm with optional monotonicity constraints. This method
-#' maximizes the total Information Value (IV) while ensuring optimal bin
-#' formation that respects user-defined constraints on bin count and frequency.
-#' The algorithm guarantees global optimality through dynamic programming.
+#' Performs supervised discretization of categorical variables by exact dynamic
+#' programming. Categories are pooled into pre-bins and sorted by event rate;
+#' for every number of bins in \code{[min_bins, max_bins]} a dynamic program
+#' finds the contiguous partition of that order with the largest smoothed
+#' Information Value (IV), and the best of these is returned. The search is
+#' exact over the pre-bins; the pooling of rare categories and the limit of
+#' \code{max_n_prebins} pre-bins are greedy steps.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable to be binned. Missing values are automatically
-#'   converted to the category \code{"NA"}.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector of binary outcomes (0/1) corresponding
 #'   to each observation in \code{feature}. Missing values are not permitted.
 #' @param min_bins Integer. Minimum number of bins to produce. Must be >= 2.
@@ -23,11 +25,11 @@
 #' @param max_n_prebins Integer. Maximum number of initial bins before dynamic
 #'   programming optimization. Controls computational complexity. Must be >= 2.
 #'   Defaults to 20.
-#' @param convergence_threshold Numeric. Convergence tolerance for the iterative
-#'   dynamic programming updates. Smaller values require stricter convergence.
-#'   Must be > 0. Defaults to 1e-6.
-#' @param max_iterations Integer. Maximum number of dynamic programming iterations.
-#'   Prevents excessive computation in edge cases. Must be > 0. Defaults to 1000.
+#' @param convergence_threshold Numeric. Must be > 0; accepted for interface
+#'   compatibility and not used: the dynamic program is solved once, without
+#'   iterating. Defaults to 1e-6.
+#' @param max_iterations Integer. Must be > 0; accepted for interface
+#'   compatibility and not used. Defaults to 1000.
 #' @param bin_separator Character string used to concatenate category names
 #'   when multiple categories are merged into a single bin. Defaults to "\%;\%".
 #'   A warning is issued when a category name contains it, since such labels
@@ -63,8 +65,9 @@
 #'   }
 #'
 #' @details
-#' This implementation uses dynamic programming to find the globally optimal
-#' binning solution that maximizes total Information Value subject to constraints.
+#' This implementation uses dynamic programming to find the contiguous
+#' partition of the event-rate-ordered pre-bins that maximizes the total
+#' Information Value, for each number of bins.
 #'
 #' \strong{Algorithm Workflow:}
 #' \enumerate{
@@ -74,7 +77,8 @@
 #'   \item Pre-binning limitation (if categories exceed \code{max_n_prebins})
 #'   \item Category sorting by event rate (ties: ascending count, then name)
 #'   \item Dynamic programming table initialization
-#'   \item Iterative DP optimization with optional monotonicity constraints
+#'   \item One exact DP for each number of bins in \code{[min_bins, max_bins]};
+#'     the largest total IV wins
 #'   \item Backtracking to construct optimal bins
 #'   \item Final metric computation
 #' }
@@ -93,22 +97,23 @@
 #'
 #' \strong{Computational Complexity:}
 #' \itemize{
-#'   \item Time: \eqn{O(n^2 \cdot k)} where \eqn{n} = pre-bins and
-#'     \eqn{k} = max_bins (a single exact pass)
-#'   \item Space: \eqn{O(n \cdot k)} for DP tables
+#'   \item Time: \eqn{O(k \cdot n^3)} for each number of bins \eqn{k},
+#'     where \eqn{n} = pre-bins (at most \code{max_n_prebins})
+#'   \item Space: \eqn{O(k \cdot n^2)} for DP tables
 #' }
 #'
 #' \strong{Advantages over Heuristic Methods:}
 #' \itemize{
-#'   \item Guarantees global optimality (within constraint space)
-#'   \item Explicit monotonicity enforcement
+#'   \item Exact over contiguous partitions of the ordered pre-bins
+#'   \item Monotone event rates by construction
 #'   \item Deterministic and reproducible results
 #'   \item Efficient caching mechanism for bin statistics
 #' }
 #'
 #' @references
-#' Navas-Palencia, G. (2022). Optimal Binning: Mathematical Programming
-#' Formulation. \emph{arXiv preprint arXiv:2001.08025}.
+#' Navas-Palencia, G. (2020). Optimal binning: mathematical programming
+#' formulation. \emph{arXiv preprint} arXiv:2001.08025.
+#' \doi{10.48550/arXiv.2001.08025}
 #'
 #' Bellman, R. (1954). The theory of dynamic programming.
 #' \emph{Bulletin of the American Mathematical Society}, 60(6), 503-515.
@@ -116,8 +121,9 @@
 #' Siddiqi, N. (2017). \emph{Intelligent Credit Scoring: Building and
 #' Implementing Better Credit Risk Scorecards} (2nd ed.). Wiley.
 #'
-#' Thomas, L. C., Edelman, D. B., & Crook, J. N. (2017).
+#' Thomas, L. C., Crook, J. N., & Edelman, D. B. (2017).
 #' \emph{Credit Scoring and Its Applications} (2nd ed.). SIAM.
+#' \doi{10.1137/1.9781611974560}
 #'
 #' @seealso
 #' \code{\link{ob_categorical_cm}} for ChiMerge-based binning,
@@ -223,14 +229,12 @@
 #'   max_bins = 4
 #' )
 #'
-#' # Check if NA was treated as a category
-#' na_bin <- grep("NA", result_dp_na$bin, value = TRUE)
-#' if (length(na_bin) > 0) {
-#'   cat("\nNA handling:\n")
-#'   cat("  Bin containing NA:", na_bin, "\n")
-#' }
+#' # The missing values form the last bin
+#' na_bin <- result_dp_na$bin[result_dp_na$is_na_bin]
+#' cat("  Missing-value bin:", na_bin, "\n")
 #' }
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_dp <- function(feature, target,
                               min_bins = 3,
@@ -245,8 +249,12 @@ ob_categorical_dp <- function(feature, target,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_dp, environment(), "categorical"))
+  }
 
   # Invoke C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_dp",

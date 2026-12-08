@@ -2,7 +2,7 @@
 % Please edit documentation in R/obn_oslp.R
 \name{ob_numerical_oslp}
 \alias{ob_numerical_oslp}
-\title{Optimal Binning for Numerical Variables using Optimal Supervised Learning Partitioning}
+\title{Greedy IV Merging for Numerical Variables (named oslp)}
 \usage{
 ob_numerical_oslp(
   feature,
@@ -17,11 +17,10 @@ ob_numerical_oslp(
 )
 }
 \arguments{
-\item{feature}{Numeric vector of feature values. Missing values (NA/NaN) are
-dropped silently: those rows are counted in no bin and the counts add up to the
-number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
-in the first and last bin and never become cutpoints. A feature whose values are all
-missing is an error.}
+\item{feature}{A numeric vector representing the continuous predictor variable.
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.}
 
 \item{target}{Integer or numeric vector of binary target values (must contain only
 0 and 1). Must have the same length as \code{feature}. Unlike other binning
@@ -40,7 +39,7 @@ Must be in (0, 1).}
 equal to \code{min_bins}.}
 
 \item{convergence_threshold}{Convergence threshold (default: 1e-6). Must be
-positive; accepted for compatibility. Monotonicity enforcement merges violations
+positive; accepted for compatibility and not used. Monotonicity enforcement merges violations
 until none is left (or \code{min_bins} / \code{max_iterations} is reached).}
 
 \item{max_iterations}{Maximum iterations (default: 1000).}
@@ -75,9 +74,8 @@ heuristics} without formal Linear Programming or convex optimization. The method
 is functionally equivalent to \code{\link{ob_numerical_mrblp}} with minor
 differences in pre-binning strategy and bin reduction criteria.
 
-Users seeking true optimization-based binning should consider Mixed-Integer
-Programming (MIP) implementations (e.g., via \code{ompr} or \code{lpSolve}
-packages), though these scale poorly beyond N > 10,000 observations.
+For an exact search over contiguous partitions of numerical pre-bins, see
+\code{\link{ob_numerical_orbe}}.
 }
 \details{
 \strong{Algorithm Overview}
@@ -120,13 +118,12 @@ respecting \code{min_bins}:
     \deqn{P_0 = (1 - r_0)^{n} \le 0.01}
     (\eqn{r_0^{n}} for a bin without non-events), roughly
     \eqn{n r_0 \ge 4.6}. Otherwise the least supported pure bin is merged with
-    the neighbour whose merge keeps the largest total IV, and the test is
+    the neighbor whose merge keeps the largest total IV, and the test is
     repeated.
 }
 With rare events (a handful of training events) this keeps blocks that are
 empty of events only by chance from staying as separate bins; a perfect
-separator (\eqn{n r_0} large) is unaffected. Versions up to 1.14.1 had no such
-rule.
+separator (\eqn{n r_0} large) is unaffected.
 
 \strong{Phase 3: Initial WoE/IV Calculation}
 
@@ -151,10 +148,10 @@ If \eqn{k > \text{max\_bins}}, merge the adjacent pair whose fusion keeps the
 
 where the total is computed exactly as reported (\code{laplace_smoothing} per
 bin, all \eqn{k-1} bins renormalized), i.e. a greedy step on the reported
-objective. (Versions up to 1.14.1 merged the pair with the smallest
-\emph{sum} \eqn{\text{IV}_i + \text{IV}_{i+1}}, which never merges two neighbours
-with the same extreme WoE.) The same IV change chooses the neighbour of a rare
-bin in Phase 2.
+objective. The pair is not chosen by the smallest \emph{sum}
+\eqn{\text{IV}_i + \text{IV}_{i+1}}, which never merges two neighbors with the
+same extreme WoE. The same IV change chooses the neighbor of a rare bin in
+Phase 2.
 
 \strong{Theoretical Foundations}
 
@@ -184,21 +181,47 @@ and is intractable for \eqn{N > 10^4}.
   \strong{Method} \tab \strong{Pre-binning} \tab \strong{Direction} \tab \strong{Merge (max_bins)} \tab \strong{Target Type} \cr
   OSLP \tab Quantile (unique vals) \tab Majority vote \tab Min IV loss \tab double \cr
   MRBLP \tab Equal-frequency \tab Majority vote \tab Min IV loss \tab int \cr
-  MOB \tab Equal-frequency \tab First two bins \tab Min IV loss \tab int \cr
+  MOB \tab Equal-frequency \tab Majority vote \tab Min IV loss \tab int \cr
   MBLP \tab Quantile (data) \tab Correlation \tab Min IV loss \tab int \cr
 }
 
 \strong{When to Use OSLP}
 
 \itemize{
-  \item \strong{Use OSLP}: Never. Use MBLP or MOB instead for better pre-binning
-    and merge strategies.
+  \item \strong{OSLP}: greedy merging of quantile pre-bins (majority-vote
+    monotonicity, merges that keep the largest total IV), with results close to
+    MRBLP. Not recommended when a globally optimal partition is required (each
+    merge is chosen myopically) or when a linear-programming solution is
+    expected from the name: no LP is solved.
   \item \strong{Use MBLP}: For robust direction detection via correlation.
   \item \strong{Use MDLP}: For information-theoretic stopping criteria.
-  \item \strong{Use True LP}: For small datasets (N < 1000) where global optimality
-    is critical and computational cost is acceptable.
+  \item \strong{Use ORBE}: For an exact search over contiguous partitions
+    of the pre-bins (\code{\link{ob_numerical_orbe}}).
 }
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. The engines that report no \code{total_iv}
+(\code{ob_numerical_fast_mdlp}, \code{ob_numerical_fetb},
+\code{ob_numerical_jedi} and \code{ob_numerical_jedi_mwoe}) gain one, and
+their \code{total_iv_engine} is the sum of \code{iv_engine}. The engine's
+scalar summaries, such as \code{gini}, \code{ks}, \code{monotonic},
+\code{total_divergence} and \code{total_iv_corrected}, describe the
+non-missing rows only, while \code{total_iv} covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.
+}
+
 \examples{
 \donttest{
 set.seed(123)
@@ -243,7 +266,7 @@ data.frame(
 \references{
 \itemize{
   \item Mironchyk, P., & Tchistiakov, V. (2017). "Monotone optimal binning algorithm
-    for credit risk modeling". \emph{Frontiers in Applied Mathematics and Statistics}, 3, 2.
+    for credit risk modeling". Working paper. \doi{10.13140/RG.2.2.31885.44003}
   \item Zeng, G. (2014). "A Necessary Condition for a Good Binning Algorithm in
     Credit Scoring". \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
   \item Fayyad, U. M., & Irani, K. B. (1993). "Multi-Interval Discretization of
@@ -262,7 +285,7 @@ data.frame(
 \seealso{
 \code{\link{ob_numerical_mrblp}} for nearly identical algorithm with better pre-binning,
 \code{\link{ob_numerical_mblp}} for correlation-based direction detection,
-\code{\link{ob_numerical_mdlp}} for information-theoretic optimality.
+\code{\link{ob_numerical_mdlp}} for merging by an MDL cost.
 }
 \author{
 Lopes, J. E.

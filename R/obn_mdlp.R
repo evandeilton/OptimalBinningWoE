@@ -1,22 +1,20 @@
-#' @title Optimal Binning for Numerical Features using Minimum Description Length Principle
+#' @title Bottom-Up MDL-Cost Merging for Numerical Features (mdlp)
 #'
 #' @description
-#' Implements the Minimum Description Length Principle (MDLP) for supervised
-#' discretization of numerical features. MDLP balances model complexity (number
-#' of bins) and data fit (information gain) through a rigorous information-theoretic
-#' framework, automatically determining the optimal number of bins without arbitrary
-#' thresholds.
+#' Discretizes numerical features by bottom-up merging under a Minimum
+#' Description Length (MDL) cost: starting from equal-frequency pre-bins, it
+#' merges, one adjacent pair at a time, the pair whose merge lowers the cost
+#' \eqn{\log_2(k-1) + \sum_i m_i \mathrm{Ent}(S_i)} the most, and stops at a
+#' local optimum of that cost, at \code{max_bins} or at \code{min_bins}.
+#' Further merges then enforce \code{max_bins}, \code{bin_cutoff} and
+#' monotonicity. The search is greedy, not exact, and it is not the recursive
+#' Fayyad-Irani criterion, which \code{\link{ob_numerical_fast_mdlp}}
+#' implements.
 #'
-#' Unlike heuristic methods, MDLP provides a \strong{theoretically grounded stopping
-#' criterion} based on the trade-off between encoding the binning structure and
-#' encoding the data given that structure. This makes it particularly robust against
-#' overfitting in noisy datasets.
-#'
-#' @param feature Numeric vector of feature values to be binned. Missing values (NA)
-#'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit
-#'   silently, so the bin counts sum to the number of non-missing rows. Infinite
-#'   values are legitimate extremes: they never become cutpoints and are counted
-#'   in the first (\code{-Inf}) or last (\code{+Inf}) bin.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
 #'   Must have the same length as \code{feature}. Missing values are not permitted (an error is raised).
 #' @param min_bins Minimum number of bins to generate (default: 3). Must be at least 2.
@@ -34,8 +32,8 @@
 #'   Higher values allow finer granularity but increase computational cost. Must be
 #'   at least 2.
 #' @param convergence_threshold Convergence threshold for iterative optimization
-#'   (default: 1e-6). Currently used internally for future extensions; MDLP convergence
-#'   is primarily determined by the MDL cost function.
+#'   (default: 1e-6). Accepted for interface compatibility and not used: the MDL
+#'   cost function and \code{max_iterations} decide when merging stops.
 #' @param max_iterations Maximum number of iterations for bin merging operations
 #'   (default: 1000). Prevents infinite loops in pathological cases. A warning is
 #'   issued if this limit is reached.
@@ -76,7 +74,7 @@
 #' \itemize{
 #'   \item Binary target (only 0 and 1 values)
 #'   \item Parameter consistency (\code{min_bins <= max_bins}, valid ranges)
-#'   \item Missing values: \code{NA}/\code{NaN} rows are excluded silently and
+#'   \item Missing values: \code{NA}/\code{NaN} rows get a bin of their own, and
 #'     \code{Inf} values are kept in the extreme bins
 #' }
 #'
@@ -134,10 +132,6 @@
 #'   \item \code{max_iterations} is reached
 #' }
 #'
-#' \strong{Theoretical Guarantee} (Fayyad & Irani, 1993): The MDL criterion
-#' provides a **consistent estimator** of the true discretization complexity under
-#' mild regularity conditions, unlike ad-hoc stopping rules.
-#'
 #' \strong{Phase 4: Rare Bin Handling}
 #'
 #' Bins with frequency \eqn{n_i / N < \text{bin\_cutoff}} are merged with adjacent
@@ -183,7 +177,7 @@
 #'
 #' \tabular{lll}{
 #'   \strong{Method} \tab \strong{Stopping Criterion} \tab \strong{Optimality} \cr
-#'   MDLP \tab Information-theoretic (MDL cost) \tab Local optimum with theoretical guarantees \cr
+#'   MDLP \tab Information-theoretic (MDL cost) \tab Local optimum of the MDL cost (greedy) \cr
 #'   LDB \tab Heuristic (density minima) \tab No formal optimality \cr
 #'   MBLP \tab Heuristic (IV loss threshold) \tab Greedy approximation \cr
 #'   ChiMerge \tab Statistical (\eqn{\chi^2} test) \tab Dependent on significance level \cr
@@ -319,6 +313,7 @@
 #' \code{\link{ob_numerical_ldb}} for density-based binning,
 #' \code{\link{ob_numerical_mblp}} for monotonicity-constrained binning.
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_mdlp <- function(feature,
                               target,
@@ -355,9 +350,7 @@ ob_numerical_mdlp <- function(feature,
     stop("Target must contain exactly two classes: 0 and 1.")
   }
 
-  # [D7] Uniformized to >= 2L, matching every sibling numerical wrapper
-  # (ldb, mblp, mob, oslp, ubsd, udt); this one and obn_mrblp.R were the
-  # only two that still accepted min_bins = 1.
+  # Same bound as every numerical wrapper: a binning needs at least two bins.
   if (min_bins < 2L) {
     stop("min_bins must be at least 2.")
   }
@@ -380,6 +373,11 @@ ob_numerical_mdlp <- function(feature,
 
   if (laplace_smoothing < 0) {
     stop("laplace_smoothing must be non-negative.")
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_mdlp, environment(), "numerical"))
   }
 
   result <- .Call(

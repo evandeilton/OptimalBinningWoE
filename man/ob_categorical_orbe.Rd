@@ -21,12 +21,9 @@ ob_categorical_orbe(
 )
 }
 \arguments{
-\item{feature}{A character vector or factor of categories. Missing values
-form a category of their own, labeled \code{"NA"}. It is fitted apart
-from a category named \code{"NA"}, but both carry the label
-\code{"NA"}, so applying the bins scores missing rows with the WoE of
-the first bin labeled \code{"NA"}; a warning is issued when both occur.
-Recode a category named \code{"NA"} before fitting.}
+\item{feature}{A character vector or factor representing the categorical
+predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+get a bin of their own (see "Missing values").}
 
 \item{target}{A binary vector (0/1 or logical) with the same length as
 \code{feature}. Missing values are an error.}
@@ -144,8 +141,8 @@ credible intervals.
 group with \eqn{n_i} rows and \eqn{e_i} events, write \eqn{A_i = a + e_i}
 and \eqn{B_i = b + n_i - e_i}.
 
-\strong{Prior over groupings.} Let \eqn{u} be the number of categories,
-including the missing-value category, and
+\strong{Prior over groupings.} Let \eqn{u} be the number of categories
+of the non-missing rows, and
 \eqn{M_k = \sum_{j=1}^{k} S(u, j)} the number of groupings of the
 categories into at most \eqn{k} groups, where \eqn{S(u, j)} is the
 Stirling number of the second kind. With \code{partition_prior = "bins"} a
@@ -229,6 +226,30 @@ further when the loss in score is within the tolerance.
 with posterior variance \eqn{\psi'(A_i) + \psi'(B_i)}. The credible
 intervals are conditional on the selected bins.
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA}, and the level \code{"NA"},
+with a warning of class \code{"obwoe_literal_na"}) always get a bin of
+their own, whatever their number, labeled \code{"NA"}, placed last and
+flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine groups the levels of the other rows, so the other bins are those
+of the non-missing rows. With that bin present, \code{woe}, \code{iv} and
+\code{total_iv} of every bin are computed over all rows by the formula of
+\code{\link{obwoe}} (smoothing 0.5, the missing-value bin counted among the
+bins; one class against the rest for a multinomial target), the engine's
+own values are kept in \code{woe_engine}, \code{iv_engine} and
+\code{total_iv_engine}, and other per-bin fields are \code{NA} for that
+bin. An engine that reports no \code{total_iv}
+(\code{ob_categorical_fetb}) gains one, and its \code{total_iv_engine} is
+the sum of \code{iv_engine}. The engine's scalar summaries, such as
+\code{total_divergence}, \code{total_iv_corrected} and \code{log_score},
+describe the non-missing rows only, while \code{total_iv} covers all rows.
+Without missing values the output is the engine's. A feature whose values
+are all missing, or whose non-missing rows lack a target class, is an
+error, as is a single non-missing level for \code{ob_categorical_cm},
+\code{ob_categorical_dmiv} and \code{ob_categorical_ivb}, which need two.
+}
+
 \examples{
 set.seed(123)
 levels <- c(paste0("region_", 1:8), "rare_a", "rare_b")

@@ -18,10 +18,10 @@ ob_numerical_udt(
 )
 }
 \arguments{
-\item{feature}{Numeric vector of feature values. Missing values (NA) are handled
-by placing them in a separate bin (labelled "NA"). Infinite values are valid
-numeric extremes: \code{-Inf} falls in the first bin and \code{Inf} in the last
-bin, and they never become cut points.}
+\item{feature}{A numeric vector representing the continuous predictor variable.
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.}
 
 \item{target}{Integer vector of binary target values (must contain only 0 and 1).
 Must have the same length as \code{feature}.}
@@ -73,8 +73,8 @@ A list containing:
   \item{monotonic}{Logical. TRUE when the final WoE of the regular bins is monotone
     (in the reported direction when one is fixed), checked on the reported WoE and on
     the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}. When
-    monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}), a
-    warning is raised. Up to version 1.14.1 nothing signalled it.}
+    monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}),
+    a warning is raised.}
   \item{iterations}{Integer iteration count.}
 }
 }
@@ -83,7 +83,7 @@ Implements a supervised binning algorithm that uses Information Gain (Entropy)
 to identify the most informative initial split points, followed by a bottom-up
 merging process to satisfy constraints (minimum frequency, monotonicity, max bins).
 
-Although historically referred to as "Unsupervised Decision Trees" in some contexts,
+Despite the name (\code{udt}, for "Unsupervised Decision Trees"),
 this method is strictly **supervised** (uses target variable) and operates
 **bottom-up** after an initial entropy-based selection of cutpoints. It is
 particularly effective when the relationship between feature and target is
@@ -107,9 +107,8 @@ entropy (\eqn{|S| \cdot IG}) is split next, and both children must hold at least
 usual minimum leaf size of CART, \code{rpart}'s \code{minbucket}; it only binds for
 small samples). Splitting stops at \code{max_n_prebins}
 cutpoints or when no split has a positive gain (if fewer than \code{min_bins} leaves
-exist at that point, the largest leaf is split at its median). Up to version 1.14.1
-the \code{max_n_prebins} cutpoints with the highest IG at the root were used, and
-they piled up next to a single change point.
+exist at that point, the largest leaf is split at its median). Splitting inside
+each leaf keeps the cutpoints from piling up next to a single change point.
 
 \strong{Phase 2: Rare Bin Merging}
 
@@ -141,6 +140,29 @@ returning \code{max_bins} bins over-split small samples and rare events.
 The pre-binning phase evaluates Information Gain for \emph{all} unique values,
 once per tree split: \eqn{O(N \log N + N \cdot P)} for \eqn{P} pre-bins.
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. The engines that report no \code{total_iv}
+(\code{ob_numerical_fast_mdlp}, \code{ob_numerical_fetb},
+\code{ob_numerical_jedi} and \code{ob_numerical_jedi_mwoe}) gain one, and
+their \code{total_iv_engine} is the sum of \code{iv_engine}. The engine's
+scalar summaries, such as \code{gini}, \code{ks}, \code{monotonic},
+\code{total_divergence} and \code{total_iv_corrected}, describe the
+non-missing rows only, while \code{total_iv} covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.
+}
+
 \references{
 \itemize{
   \item Quinlan, J. R. (1986). "Induction of Decision Trees". \emph{Machine Learning}, 1(1), 81-106.

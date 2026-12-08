@@ -21,9 +21,8 @@ using namespace OptimalBinning;
 
 
 // Constants for better readability and numerical stability
-// Constant removed (uses shared definition)
-// Bayesian smoothing parameter (adjustable prior strength)
-// Constant removed (uses shared definition)
+// EPSILON is defined in common/
+// Bayesian smoothing parameter: BAYESIAN_PRIOR_STRENGTH, defined in common/
 
 class OBC_MOB {
 private:
@@ -50,7 +49,7 @@ private:
   int total_good;
   int total_bad;
   
-  // Local CategoricalBin definition removed
+  // CategoricalBin is defined in common/bin_structures.h
 
   
   std::vector<CategoricalBin> bins;
@@ -166,7 +165,7 @@ void OBC_MOB::calculateCategoryStats() {
 }
 
 void OBC_MOB::calculateInitialBins() {
-  // Local CategoryStats definition removed
+  // CategoryStats is defined in common/bin_structures.h
 
   
   std::vector<CategoryStats> cat_stats_vec;
@@ -211,11 +210,8 @@ void OBC_MOB::calculateInitialBins() {
   // Initialize bins with category stats
   for (const auto& stats : cat_stats_vec) {
     CategoricalBin bin;
-    // count must be the number of observations. It was set to 1 (one
-    // category), which made every unmerged category look rare to
-    // handleRareCategories() -- so they were all merged down to min_bins
-    // whatever bin_cutoff said -- and turned event_rate() into count_pos,
-    // so "most similar event rate" compared raw positive counts.
+    // count is the number of observations: handleRareCategories() and
+    // event_rate() both read it.
     bin.categories.push_back(stats.category);
     bin.count_pos = stats.count_pos;
     bin.count_neg = stats.count_neg;
@@ -270,7 +266,7 @@ void OBC_MOB::handleRareCategories() {
       break;
     }
     
-    // Skip if bin no longer exists or is now above threshold
+    // Skip if the bin was merged away or has reached the threshold
     if (idx >= bins.size() || bins[idx].count >= min_count) {
       continue;
     }
@@ -296,7 +292,7 @@ void OBC_MOB::handleRareCategories() {
 
 // Repeatedly merge the pair (i < j) with the most similar event rates -- the
 // first such pair in index order -- while more than `target_bins` bins remain.
-// Rescanning all pairs after every merge was O(B^2) per merge, O(B^3)
+// Rescanning all pairs after every merge would cost O(B^2) per merge, O(B^3)
 // overall. The similarity of a pair depends only on its two bins, so each bin
 // keeps its best partner among the bins after it and, after a merge, only
 // the merged bin's row and the rows that pointed at the merged or removed bin
@@ -529,7 +525,7 @@ void OBC_MOB::enforceMonotonicity() {
   }
 }
 
-// Fixed limitBins method to strictly enforce max_bins
+// Merge until exactly max_bins bins remain.
 void OBC_MOB::limitBins() {
   // Continue merging until we have EXACTLY max_bins
   while (bins.size() > static_cast<size_t>(max_bins)) {
@@ -570,19 +566,14 @@ List OBC_MOB::fit() {
   calculateCategoryStats();
   
   int ncat = static_cast<int>(category_counts.size());
-  // [C-08/A-06] Was hardcoded to true and only ever reassigned in the
-  // ncat > max_bins branch below; the ncat <= max_bins branch (one bin per
-  // category, no enforceMonotonicity() call) always reported
-  // converged = TRUE, iterations = 0 regardless of whether the resulting
-  // bins were actually monotonic. Starts false now and is explicitly set
-  // from isMonotonic() in both branches, mirroring the honest pattern in
-  // the numerical sibling (src/OBN_MOB_v5.cpp).
+  // Set from isMonotonic() in both branches below, so `converged` reports
+  // whether the bins are monotonic (as in src/OBN_MOB_v5.cpp).
   bool converged = false;
   int iterations_run = 0;
 
   // If we have too many categories, apply the algorithm
   if (ncat > max_bins) {
-    calculateInitialBins(); // This now includes a call to limitBins()
+    calculateInitialBins(); // includes a call to limitBins()
     
     // Track best solution
     double best_total_iv = calculateTotalIV();
@@ -636,11 +627,9 @@ List OBC_MOB::fit() {
       bins.push_back(std::move(bin));
     }
 
-    // Rare categories are merged here too (audit D-05 / X-16). This branch
-    // used to keep one bin per category, so with few categories (the wrapper
-    // caps max_bins at the number of categories) bin_cutoff was ignored and a
-    // category with 3 rows out of 10 000 became its own bin with an extreme,
-    // unstable WoE. handleRareCategories() stops at min_bins. Bins are put in
+    // Rare categories are merged here too, so bin_cutoff applies even when
+    // there are few categories (no tiny bin with an extreme, unstable WoE).
+    // handleRareCategories() stops at min_bins. Bins are put in
     // name order first so that its tie-breaks do not depend on the hash-map
     // (row) order.
     std::sort(bins.begin(), bins.end(),
@@ -661,11 +650,9 @@ List OBC_MOB::fit() {
       limitBins();
     }
 
-    // [C-08/A-06] No enforceMonotonicity() call in this branch (there is
-    // no search here to enforce it against), so honestly report whether
-    // the resulting bins happen to be monotonic instead of claiming
-    // convergence unconditionally. iterations_run correctly stays 0: no
-    // iterative search ran.
+    // No enforceMonotonicity() call in this branch (there is no search to
+    // enforce it against): report whether the bins happen to be monotonic.
+    // iterations_run stays 0 because no iterative search ran.
     converged = isMonotonic(bins);
   }
 

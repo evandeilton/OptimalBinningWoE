@@ -2,7 +2,7 @@
 % Please edit documentation in R/obn_jedi.R
 \name{ob_numerical_jedi}
 \alias{ob_numerical_jedi}
-\title{Optimal Binning using Joint Entropy-Driven Interval Discretization (JEDI)}
+\title{Greedy IV-Loss Merging for Numerical Variables (named jedi)}
 \usage{
 ob_numerical_jedi(
   feature,
@@ -17,10 +17,9 @@ ob_numerical_jedi(
 }
 \arguments{
 \item{feature}{A numeric vector representing the continuous predictor variable.
-Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
-fit silently, so the bin counts sum to the number of non-missing rows;
-\code{-Inf} and \code{+Inf} are kept as extreme values of the first and
-last bin and never become a cutpoint.}
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.}
 
 \item{target}{An integer vector of binary outcomes (0/1) corresponding to
 each observation in \code{feature}. Must have the same length as \code{feature}.
@@ -61,11 +60,12 @@ A list containing the binning results:
   }
 }
 \description{
-Performs supervised discretization of continuous numerical variables using a
-holistic approach that balances entropy reduction (information gain) with
-statistical stability. The JEDI algorithm combines quantile-based initialization
-with an iterative optimization process that enforces monotonicity and minimizes
-Information Value (IV) loss.
+Performs supervised discretization of continuous numerical variables by
+greedy merging: pre-bins at evenly spaced ranks of the distinct values are
+merged under rare-bin and monotonicity constraints, then the adjacent pair
+whose fusion loses the least Information Value (IV) is merged until
+\code{max_bins} is met. Despite the name (Joint Entropy-Driven Interval
+discretization), no entropy is computed and the search is not exact.
 }
 \details{
 The JEDI algorithm is designed to be a robust "all-rounder" for credit scoring
@@ -82,12 +82,11 @@ and risk modeling. Its methodology proceeds in four distinct stages:
 
   \item \strong{Stabilization (Rare Bin Merging):} Adjacent bins with frequencies
   below \code{bin_cutoff} are merged into the smaller of their two
-  neighbours (the outermost bins into their only neighbour).
+  neighbors (the outermost bins into their only neighbor).
 
   \item \strong{Monotonicity Enforcement:} The algorithm heuristically determines
   the dominant trend (increasing or decreasing) of the Weight of Evidence (WoE)
-  and iteratively merges adjacent bins that violate this trend. This step effectively
-  reduces the conditional entropy of the binning sequence with respect to the target.
+  and iteratively merges adjacent bins that violate this trend.
 
   \item \strong{IV Optimization:} If the number of bins exceeds \code{max_bins},
   the algorithm repeatedly merges the pair of adjacent bins whose fusion loses
@@ -96,12 +95,10 @@ and risk modeling. Its methodology proceeds in four distinct stages:
   rate is shrunk towards the overall rate by a beta prior worth 50
   pseudo-observations, so a bin isolating a handful of rows with an extreme
   observed rate earns little IV (minimum evidence per bin). The reported WoE
-  and IV are not shrunk. Up to version 1.14.1 it merged the pair with the
-  smallest combined IV, which never merges two neighbouring bins without
-  events.
+  and IV are not shrunk.
 }
 
-This joint approach (Entropy/IV + Stability constraints) makes JEDI particularly
+The combination of IV-driven merging and stability constraints makes JEDI
 effective for datasets with noise or non-monotonic initial distributions that
 require smoothing.
 
@@ -116,6 +113,29 @@ is an artifact of that floor, not evidence of predictive power.
 Treat such a bin as a sign that \code{min_bins}, \code{bin_cutoff} or the
 data need attention.
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. The engines that report no \code{total_iv}
+(\code{ob_numerical_fast_mdlp}, \code{ob_numerical_fetb},
+\code{ob_numerical_jedi} and \code{ob_numerical_jedi_mwoe}) gain one, and
+their \code{total_iv_engine} is the sum of \code{iv_engine}. The engine's
+scalar summaries, such as \code{gini}, \code{ks}, \code{monotonic},
+\code{total_divergence} and \code{total_iv_corrected}, describe the
+non-missing rows only, while \code{total_iv} covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.
+}
+
 \examples{
 # Example: Binning a variable with a complex relationship
 set.seed(123)

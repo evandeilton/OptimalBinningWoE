@@ -2,7 +2,7 @@
 % Please edit documentation in R/obwoe_sql.R
 \name{.ob_sql_spec}
 \alias{.ob_sql_spec}
-\title{Internal: Normalise Supported Inputs to a Binning Specification}
+\title{Internal: Normalize Supported Inputs to a Binning Specification}
 \usage{
 .ob_sql_spec(obj)
 }
@@ -11,7 +11,9 @@
 }
 \value{
 A named list; each element holds \code{type}, \code{bin},
-  \code{woe}, \code{cutpoints} and \code{error}.
+  \code{woe}, \code{iv}, \code{total_iv}, \code{cutpoints},
+  \code{is_na_bin}, \code{is_special_bin}, \code{special_value},
+  \code{other_label} and \code{error}.
 }
 \description{
 Accepts an \code{"obwoe"} object, a prepped \code{"step_obwoe"} step, or a

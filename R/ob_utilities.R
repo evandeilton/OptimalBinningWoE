@@ -173,11 +173,10 @@ obwoe_gains_variable <- function(binned_df, target, group_var = "bin") {
 #' @title Internal: Coerce a Target to Integer Class Labels
 #'
 #' @description
-#' Every binning wrapper used to call \code{as.integer(target)} directly. That
-#' truncates silently: a target of \code{0.7} became class \code{0}, a factor
-#' \code{factor(c(0, 1))} became the level codes \code{1, 2}, and a character
-#' \code{"yes"} became \code{NA} with only a coercion warning. This helper
-#' accepts the encodings that carry integer class labels unambiguously
+#' \code{as.integer(target)} truncates silently: a target of \code{0.7}
+#' becomes class \code{0}, \code{factor(c(0, 1))} becomes the level codes
+#' \code{1, 2}, and \code{"yes"} becomes \code{NA} with only a coercion
+#' warning. This helper accepts the encodings that carry integer class labels unambiguously
 #' (integer, whole-valued double, logical, and factor or character whose
 #' values read as whole numbers) and stops on anything else. Missing values are
 #' passed through so that each algorithm reports them with its own message.
@@ -219,4 +218,163 @@ obwoe_gains_variable <- function(binned_df, target, group_var = "bin") {
     stop("Target class labels are out of the integer range.", call. = FALSE)
   }
   as.integer(target)
+}
+
+
+# Does a feature passed to an exported engine hold missing values? NA and
+# NaN, and for a categorical feature also the level "NA".
+.ob_engine_has_na <- function(feature, type) {
+  anyNA(feature) ||
+    (type == "categorical" && any(as.character(feature) == "NA", na.rm = TRUE))
+}
+
+
+#' Missing-value bin of an exported engine
+#'
+#' @param engine The exported \code{ob_numerical_*()} or
+#'   \code{ob_categorical_*()} function.
+#' @param env The engine's evaluation frame, holding its validated arguments.
+#' @param type \code{"numerical"} or \code{"categorical"}.
+#' @param min_categories Distinct categories the engine needs among the
+#'   non-missing rows (categorical engines that reject a single level).
+#'
+#' @details
+#' Runs \code{engine} on the rows whose \code{feature} is not missing and
+#' appends one bin, labeled \code{"NA"}, with the counts of the missing rows.
+#' \code{woe}, \code{iv} and \code{total_iv} are recomputed over all bins with
+#' \code{.ob_woe_iv()} and the default \code{woe_smoothing} of
+#' \code{control.obwoe()}, one class against the rest for a multinomial
+#' target; the engine's values move to \code{woe_engine}, \code{iv_engine}
+#' and \code{total_iv_engine}. Other per-bin fields get \code{NA} for the new
+#' bin, \code{cutpoints} and scalar fields are the engine's, and
+#' \code{is_na_bin} flags the bin.
+#'
+#' @return The engine result with the missing-value bin appended.
+#' @keywords internal
+#' @noRd
+.ob_engine_na_bin <- function(engine, env, type, min_categories = 1L) {
+  fname <- substitute(engine)
+  feature <- get("feature", envir = env)
+  target <- .ob_integer_target(get("target", envir = env))
+  if (length(feature) != length(target)) {
+    stop("Length of 'feature' and 'target' must match.", call. = FALSE)
+  }
+  if (anyNA(target)) {
+    stop("Target contains missing values, which are not permitted.", call. = FALSE)
+  }
+  miss <- is.na(feature)
+  if (type == "categorical") {
+    # The level "NA" cannot be told apart from a missing value once scored.
+    literal <- !miss & as.character(feature) == "NA"
+    if (any(literal)) {
+      .ob_warn(
+        "'feature': the level \"NA\" is treated as a missing value.",
+        "obwoe_literal_na"
+      )
+    }
+    miss <- miss | literal
+  }
+  if (all(miss)) {
+    stop("Every value of 'feature' is missing; the engine needs non-missing rows to bin.",
+      call. = FALSE
+    )
+  }
+  # Missing values are not a category, so they cannot make up the levels an
+  # engine requires.
+  n_cat <- if (type == "categorical") length(unique(feature[!miss])) else NA_integer_
+  if (type == "categorical" && n_cat < min_categories) {
+    stop(sprintf(
+      "%s needs at least %d distinct categories among the non-missing rows of 'feature'; found %d. Missing values form a bin of their own and do not count as a category.",
+      if (is.name(fname)) as.character(fname) else "The engine",
+      as.integer(min_categories), n_cat
+    ), call. = FALSE)
+  }
+  # The engine sees the non-missing rows only, which must hold every class.
+  n_class <- length(unique(target))
+  n_obs_class <- length(unique(target[!miss]))
+  if (n_obs_class < max(2L, n_class)) {
+    stop(sprintf(
+      "The %d non-missing row(s) of 'feature' hold %d of the %d target classes; every class is needed to bin them.",
+      sum(!miss), n_obs_class, max(2L, n_class)
+    ), call. = FALSE)
+  }
+
+  args <- mget(setdiff(names(formals(engine)), "..."), envir = env)
+  args$feature <- feature[!miss]
+  args$target <- target[!miss]
+  # Call the engine by name with symbol arguments, so the conditions it
+  # signals name it (ob_numerical_kmb(...)) instead of printing its body.
+  if (is.name(fname)) {
+    call_env <- list2env(args, parent = environment(engine))
+    cl <- as.call(c(list(fname), sapply(names(args), as.name, simplify = FALSE)))
+    res <- eval(cl, call_env)
+  } else {
+    res <- do.call(engine, args)
+  }
+
+  y <- target[miss]
+  n_na <- length(y)
+  J0 <- length(res$bin)
+  J <- J0 + 1L
+  a <- formals(control.obwoe)$woe_smoothing
+  out <- res
+  out$id <- c(res$id, if (J0 > 0L) max(res$id) + 1L else 1L)
+  out$bin <- c(as.character(res$bin), "NA")
+  out$count <- c(res$count, n_na)
+  if (!is.null(res$class_counts)) {
+    # Multinomial target: classes 0, ..., K - 1, one against the rest.
+    cc0 <- as.matrix(res$class_counts)
+    K <- ncol(cc0)
+    cc <- rbind(cc0, tabulate(y + 1L, K), deparse.level = 0)
+    woe <- iv <- matrix(NA_real_, J, K, dimnames = list(NULL, colnames(res$woe)))
+    for (k in seq_len(K)) {
+      w <- .ob_woe_iv(cc[, k], out$count - cc[, k], a)
+      woe[, k] <- w$woe
+      iv[, k] <- w$iv
+    }
+    out$class_counts <- cc
+    if (!is.null(res$class_rates)) {
+      out$class_rates <- rbind(as.matrix(res$class_rates), cc[J, ] / n_na,
+        deparse.level = 0
+      )
+    }
+    out$woe <- woe
+    out$iv <- iv
+    te <- res$total_iv
+    out$total_iv <- colSums(iv)
+    out$woe_engine <- rbind(as.matrix(res$woe), NA_real_, deparse.level = 0)
+    out$iv_engine <- rbind(as.matrix(res$iv), NA_real_, deparse.level = 0)
+    out$total_iv_engine <- if (is.numeric(te) && length(te) == K) {
+      te
+    } else {
+      colSums(as.matrix(res$iv))
+    }
+  } else {
+    b <- c(res$count_pos, sum(y == 1L))
+    g <- c(res$count_neg, sum(y == 0L))
+    w <- .ob_woe_iv(b, g, a)
+    out$count_pos <- b
+    out$count_neg <- g
+    if (!is.null(res$event_rate)) {
+      out$event_rate <- c(res$event_rate, b[J] / n_na)
+    }
+    te <- res$total_iv
+    out$woe <- w$woe
+    out$iv <- w$iv
+    out$total_iv <- sum(w$iv)
+    out$woe_engine <- c(res$woe, NA_real_)
+    out$iv_engine <- c(res$iv, NA_real_)
+    out$total_iv_engine <- if (is.numeric(te) && length(te) == 1L) te else sum(res$iv)
+  }
+  # Engine per-bin fields have no value for the missing rows.
+  for (f in intersect(.ob_engine_bin_fields(), names(res))) {
+    v <- res[[f]]
+    if (is.matrix(v) && nrow(v) == J0) {
+      out[[f]] <- rbind(v, NA, deparse.level = 0)
+    } else if (!is.matrix(v) && length(v) == J0) {
+      out[[f]] <- c(v, NA)
+    }
+  }
+  out$is_na_bin <- c(rep(FALSE, J0), TRUE)
+  out
 }

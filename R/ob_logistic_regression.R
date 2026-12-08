@@ -2,7 +2,7 @@
 #'
 #' This function fits a logistic regression model to binary classification data.
 #' It supports both dense and sparse matrix inputs for the predictor variables.
-#' The likelihood is maximised by Newton-Raphson (iteratively reweighted least
+#' The likelihood is maximized by Newton-Raphson (iteratively reweighted least
 #' squares) with step halving, the same fixed point as \code{stats::glm}.
 #'
 #' The logistic regression model estimates the probability of the binary outcome
@@ -51,7 +51,7 @@
 #'   \item If the Hessian matrix is singular or numerically ill-conditioned
 #'         (reciprocal condition number below 1e-12), standard errors,
 #'         z-scores, and p-values will be returned as \code{NA}.
-#'   \item The p x p Newton systems are solved by Cholesky factorisation in
+#'   \item The p x p Newton systems are solved by Cholesky factorization in
 #'         plain C++; a sparse \code{dgCMatrix} is densified first.
 #' }
 #'
@@ -114,7 +114,7 @@
   }
 
   # The C++ side maps the storage directly: it needs doubles (an integer or
-  # logical matrix used to fail with "Wrong R type for mapped matrix"), and a
+  # logical matrix fails with "Wrong R type for mapped matrix"), and a
   # missing value would silently turn every estimate into NaN.
   if (inherits(X_r, "dgCMatrix")) {
     if (anyNA(X_r@x)) stop("X_r must not contain missing values.")

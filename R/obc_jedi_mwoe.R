@@ -1,15 +1,15 @@
-#' Optimal Binning for Categorical Variables with Multinomial Target using JEDI-MWoE
+#' Greedy Multiclass Merging for Categorical Variables (named jedi_mwoe)
 #'
 #' Performs supervised discretization of categorical variables for multinomial
-#' classification problems using the Joint Entropy-Driven Information Maximization
-#' with Multinomial Weight of Evidence (JEDI-MWoE) algorithm. This advanced
-#' method extends traditional binning to handle multi-class targets through
-#' specialized information-theoretic measures and intelligent optimization
-#' strategies.
+#' classification problems by greedy merging that alternates between the pair
+#' with the smallest Jensen-Shannon divergence and the adjacent pair whose
+#' fusion loses the least one-vs-rest Information Value summed over classes.
+#' Despite the name (Joint Entropy-Driven Information maximization), no joint
+#' entropy objective is optimized and the search is not exact.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable to be binned. Missing values are automatically
-#'   converted to the special category \code{"NA"}.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector representing the multinomial outcome variable
 #'   with consecutive integer classes starting from 0 (e.g., 0, 1, 2, ...).
 #'   Missing values are not permitted. Must contain at least 2 distinct classes.
@@ -53,10 +53,9 @@
 #'   }
 #'
 #' @details
-#' The JEDI-MWoE (Joint Entropy-Driven Information Maximization with Multinomial
-#' Weight of Evidence) algorithm extends traditional optimal binning to handle
-#' multinomial classification problems by computing class-specific information
-#' measures and optimizing joint information content across all target classes.
+#' The JEDI-MWoE algorithm extends greedy binning to multinomial targets by
+#' computing class-specific (one-vs-rest) Weight of Evidence and Information
+#' Value and summing the per-class IV losses when it scores a merge.
 #'
 #' \strong{Algorithm Workflow:}
 #' \enumerate{
@@ -153,7 +152,7 @@
 #' \strong{Key Innovations:}
 #' \itemize{
 #'   \item \strong{Multinomial extension}: Generalizes WoE/IV to multi-class problems
-#'   \item \strong{Joint optimization}: Simultaneously optimizes across all classes
+#'   \item \strong{Summed criterion}: per-class IV losses are summed in each greedy merge
 #'   \item \strong{Alternating strategies}: Balances global similarity and local preservation
 #'   \item \strong{Class-wise monotonicity}: Enforces meaningful ordering for each class
 #'   \item \strong{Statistical similarity}: Uses Jensen-Shannon divergence for merging
@@ -187,8 +186,8 @@
 #' (2nd ed.). Wiley-Interscience. \doi{10.1002/047174882X}
 #'
 #' Navas-Palencia, G. (2020). Optimal binning: mathematical programming
-#' formulation and solution approach. \emph{Expert Systems with Applications},
-#' 158, 113508. \doi{10.1016/j.eswa.2020.113508}
+#' formulation. \emph{arXiv preprint} arXiv:2001.08025.
+#' \doi{10.48550/arXiv.2001.08025}
 #'
 #' Good, I. J. (1965). \emph{The Estimation of Probabilities: An Essay on
 #' Modern Bayesian Methods}. MIT Press.
@@ -448,6 +447,7 @@
 #' }
 #' }
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_jedi_mwoe <- function(feature, target,
                                      min_bins = 3,
@@ -461,15 +461,17 @@ ob_categorical_jedi_mwoe <- function(feature, target,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  # [D8] Standardized to "NA", matching the other 14 categorical wrappers
-  # (this one and ob_categorical_sketch() were the only two using "N/A").
-  feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
 
   # Validate target classes are consecutive integers starting from 0
   unique_targets <- sort(unique(target))
   if (!identical(unique_targets, 0:(length(unique_targets) - 1))) {
     stop("Target must contain consecutive integers starting from 0")
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_jedi_mwoe, environment(), "categorical"))
   }
 
   # Invoke C++ implementation

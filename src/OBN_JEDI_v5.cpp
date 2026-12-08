@@ -27,7 +27,7 @@ using namespace OptimalBinning;
 static constexpr double EPS = 1e-10;
 
 // Prior strength (pseudo-observations per bin) of the empirical-Bayes IV used
-// to DECIDE merges (audit Section 15.5, minimum evidence). See
+// to DECIDE merges (minimum-evidence rule). See
 // find_min_iv_merge().
 static constexpr double kJediEbM = 50.0;
 
@@ -310,8 +310,8 @@ private:
     // all different and this yields exactly n_pre bins. When it has fewer, the
     // positions collide and the edges reduce to every distinct value but the
     // largest: one bin per distinct value, the finest binning the data allow.
-    // (Splitting further, as this routine used to do by halving intervals,
-    // could only create bins containing no observation at all.)
+    // (Halving intervals further could only create bins containing no
+    // observation at all.)
     bins.clear();
     bins.reserve(static_cast<size_t>(n_pre));
 
@@ -420,22 +420,20 @@ private:
     }
   }
 
-  // Left index of the adjacent pair whose merge keeps the largest total IV
-  // (audit D-02 / X-08). The pair used to be the one with the smallest SUM of
-  // IV: two adjacent bins without events keep a large EPS-floored IV each,
-  // although merging them loses nothing (it even raises the reported IV), so
-  // they were never merged while informative bins were swallowed. The loss of
-  // a candidate is now the change of the total IV over all bins (K bins before
-  // the merge, K - 1 after, every bin renormalized), the exact one-step greedy.
+  // Left index of the adjacent pair whose merge keeps the largest total IV.
+  // Two adjacent bins without events each keep a large EPS-floored IV, yet
+  // merging them loses nothing, so the loss of a candidate is the change of
+  // the total IV over all bins (K bins before the merge, K - 1 after, every
+  // bin renormalized), the exact one-step greedy.
   //
-  // Minimum evidence (audit Section 15.5): the IV that DECIDES the merge is
+  // Minimum evidence: the IV that DECIDES the merge is
   // the empirical-Bayes IV ob::eb_woe_iv() -- each bin's rate is shrunk
   // towards the overall rate by a beta prior worth kJediEbM pseudo-
   // observations -- not the raw IV reported by calculate_woe_iv(). With the
   // raw IV, isolating a handful of rows with an extreme observed rate earns a
-  // large IV, and in small samples (n = 40-60) the greedy kept such tiny bins
-  // and lost out-of-sample log-loss; shrinkage makes them worth little while
-  // leaving large bins unchanged. The reported WoE / IV are unchanged.
+  // large IV, and in small samples (n = 40-60) the greedy would keep such
+  // tiny bins; shrinkage makes them worth little while leaving large bins
+  // unchanged. The reported WoE / IV are the raw ones.
   // Ties keep the leftmost pair.
   size_t find_min_iv_merge() const {
     const size_t nb = bins.size();

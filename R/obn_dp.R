@@ -1,15 +1,17 @@
-#' @title Optimal Binning for Numerical Variables using Dynamic Programming
+#' @title Greedy WoE Merging for Numerical Variables (named dp)
 #'
 #' @description
-#' Performs supervised discretization of continuous numerical variables using a
-#' greedy heuristic approach that resembles Dynamic Programming. This method is
-#' particularly effective at strictly enforcing monotonic trends (ascending or
+#' Performs supervised discretization of continuous numerical variables by
+#' greedy merging of adjacent bins with the closest Weight of Evidence. Despite
+#' the name, no dynamic program is solved and the search is not exact. This
+#' method is particularly effective at strictly enforcing monotonic trends (ascending or
 #' descending) in the Weight of Evidence (WoE), which is critical for the
 #' interpretability of logistic regression models in credit scoring.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
-#'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit;
-#'   \code{-Inf}/\code{Inf} fall in the first/last bin.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}. Must have the same length as \code{feature}.
 #' @param min_bins Integer. The minimum number of bins to produce. Must be \eqn{\ge} 2.
@@ -21,9 +23,8 @@
 #'   will be merged. Value must be in (0, 1). Defaults to 0.05.
 #' @param max_n_prebins Integer. The number of initial quantiles to generate
 #'   during the pre-binning phase. Defaults to 20.
-#' @param convergence_threshold Numeric. The threshold for the change in metrics
-#'   to determine convergence during the iterative merging process.
-#'   Defaults to 1e-6.
+#' @param convergence_threshold Numeric. Accepted for interface compatibility and
+#'   not used. Defaults to 1e-6.
 #' @param max_iterations Integer. Safety limit for the maximum number of merging
 #'   iterations. Defaults to 1000.
 #' @param monotonic_trend Character string specifying the desired direction of the
@@ -54,14 +55,15 @@
 #'       monotone (in the reported direction when one is fixed), checked on the reported
 #'       WoE and on the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}.
 #'       When monotonicity was requested and this is FALSE (the merges stop at
-#'       \code{min_bins}), a warning is raised. Up to version 1.14.1 nothing signalled it.
+#'       \code{min_bins}), a warning is raised.
 #'     \item \code{execution_time_ms}: Execution time in milliseconds.
 #'   }
 #'
 #' @details
-#' Although named "DP" (Dynamic Programming) in some contexts, this implementation
-#' primarily uses a \strong{greedy heuristic} to optimize the Information Value (IV)
-#' while satisfying constraints.
+#' Although named "DP" (Dynamic Programming), this implementation uses a
+#' \strong{greedy heuristic}: it builds no dynamic-programming table. The exact
+#' dynamic program of this package for categorical features is
+#' \code{\link{ob_categorical_dp}}.
 #'
 #' \strong{Algorithm Steps:}
 #' \enumerate{
@@ -99,6 +101,7 @@
 #' print(result$bin)
 #' print(result$woe) # Should be strictly decreasing
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_dp <- function(feature, target, min_bins = 3, max_bins = 5,
                             bin_cutoff = 0.05, max_n_prebins = 20,
@@ -121,6 +124,11 @@ ob_numerical_dp <- function(feature, target, min_bins = 3, max_bins = 5,
 
   # Argument Match
   monotonic_trend <- match.arg(monotonic_trend)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_dp, environment(), "numerical"))
+  }
 
   # .Call Interface
   # C++ expects: (target, feature, min, max, cutoff, prebins, thresh, iter, trend)

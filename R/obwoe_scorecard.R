@@ -16,9 +16,10 @@
 #' @param pdo,score_ref,odds_ref,direction Passed to \code{\link{obwoe_scale}}.
 #' @param n_groups Integer. Number of score bands in the gains and stability
 #'   tables. Default \code{10}.
-#' @param na_woe Numeric. WoE given to a value that falls in no fitted bin —
-#'   an unseen category, or a missing value where the binner built no missing
-#'   bin. Default \code{0}, which is the population-average contribution.
+#' @param na_woe Numeric. WoE given to a value that falls in no fitted bin:
+#'   a category in no bin of a feature without a bin of pooled rare levels,
+#'   or a missing value of a feature without a missing-value bin. Default
+#'   \code{0}, which is the population-average contribution.
 #' @param drop_negative Logical. Refit without any variable whose coefficient
 #'   on WoE comes out negative? Default \code{TRUE}. A negative coefficient
 #'   means the variable is fighting the rest of the model, and a scorecard with
@@ -84,45 +85,6 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 }
 
 
-#' @title Internal: Resolve the Target into a 0/1 Event Vector
-#'
-#' @description
-#' Records which level was treated as the event, because getting this wrong
-#' inverts the score while leaving every other statistic — IV, KS, Gini, the
-#' coefficient signs — completely unchanged.
-#'
-#' @param y The raw target column.
-#'
-#' @return A list with \code{y} (integer 0/1) and \code{event_level}.
-#'
-#' @keywords internal
-.ob_resolve_target <- function(y) {
-  if (is.factor(y)) {
-    lev <- levels(y)
-    if (length(lev) != 2L) {
-      stop(sprintf(
-        "The target must have exactly two levels; found %d.", length(lev)
-      ))
-    }
-    return(list(y = as.integer(y) - 1L, event_level = lev[2L]))
-  }
-
-  if (is.logical(y)) {
-    return(list(y = as.integer(y), event_level = "TRUE"))
-  }
-
-  yi <- as.integer(y)
-  vals <- sort(unique(yi[!is.na(yi)]))
-  if (!identical(vals, c(0L, 1L))) {
-    stop(sprintf(
-      "A numeric target must be coded 0/1; found %s.",
-      paste(utils::head(vals, 5), collapse = ", ")
-    ))
-  }
-  list(y = yi, event_level = "1")
-}
-
-
 #' @title Automated Scorecard Pipeline
 #'
 #' @description
@@ -133,9 +95,13 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 #' a model committee, a validation team and a deployment engineer can each read.
 #'
 #' @param data A \code{data.frame} holding the development sample.
-#' @param target Character string naming the target column. Binary; a factor's
-#'   \strong{second} level is the event, and which level that was is recorded in
-#'   the result.
+#' @param target Character string naming the target column. Binary: numeric
+#'   \code{0}/\code{1} (event \code{1}), or a factor, character or logical
+#'   vector with two distinct values whose event is chosen by
+#'   \code{event_level} (character values are ordered as
+#'   \code{sort(unique(target))}, logical values as \code{FALSE},
+#'   \code{TRUE}). The event label is recorded in the result, and announced in
+#'   a message for a factor or character target. See \code{\link{obwoe}}.
 #' @param feature Character vector of candidate predictors. \code{NULL}
 #'   (default) uses every column except the target, the split column and
 #'   anything named in \code{exclude}.
@@ -158,10 +124,17 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 #'   computes everything and writes nothing; pass the result to
 #'   \code{\link{obwoe_report}} later to produce the workbook.
 #' @param binning Named list of arguments for \code{\link{obwoe}} — typically
-#'   \code{min_bins}, \code{max_bins}, \code{algorithm}, \code{control}.
+#'   \code{min_bins}, \code{max_bins}, \code{algorithm}, \code{control}
+#'   (where \code{\link{control.obwoe}(monotonic_trend = )} requests a WoE
+#'   shape) and \code{algorithm_args} (arguments of the engine function).
 #' @param screening Named list of arguments for \code{\link{obwoe_select}} —
 #'   typically \code{iv_min}, \code{iv_max}, \code{require_monotonic},
-#'   \code{min_bin_pct}, \code{top_n}.
+#'   \code{min_bin_pct}, \code{top_n}. The degenerate-bin rule
+#'   (\code{allow_degenerate = FALSE}, a bin without events or without
+#'   non-events) and the bin-size rule (\code{min_bin_pct}) check the
+#'   engine's bins only: the missing-value and special-value bins are exempt,
+#'   so a feature is not screened out because its few missing values are all
+#'   of one class or few in number.
 #' @param engine Character string naming the model engine — \code{"glm"}
 #'   (default), \code{"obwoe"} (the package's own C++ logistic regression) or
 #'   \code{"glmnet"} — or a list supplying \code{fit}, \code{link} and
@@ -171,6 +144,10 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 #'   \code{\link{control.obwoe_scorecard}}.
 #' @param seed Optional integer seed, for a reproducible split.
 #' @param verbose Logical. Report progress? Default \code{FALSE}.
+#' @param event_level Which of the two ordered values of a factor, character
+#'   or logical target is the event: \code{"second"} (default) or
+#'   \code{"first"}. Ignored for a numeric \code{0}/\code{1} target. Set it
+#'   here, not in \code{binning}.
 #'
 #' @return An object of class \code{"obwoe_scorecard"}: a list with
 #'   \describe{
@@ -187,7 +164,7 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 #'       transform) or \code{"screened_out"} (failed the IV or ordering rules)}
 #'     \item{\code{correlation}}{the \code{\link{obwoe_prune}} result}
 #'     \item{\code{control}}{the resolved \code{"obwoe_scorecard_control"} this
-#'       object was actually built with (as of 1.13.1) -- \code{predict()} and
+#'       object was built with -- \code{predict()} and
 #'       \code{\link{obwoe_report}} read \code{na_woe} from here so every
 #'       output agrees on the fallback for an unseen category or an
 #'       unmodeled missing value}
@@ -239,7 +216,9 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 #' not be a scorecard. Rounding \eqn{k} terms moves the total by at most
 #' \eqn{k/2} points against the unrounded model score; that drift is measured
 #' and reported rather than hidden, and the card — the sum of the integers — is
-#' the deployed definition.
+#' the deployed definition. \code{obwoe_sql(sc)} returns the SQL that
+#' computes it in a database: the points of each variable and their sum, equal
+#' to \code{predict(sc, type = "card")} row by row.
 #' }
 #'
 #' \subsection{Engines}{
@@ -279,7 +258,8 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 #' \code{\link{obwoe_report}} to write the workbook,
 #' \code{\link{predict.obwoe_scorecard}} to score new data,
 #' \code{\link{obwoe_select}} for the screening rules,
-#' \code{\link{obwoe_sql}} for the deployment SQL,
+#' \code{\link{obwoe_sql}} for the deployment SQL (the points SQL of a
+#' scorecard, or the WoE transform of its binning),
 #' \code{\link{obwoe_scale}} and \code{\link{obwoe_psi}}.
 #'
 #' @examples
@@ -318,7 +298,8 @@ obwoe_scorecard <- function(data,
                             engine_args = list(),
                             control = control.obwoe_scorecard(),
                             seed = NULL,
-                            verbose = FALSE) {
+                            verbose = FALSE,
+                            event_level = c("second", "first")) {
   call <- match.call()
   warn <- character(0)
   add_warning <- function(msg) warn <<- c(warn, msg)
@@ -344,6 +325,10 @@ obwoe_scorecard <- function(data,
     stop("'binning', 'screening' and 'engine_args' must be lists.")
   }
   .ob_check_names(binning, obwoe, "binning")
+  if ("event_level" %in% names(binning)) {
+    stop("Set 'event_level' as an argument of obwoe_scorecard(), not in 'binning'.")
+  }
+  event_level <- match.arg(event_level)
   .ob_check_names(screening, obwoe_select, "screening")
 
   # The workbook is written last but is checked first: a missing package or an
@@ -373,9 +358,17 @@ obwoe_scorecard <- function(data,
 
   if (!is.null(seed)) set.seed(as.integer(seed))
 
-  tgt <- .ob_resolve_target(data[[target]])
+  if (anyNA(data[[target]])) stop("The target contains missing values.")
+  tgt <- .ob_resolve_target(data[[target]],
+    name = target,
+    event_level = event_level, announce = TRUE
+  )
+  if (tgt$type != "binary") {
+    stop(sprintf(
+      "The target must have exactly two levels; found %d.", length(tgt$levels)
+    ))
+  }
   y_all <- tgt$y
-  if (anyNA(y_all)) stop("The target contains missing values.")
 
   split_col <- if (is.character(split) && length(split) == 1L &&
     split %in% names(data)) {
@@ -427,7 +420,9 @@ obwoe_scorecard <- function(data,
   bin_args <- utils::modifyList(
     list(data = train, target = target, feature = candidates), binning
   )
-  binning_fit <- do.call(obwoe, bin_args)
+  bin_args$event_level <- event_level
+  # The event was announced above; the inner obwoe() call stays quiet.
+  binning_fit <- .ob_quiet_event(do.call(obwoe, bin_args))
 
   n_failed <- sum(binning_fit$summary$error)
   if (n_failed > 0L) {
@@ -553,7 +548,7 @@ obwoe_scorecard <- function(data,
 
   points <- NULL
   if (!is.null(coefs)) {
-    # [B-02] The points table splits grouped categories out of the bin
+    # The points table splits grouped categories out of the bin
     # labels, so it needs the separator the binning was fitted with, not the
     # package default.
     points <- .ob_points(binning_fit, coefs, final, scaling,
@@ -583,7 +578,7 @@ obwoe_scorecard <- function(data,
   scored <- lapply(names(samples), function(nm) {
     .ob_score_sample(
       samples[[nm]], nm, binning_fit, final, eng, fitted$model, scaling,
-      points, target, control, add_warning
+      points, target, control, add_warning, tgt$event_level, tgt$levels
     )
   })
   names(scored) <- names(samples)
@@ -604,7 +599,7 @@ obwoe_scorecard <- function(data,
   # 10. Assemble
   # ------------------------------------------------------------------------ #
   # Why a variable is not in the model is the whole point of this table, so
-  # each exit is labelled with the stage that actually rejected it. Assigned
+  # each exit is labeled with the stage that actually rejected it. Assigned
   # in pipeline order, so the last stage a variable reached is the one shown.
   f <- screening_tbl$feature
   stage <- rep("screened_out", length(f))
@@ -779,8 +774,13 @@ obwoe_scorecard <- function(data,
 #' @title Internal: obwoe_apply() Restricted to Some Features
 #' @keywords internal
 .ob_apply_features <- function(data, binning, features, na_woe) {
-  obwoe_apply(data, .ob_subset_binning(binning, features),
-    keep_original = FALSE, na_woe = na_woe
+  # A value in no fitted bin, missing or unseen, scores na_woe; the callers
+  # report those rows themselves.
+  withCallingHandlers(
+    obwoe_apply(data, .ob_subset_binning(binning, features),
+      keep_original = FALSE, na_woe = na_woe, unseen_woe = na_woe
+    ),
+    obwoe_na_fallback = function(w) invokeRestart("muffleWarning")
   )
 }
 
@@ -824,14 +824,10 @@ obwoe_scorecard <- function(data,
     # On WoE predictors every slope should be positive: a WoE of +1 is one more
     # log-odds of risk. A negative one means the variable is fighting the model.
     negative <- names(slopes)[slopes < 0]
-    # [C-06] The removal loop below drops exactly ONE variable per
-    # iteration (the worst offender) and refits, so the only case that
-    # should stop the loop early with a warning (instead of removing) is
-    # "no negative coefficients left" or "the caller disabled dropping".
-    # The previous extra clause, length(features) - length(negative) < 1L,
-    # is also TRUE whenever every remaining variable has a negative
-    # coefficient -- including the single-variable case -- so it silently
-    # kept a model that should instead have gone on to stop() below.
+    # The removal loop below drops exactly ONE variable per iteration (the
+    # worst offender) and refits; it stops early only when no negative
+    # coefficient is left or dropping is disabled. When every remaining
+    # variable is negative the loop goes on to stop() below.
     if (length(negative) == 0L || !control$drop_negative) {
       if (length(negative) > 0L) {
         add_warning(sprintf(
@@ -866,7 +862,8 @@ obwoe_scorecard <- function(data,
 #' @title Internal: Score One Sample
 #' @keywords internal
 .ob_score_sample <- function(df, name, binning, features, eng, model, scaling,
-                             points, target, control, add_warning) {
+                             points, target, control, add_warning,
+                             event_level = "1", levels = c("0", "1")) {
   missing_cols <- setdiff(c(features, target), names(df))
   if (length(missing_cols) > 0L) {
     stop(sprintf(
@@ -876,15 +873,17 @@ obwoe_scorecard <- function(data,
   }
 
   # The development frame is checked for a missing target up front; validation
-  # samples reach here unchecked and used to fail deep inside
-  # .ob_score_metrics() with "missing value where TRUE/FALSE needed".
+  # samples are checked here, before .ob_score_metrics() would fail with
+  # "missing value where TRUE/FALSE needed".
   #
   # The NA is rejected here rather than tolerated with na.rm = TRUE downstream:
   # .ob_score_gains() counts positives with na.rm = TRUE and then derives
   # neg_counts <- counts - pos_counts, which would charge every NA-target row
   # to the non-events and silently corrupt KS and AUC. A missing outcome is not
   # something a performance metric can be computed around.
-  y_sample <- .ob_resolve_target(df[[target]])$y
+  y_sample <- .ob_encode_event(df[[target]], target, event_level, levels,
+    sample = name
+  )
   if (anyNA(y_sample)) {
     stop(sprintf(
       "Sample '%s': the target '%s' contains %d missing value(s). Performance metrics cannot be computed for rows with an unknown outcome; drop or impute them before scoring.",
@@ -997,9 +996,8 @@ obwoe_scorecard <- function(data,
   r <- rank(score)
   # score is high-for-safe, so the event's AUC is the mirrored statistic
   auc_event <- (sum(r[y == 1L]) - n1 * (n1 + 1) / 2) / (n1 * n0)
-  # 1.13.6: the mirror applies only when the score is high-for-safe. A
-  # higher_is_riskier score already ranks events on top, and mirroring it
-  # reported the complement (AUC 0.05 for a 0.95 model, negative Gini).
+  # The mirror applies only when the score is high-for-safe: a
+  # higher_is_riskier score already ranks events on top.
   auc <- if (identical(direction, "higher_is_riskier")) auc_event else 1 - auc_event
 
   o <- order(score)
@@ -1158,12 +1156,9 @@ predict.obwoe_scorecard <- function(object,
     ))
   }
 
-  # [C-02/A-01] Read the na_woe the scorecard was actually built with
-  # (stored in object$control as of 1.13.1), instead of silently hardcoding
-  # 0. type = "score" and type = "card" both go through this same value, so
-  # they now agree on unseen categories/missing values instead of each
-  # falling back to a different default. Objects saved by an older package
-  # version carry no $control and keep the historical 0 fallback.
+  # Read the na_woe the scorecard was built with (object$control), so
+  # type = "score" and type = "card" agree on unseen categories and missing
+  # values. Objects without a $control element fall back to 0.
   na_woe <- if (!is.null(object$control) && !is.null(object$control$na_woe)) {
     object$control$na_woe
   } else {

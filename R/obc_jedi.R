@@ -1,14 +1,15 @@
-#' Optimal Binning for Categorical Variables using JEDI Algorithm
+#' Greedy IV-Loss Merging for Categorical Variables (named jedi)
 #'
-#' Performs supervised discretization of categorical variables using the Joint
-#' Entropy-Driven Information Maximization (JEDI) algorithm. This advanced method
-#' combines information-theoretic optimization with intelligent bin merging strategies,
-#' employing Bayesian smoothing for numerical stability and adaptive monotonicity
-#' enforcement to produce robust, interpretable binning solutions.
+#' Performs supervised discretization of categorical variables by greedy
+#' merging: categories ordered by Weight of Evidence are merged, one adjacent
+#' pair at a time, choosing the pair whose fusion loses the least
+#' Bayesian-smoothed Information Value, with monotonicity repair. Despite the
+#' name (Joint Entropy-Driven Information maximization), no entropy is
+#' computed and the search is not exact.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable to be binned. Missing values are automatically
-#'   converted to the category \code{"NA"}.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector of binary outcomes (0/1) corresponding
 #'   to each observation in \code{feature}. Missing values are not permitted.
 #' @param min_bins Integer. Minimum number of bins to produce. Must be >= 2.
@@ -46,10 +47,8 @@
 #'   }
 #'
 #' @details
-#' The JEDI (Joint Entropy-Driven Information Maximization) algorithm represents
-#' a sophisticated approach to categorical binning that jointly optimizes
-#' Information Value while maintaining monotonic Weight of Evidence constraints
-#' through intelligent violation detection and repair strategies.
+#' The JEDI algorithm merges categories greedily by Information Value loss
+#' while repairing violations of a monotonic Weight of Evidence order.
 #'
 #' \strong{Algorithm Workflow:}
 #' \enumerate{
@@ -70,10 +69,10 @@
 #'   \item Bayesian-smoothed metric computation
 #' }
 #'
-#' \strong{Joint Entropy-Driven Optimization:}
+#' \strong{Merge Criterion:}
 #'
-#' Unlike greedy algorithms that optimize locally, JEDI considers the global
-#' impact of each merge on total Information Value:
+#' Each merge is chosen by its effect on the total Information Value (a
+#' one-step greedy choice):
 #'
 #' \deqn{IV_{total} = \sum_{i=1}^{k} (p_i - n_i) \times \ln\left(\frac{p_i}{n_i}\right)}
 #'
@@ -132,7 +131,8 @@
 #'
 #' \strong{Key Innovations:}
 #' \itemize{
-#'   \item \strong{Joint optimization}: Global IV consideration (vs. local greedy)
+#'   \item \strong{Total-IV criterion}: each greedy merge is scored by the
+#'     total IV after the merge
 #'   \item \strong{Smart violation repair}: Severity-based prioritization
 #'   \item \strong{Bidirectional merge evaluation}: Forward vs. backward analysis
 #'   \item \strong{Best solution tracking}: Retains optimal intermediate states
@@ -143,7 +143,7 @@
 #'
 #' \tabular{llll}{
 #'   \strong{Method} \tab \strong{Optimization} \tab \strong{Monotonicity} \tab \strong{Speed} \cr
-#'   JEDI \tab Joint/Global \tab Adaptive \tab Medium \cr
+#'   JEDI \tab Greedy (total IV) \tab Adaptive \tab Medium \cr
 #'   IVB \tab DP (Exact) \tab Enforced \tab Slow \cr
 #'   GMB \tab Greedy/Local \tab Enforced \tab Fast \cr
 #'   ChiMerge \tab Statistical \tab Optional \tab Fast
@@ -161,8 +161,8 @@
 #' Kullback, S. (1959). \emph{Information Theory and Statistics}. Wiley.
 #'
 #' Navas-Palencia, G. (2020). Optimal binning: mathematical programming
-#' formulation and solution approach. \emph{Expert Systems with Applications},
-#' 158, 113508. \doi{10.1016/j.eswa.2020.113508}
+#' formulation. \emph{arXiv preprint} arXiv:2001.08025.
+#' \doi{10.48550/arXiv.2001.08025}
 #'
 #' Good, I. J. (1965). \emph{The Estimation of Probabilities: An Essay on
 #' Modern Bayesian Methods}. MIT Press.
@@ -439,6 +439,7 @@
 #' }
 #' }
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_jedi <- function(feature, target,
                                 min_bins = 3,
@@ -452,8 +453,12 @@ ob_categorical_jedi <- function(feature, target,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_jedi, environment(), "categorical"))
+  }
 
   # Invoke C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_jedi",

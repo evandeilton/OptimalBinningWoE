@@ -1,18 +1,18 @@
-# Audit regressions and invariants for the categorical algorithms
-# cm, dmiv, dp, fetb, gmb and ivb (src/OBC_{CM,DMIV,DP,FETB,GMB,IVB}_v5.cpp).
+# Invariants and edge cases of the categorical algorithms cm, dmiv, dp, fetb,
+# gmb and ivb (src/OBC_{CM,DMIV,DP,FETB,GMB,IVB}_v5.cpp).
 #
-# Every "regression" block below fails on the code before the audit and passes
-# after it; the invariant blocks pin the contract each algorithm documents.
+# The edge-case tests pin one behavior each; the invariant blocks pin the
+# contract each algorithm documents.
 
-catA_algs <- c("cm", "dmiv", "dp", "fetb", "gmb", "ivb")
+catbin_algs <- c("cm", "dmiv", "dp", "fetb", "gmb", "ivb")
 
-catA_fn <- function(a) {
+catbin_fn <- function(a) {
   get(paste0("ob_categorical_", a), envir = asNamespace("OptimalBinningWoE"))
 }
 
 # Split bin labels back into categories, keeping empty-string categories
 # (strsplit() drops a trailing empty field).
-catA_split <- function(bins, sep = "%;%") {
+catbin_split <- function(bins, sep = "%;%") {
   unlist(lapply(bins, function(b) {
     if (identical(b, "")) {
       return("")
@@ -24,19 +24,19 @@ catA_split <- function(bins, sep = "%;%") {
 }
 
 # Bin labels as sorted "a+b+c" strings, so partitions compare as sets.
-catA_canon <- function(bins, sep = "%;%") {
+catbin_canon <- function(bins, sep = "%;%") {
   vapply(strsplit(bins, sep, fixed = TRUE), function(v) paste(sort(v), collapse = "+"), "")
 }
 
 # The contract shared by all six algorithms.
-catA_check <- function(res, x, y, max_bins, min_bins, sep = "%;%") {
+catbin_check <- function(res, x, y, max_bins, min_bins, sep = "%;%") {
   x <- as.character(x)
   x[is.na(x)] <- "NA"
   nb <- length(res$bin)
   expect_equal(sum(res$count), length(y))
   expect_equal(sum(res$count_pos), sum(y))
   expect_equal(res$count, res$count_pos + res$count_neg)
-  cats <- catA_split(res$bin, sep)
+  cats <- catbin_split(res$bin, sep)
   expect_setequal(cats, unique(x))
   expect_false(anyDuplicated(cats) > 0)
   expect_lte(nb, max_bins)
@@ -46,7 +46,7 @@ catA_check <- function(res, x, y, max_bins, min_bins, sep = "%;%") {
   invisible(res)
 }
 
-catA_data <- function(n, k, seed, sd = 1, prefix = "c") {
+catbin_data <- function(n, k, seed, sd = 1, prefix = "c") {
   set.seed(seed)
   lev <- sprintf("%s%03d", prefix, seq_len(k))
   x <- sample(lev, n, TRUE)
@@ -61,15 +61,15 @@ catA_data <- function(n, k, seed, sd = 1, prefix = "c") {
 # ============================================================================
 test_that("all catA algorithms satisfy the binning contract silently", {
   sets <- list(
-    catA_data(600, 6, 1),
-    catA_data(2000, 25, 2, sd = 2),
-    catA_data(300, 3, 3),
-    catA_data(5000, 400, 4) # high cardinality, every level below bin_cutoff
+    catbin_data(600, 6, 1),
+    catbin_data(2000, 25, 2, sd = 2),
+    catbin_data(300, 3, 3),
+    catbin_data(5000, 400, 4) # high cardinality, every level below bin_cutoff
   )
   for (d in sets) {
-    for (a in catA_algs) {
-      expect_silent(res <- catA_fn(a)(d$x, d$y))
-      catA_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
+    for (a in catbin_algs) {
+      expect_silent(res <- catbin_fn(a)(d$x, d$y))
+      catbin_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
     }
   }
 })
@@ -79,20 +79,23 @@ test_that("catA algorithms satisfy the contract on German credit", {
   gc <- german_credit()
   vars <- c("purpose", "credit_history", "savings")
   for (v in vars) {
-    for (a in catA_algs) {
-      expect_silent(res <- catA_fn(a)(gc[[v]], gc$target))
-      catA_check(res, gc[[v]], gc$target, max_bins = 5, min_bins = 3)
+    for (a in catbin_algs) {
+      expect_silent(res <- catbin_fn(a)(gc[[v]], gc$target))
+      catbin_check(res, gc[[v]], gc$target, max_bins = 5, min_bins = 3)
     }
   }
 })
 
-test_that("empty-string and NA categories are kept and counted", {
+test_that("empty-string categories are kept and NA gets a trailing bin", {
   set.seed(11)
   x <- sample(c("", "a", "b", "c", "d", "e", "f", NA), 3000, TRUE)
   y <- rbinom(3000, 1, 0.3)
+  na <- is.na(x)
   for (a in c("cm", "dmiv", "dp", "fetb")) {
-    expect_silent(res <- catA_fn(a)(x, y))
-    catA_check(res, x, y, max_bins = 5, min_bins = 3)
+    expect_silent(res <- catbin_fn(a)(x, y))
+    part <- expect_na_bin(res, na, y, info = a)
+    catbin_check(part, x[!na], y[!na], max_bins = 5, min_bins = 3)
+    expect_engine_part(res, catbin_fn(a)(x[!na], y[!na]), info = a)
   }
 })
 
@@ -103,17 +106,17 @@ test_that("a category containing bin_separator triggers a warning", {
   set.seed(12)
   x <- sample(c("a%;%b", "a", "b", "c", "d", "e", "f"), 2000, TRUE)
   y <- rbinom(2000, 1, 0.3)
-  for (a in catA_algs) {
-    expect_warning(catA_fn(a)(x, y), "bin_separator", fixed = TRUE)
+  for (a in catbin_algs) {
+    expect_warning(catbin_fn(a)(x, y), "bin_separator", fixed = TRUE)
     # With a separator that does not occur in the names the labels are exact.
-    expect_silent(res <- catA_fn(a)(x, y, bin_separator = "|"))
-    catA_check(res, x, y, max_bins = 5, min_bins = 3, sep = "|")
+    expect_silent(res <- catbin_fn(a)(x, y, bin_separator = "|"))
+    catbin_check(res, x, y, max_bins = 5, min_bins = 3, sep = "|")
   }
 })
 
 test_that("dp counts are right when a category contains the separator", {
-  # dp used to recover a pre-bin's counts by splitting its label on the
-  # separator: "a%;%b" was read as "a" + "b" (2292 rows reported for 2000).
+  # Pre-bin counts do not come from splitting labels on the separator, so
+  # "a%;%b" is one category, not "a" + "b".
   set.seed(12)
   x <- sample(c("a%;%b", "a", "b", "c", "d", "e", "f"), 2000, TRUE)
   y <- rbinom(2000, 1, 0.3)
@@ -127,8 +130,7 @@ test_that("dp counts are right when a category contains the separator", {
 # ============================================================================
 test_that("cm uses the upper-tail chi-square quantile as the merge threshold", {
   # A and B differ by chi2 ~ 0.52 (< 3.841, not significant at 5%): ChiMerge
-  # merges them. The threshold used to be 0.004 for alpha = 0.05, so they
-  # were kept apart.
+  # merges them.
   x <- rep(c("A", "B", "C", "D"), each = 400)
   y <- c(
     rep(1:0, c(100, 300)), rep(1:0, c(110, 290)),
@@ -158,9 +160,9 @@ test_that("cm chi-square does not overflow on large bins", {
 })
 
 test_that("cm Chi2 variant runs and respects the contract", {
-  d <- catA_data(3000, 12, 21)
+  d <- catbin_data(3000, 12, 21)
   expect_silent(res <- ob_categorical_cm(d$x, d$y, use_chi2_algorithm = TRUE))
-  catA_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
+  catbin_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
   expect_equal(res$algorithm, "Chi2")
 })
 
@@ -183,32 +185,32 @@ test_that("dmiv prints nothing to the console", {
 })
 
 test_that("dmiv pre-binned rare categories appear in the bin labels", {
-  # They used to be pooled into a bin labelled "PREBIN_OTHER", so they could
-  # not be mapped back when the binning was applied.
+  # They are not pooled into a placeholder label such as "PREBIN_OTHER", so
+  # they can be mapped back when the binning is applied.
   set.seed(32)
   x <- c(sample(sprintf("big%02d", 1:10), 3000, TRUE), sprintf("rare%02d", 1:30))
   y <- rbinom(length(x), 1, 0.3)
   res <- ob_categorical_dmiv(x, y)
   expect_false(any(grepl("PREBIN_OTHER", res$bin, fixed = TRUE)))
-  catA_check(res, x, y, max_bins = 5, min_bins = 3)
+  catbin_check(res, x, y, max_bins = 5, min_bins = 3)
 })
 
-test_that("dmiv honours min_bins when pre-binning would collapse the data", {
+test_that("dmiv honors min_bins when pre-binning would collapse the data", {
   set.seed(33)
   x <- c(rep("big", 900), sprintf("r%02d", sample.int(40, 100, TRUE)))
   y <- rbinom(1000, 1, ifelse(x == "big", 0.2, 0.6))
   res <- ob_categorical_dmiv(x, y, min_bins = 3, max_bins = 5)
-  catA_check(res, x, y, max_bins = 5, min_bins = 3)
+  catbin_check(res, x, y, max_bins = 5, min_bins = 3)
 })
 
 test_that("dmiv reaches max_bins on high-cardinality data", {
-  # 1,500 levels need 1,495 merges; merging used to stop at
-  # max_iterations = 1000 and return ~500 bins (and took O(k^3) time).
+  # 1,500 levels need 1,495 merges, more than max_iterations = 1000; the
+  # merges still reach max_bins.
   set.seed(34)
   x <- sprintf("z%04d", sample.int(1500, 15000, TRUE))
   y <- rbinom(15000, 1, 0.25)
   res <- ob_categorical_dmiv(x, y)
-  catA_check(res, x, y, max_bins = 5, min_bins = 3)
+  catbin_check(res, x, y, max_bins = 5, min_bins = 3)
   expect_true(res$converged)
   # A budget that runs out before the tolerance is met: still max_bins, but
   # reported as not converged. (Levels of distinct sizes, so consecutive
@@ -218,18 +220,18 @@ test_that("dmiv reaches max_bins on high-cardinality data", {
   x2 <- rep(lev, times = 20 + 3 * seq_along(lev))
   y2 <- rbinom(length(x2), 1, plogis(rnorm(80))[match(x2, lev)])
   res2 <- ob_categorical_dmiv(x2, y2, max_iterations = 3, convergence_threshold = 1e-12)
-  catA_check(res2, x2, y2, max_bins = 5, min_bins = 3)
+  catbin_check(res2, x2, y2, max_bins = 5, min_bins = 3)
   expect_false(res2$converged)
 })
 
 test_that("dmiv runs every divergence and WoE method", {
-  d <- catA_data(800, 15, 35)
+  d <- catbin_data(800, 15, 35)
   for (m in c("he", "kl", "tr", "klj", "sc", "js", "l1", "l2", "ln")) {
     for (bm in c("woe", "woe1")) {
       expect_silent(res <- ob_categorical_dmiv(d$x, d$y,
         divergence_method = m, bin_method = bm
       ))
-      catA_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
+      catbin_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
       expect_true(is.finite(res$total_divergence) || m == "sc")
     }
   }
@@ -241,9 +243,7 @@ test_that("dmiv runs every divergence and WoE method", {
 # dp: empty-string category, large bin_cutoff, optimality
 # ============================================================================
 test_that("dp keeps an empty-string category that starts a rare group", {
-  # The group label was built with `if (label.empty()) label = cat`, so an
-  # empty first category vanished from the label -- and from the counts.
-  # (55 of these 60 rows used to be reported.)
+  # An empty first category must stay in the group label and in the counts.
   x <- c(
     "L6", "L1", "", "L6", "L8", "L6", "L7", "L6", "L7", "L4", "L1",
     "L8", "L3", "L5", "L1", "L8", "L4", "L8", "L3", "L6", "L6", "L2",
@@ -262,17 +262,17 @@ test_that("dp keeps an empty-string category that starts a rare group", {
     min_bins = 3, max_bins = 8, bin_cutoff = 0.1,
     max_n_prebins = 30, monotonic_trend = "descending"
   )
-  catA_check(res, x, y, max_bins = 8, min_bins = 3)
+  catbin_check(res, x, y, max_bins = 8, min_bins = 3)
 })
 
-test_that("dp no longer fails when rare grouping leaves too few pre-bins", {
-  # One dominant level and nine 1% levels with bin_cutoff = 0.2 used to end
-  # in "Failed to find optimal binning with the given constraints."
+test_that("dp does not fail when rare grouping leaves too few pre-bins", {
+  # One dominant level and nine 1% levels with bin_cutoff = 0.2 must still
+  # produce a binning.
   set.seed(41)
   x <- c(rep("A", 910), rep(sprintf("r%d", 1:9), each = 10))
   y <- rbinom(1000, 1, ifelse(x == "A", 0.2, 0.5))
   expect_silent(res <- ob_categorical_dp(x, y, bin_cutoff = 0.2))
-  catA_check(res, x, y, max_bins = 5, min_bins = 3)
+  catbin_check(res, x, y, max_bins = 5, min_bins = 3)
 })
 
 test_that("dp returns the IV-optimal contiguous partition", {
@@ -290,8 +290,8 @@ test_that("dp returns the IV-optimal contiguous partition", {
   p <- as.numeric(pos[o])
   q <- as.numeric(cnt[o]) - p
   # Objective: IV with normalized Jeffreys smoothing (alpha = 0.5, K = number
-  # of bins of the partition), the estimator reported by the engine since the
-  # forensic audit (B-01). It is additive only for a fixed K.
+  # of bins of the partition), the estimator the engine reports. It is
+  # additive only for a fixed K.
   iv_seg <- function(i, j, k) {
     a <- (sum(p[i:j]) + 0.5) / (tp + 0.5 * k)
     b <- (sum(q[i:j]) + 0.5) / (tn + 0.5 * k)
@@ -320,12 +320,12 @@ test_that("dp does not discard partitions because of pure pre-bins", {
     1L, 1L, 0L, 0L, 1L
   )
   res <- ob_categorical_dp(x, y)
-  catA_check(res, x, y, max_bins = 5, min_bins = 3)
+  catbin_check(res, x, y, max_bins = 5, min_bins = 3)
   expect_gt(res$total_iv, 2)
-  # Five pure categories share event rate 0. Since the forensic audit (B-01)
-  # pure bins are valued at their smoothed (large) IV instead of 0, so the
-  # optimum groups all five of them and keeps L4 (rate 1/3) apart.
-  expect_setequal(catA_canon(res$bin), c("L1+L3+L5+L6+L8", "L4", "L2+L7"))
+  # Five pure categories share event rate 0. Pure bins are valued at their
+  # smoothed (large) IV, not 0, so the optimum groups all five of them and
+  # keeps L4 (rate 1/3) apart.
+  expect_setequal(catbin_canon(res$bin), c("L1+L3+L5+L6+L8", "L4", "L2+L7"))
 })
 
 test_that("dp result does not depend on the row order", {
@@ -338,7 +338,7 @@ test_that("dp result does not depend on the row order", {
   x <- rep(lev, n_per)
   y <- unlist(mapply(function(n, p) c(rep(1L, p), rep(0L, n - p)), n_per, pos_per))
   ref <- ob_categorical_dp(x, y)
-  catA_check(ref, x, y, max_bins = 5, min_bins = 3)
+  catbin_check(ref, x, y, max_bins = 5, min_bins = 3)
   for (s in 1:10) {
     set.seed(s)
     o <- sample(length(x))
@@ -373,14 +373,14 @@ test_that("dp orders one-bin-per-category results by the requested trend", {
 })
 
 test_that("dp validates its inputs", {
-  d <- catA_data(500, 8, 43)
+  d <- catbin_data(500, 8, 43)
   expect_error(ob_categorical_dp(d$x, d$y, max_n_prebins = 0), "max_n_prebins")
   y2 <- d$y
-  y2[length(y2)] <- 2L # after both classes were seen: used to be counted
+  y2[length(y2)] <- 2L # after both classes were seen: must still be rejected
   expect_error(ob_categorical_dp(d$x, y2), "only values 0 and 1")
   for (tr in c("ascending", "descending", "none")) {
     expect_silent(res <- ob_categorical_dp(d$x, d$y, monotonic_trend = tr))
-    catA_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
+    catbin_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
   }
 })
 
@@ -388,8 +388,8 @@ test_that("dp validates its inputs", {
 # fetb: Fisher's exact test p-value, rare categories, max_bins
 # ============================================================================
 test_that("fetb merges the adjacent pair with the highest Fisher p-value", {
-  # The criterion used to be the point probability of the observed table,
-  # which picked the other pair in both of these samples.
+  # The point probability of the observed table would pick the other pair in
+  # both of these samples.
   pick <- function(seed) {
     set.seed(seed)
     n <- c(A = sample(20:200, 1), B = sample(20:200, 1), C = sample(20:200, 1))
@@ -447,20 +447,20 @@ test_that("fetb agrees with fisher.test on random three-level samples", {
 })
 
 test_that("fetb keeps min_bins on high-cardinality data", {
-  # Every level below bin_cutoff used to be pooled into one bin: 1 bin, IV 0.
-  d <- catA_data(20000, 500, 51)
+  # Pooling every level below bin_cutoff into one bin would leave 1 bin, IV 0.
+  d <- catbin_data(20000, 500, 51)
   res <- ob_categorical_fetb(d$x, d$y)
-  catA_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
+  catbin_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
   expect_gt(sum(res$iv), 0)
   # A bin_cutoff so large that even the pools are too few.
   res2 <- ob_categorical_fetb(d$x, d$y, bin_cutoff = 0.6)
-  catA_check(res2, d$x, d$y, max_bins = 5, min_bins = 3)
+  catbin_check(res2, d$x, d$y, max_bins = 5, min_bins = 3)
 })
 
 test_that("fetb reaches max_bins even with a tiny iteration budget", {
-  d <- catA_data(5000, 30, 52, sd = 2)
+  d <- catbin_data(5000, 30, 52, sd = 2)
   res <- ob_categorical_fetb(d$x, d$y, bin_cutoff = 0.001, max_iterations = 3)
-  catA_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
+  catbin_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
   expect_false(res$converged)
   res2 <- ob_categorical_fetb(d$x, d$y, bin_cutoff = 0.001)
   expect_true(res2$converged)
@@ -468,14 +468,14 @@ test_that("fetb reaches max_bins even with a tiny iteration budget", {
 
 test_that("fetb returns non-decreasing WoE", {
   for (s in 1:10) {
-    d <- catA_data(3000, 20, 600 + s, sd = 1.5)
+    d <- catbin_data(3000, 20, 600 + s, sd = 1.5)
     res <- ob_categorical_fetb(d$x, d$y, bin_cutoff = 0.001, max_bins = 6)
     expect_false(is.unsorted(res$woe), info = paste("seed", s))
   }
 })
 
 test_that("fetb validates its inputs", {
-  d <- catA_data(300, 5, 53)
+  d <- catbin_data(300, 5, 53)
   y2 <- d$y
   y2[1] <- 2L
   expect_error(ob_categorical_fetb(d$x, y2), "binary")
@@ -493,9 +493,8 @@ test_that("fetb validates its inputs", {
 # ============================================================================
 test_that("gmb follows its documented greedy criterion", {
   # Reference: repeatedly merge the adjacent pair (event-rate order) whose
-  # merge leaves the highest total Bayesian-smoothed IV. Above 10 bins the
-  # scores used to be read from a position-keyed cache that went stale after
-  # every merge; 56 of 60 such samples disagreed with the reference.
+  # merge leaves the highest total Bayesian-smoothed IV, recomputed after every
+  # merge, also above 10 bins.
   gmb_ref <- function(x, y, max_bins) {
     tp <- sum(y)
     tn <- sum(1 - y)
@@ -532,18 +531,18 @@ test_that("gmb follows its documented greedy criterion", {
     vapply(strsplit(b, "%;%", fixed = TRUE), function(z) paste(sort(z), collapse = "|"), "")
   }
   for (s in 1:5) {
-    d <- catA_data(3000, 14, s, prefix = "g")
+    d <- catbin_data(3000, 14, s, prefix = "g")
     res <- ob_categorical_gmb(d$x, d$y, min_bins = 2, max_bins = 5, bin_cutoff = 0.01)
     expect_setequal(norm(res$bin), gmb_ref(d$x, d$y, 5))
   }
 })
 
 test_that("gmb keeps min_bins when every level is rare", {
-  d <- catA_data(20000, 500, 61)
+  d <- catbin_data(20000, 500, 61)
   res <- ob_categorical_gmb(d$x, d$y)
-  catA_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
+  catbin_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
   res2 <- ob_categorical_gmb(d$x, d$y, bin_cutoff = 0.6)
-  catA_check(res2, d$x, d$y, max_bins = 5, min_bins = 3)
+  catbin_check(res2, d$x, d$y, max_bins = 5, min_bins = 3)
 })
 
 test_that("gmb warns on degenerate classes and validates targets", {
@@ -570,16 +569,16 @@ test_that("ivb labels pooled rare categories with the caller's separator", {
   x <- c(sample(letters[1:6], 3000, TRUE), sample(sprintf("r%d", 1:10), 100, TRUE))
   y <- rbinom(length(x), 1, 0.3)
   res <- ob_categorical_ivb(x, y, bin_separator = "|")
-  catA_check(res, x, y, max_bins = 5, min_bins = 3, sep = "|")
+  catbin_check(res, x, y, max_bins = 5, min_bins = 3, sep = "|")
   expect_false(any(grepl("%;%", res$bin, fixed = TRUE)))
 })
 
 test_that("ivb keeps min_bins when every level is rare", {
-  d <- catA_data(20000, 500, 72)
+  d <- catbin_data(20000, 500, 72)
   res <- ob_categorical_ivb(d$x, d$y)
-  catA_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
+  catbin_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
   res2 <- ob_categorical_ivb(d$x, d$y, bin_cutoff = 0.6)
-  catA_check(res2, d$x, d$y, max_bins = 5, min_bins = 3)
+  catbin_check(res2, d$x, d$y, max_bins = 5, min_bins = 3)
 })
 
 test_that("ivb evaluates the full DP recurrence", {
@@ -616,9 +615,9 @@ test_that("ivb evaluates the full DP recurrence", {
 
 test_that("ivb monotonic repair never drops categories", {
   # A tiny all-positive level after a large high-rate level: after Bayesian
-  # smoothing its WoE falls below its neighbour's although its event rate is
-  # higher, so the repair runs. It used to erase the wrong boundary --
-  # sometimes the last one, and the final bin's categories vanished.
+  # smoothing its WoE falls below its neighbor's although its event rate is
+  # higher, so the repair runs; it must erase the right boundary and keep
+  # every category.
   x <- c(
     rep("low", 400), rep("mid1", 300), rep("mid2", 300), rep("high", 300),
     rep("top", 200), rep("tinytop", 2)
@@ -628,9 +627,9 @@ test_that("ivb monotonic repair never drops categories", {
     rep(1:0, c(150, 150)), rep(1:0, c(190, 10)), 1L, 1L
   )
   res <- ob_categorical_ivb(x, y, min_bins = 2, max_bins = 5, bin_cutoff = 0.001)
-  catA_check(res, x, y, max_bins = 5, min_bins = 2)
+  catbin_check(res, x, y, max_bins = 5, min_bins = 2)
   expect_false(is.unsorted(res$woe))
-  # Perfectly separating sample on which the old code lost level L15.
+  # Perfectly separating sample: level L15 must not be lost.
   x2 <- c(
     "L15", "L30", "L33", "L13", "L22", "L48", "L46", "L28", "L8",
     "L34", "L22", "L46", "L17", "L28", "L5", "L30", "L5", "L48",
@@ -644,11 +643,11 @@ test_that("ivb monotonic repair never drops categories", {
     min_bins = 2, max_bins = 4, bin_cutoff = 0.02,
     max_n_prebins = 10
   )
-  catA_check(res2, x2, y2, max_bins = 4, min_bins = 2)
+  catbin_check(res2, x2, y2, max_bins = 4, min_bins = 2)
 })
 
 test_that("ivb input handling", {
-  d <- catA_data(400, 6, 75)
+  d <- catbin_data(400, 6, 75)
   expect_error(ob_categorical_ivb(rep("a", 50), rbinom(50, 1, 0.5)), "at least 2 distinct")
   f <- factor(d$x)
   f[1:4] <- NA
@@ -678,15 +677,15 @@ test_that("ivb input handling", {
 # Input validation and remaining branches
 # ============================================================================
 test_that("catA algorithms reject invalid inputs with an error", {
-  d <- catA_data(300, 6, 81)
+  d <- catbin_data(300, 6, 81)
   x <- d$x
   y <- d$y
   y2 <- y
   y2[length(y2)] <- 2L
   yna <- y
   yna[1] <- NA
-  for (a in catA_algs) {
-    f <- catA_fn(a)
+  for (a in catbin_algs) {
+    f <- catbin_fn(a)
     if (a != "ivb") expect_error(f(x, y, min_bins = 4, max_bins = 3), info = a)
     expect_error(f(x, y, bin_cutoff = -0.1), info = a)
     expect_error(f(x, y2), info = a)
@@ -694,29 +693,29 @@ test_that("catA algorithms reject invalid inputs with an error", {
     if (a != "ivb") expect_error(f(x, yna), info = a)
   }
   for (a in c("cm", "dmiv", "dp")) {
-    f <- catA_fn(a)
+    f <- catbin_fn(a)
     expect_error(f(x, y, bin_cutoff = 1), info = a)
     expect_error(f(x, y, max_n_prebins = 1), info = a)
     expect_error(f(x, y, convergence_threshold = 0), info = a)
     expect_error(f(x, y, max_iterations = 0), info = a)
   }
   for (a in c("cm", "dp", "gmb", "ivb")) {
-    expect_error(catA_fn(a)(x, y, min_bins = 1), info = a)
+    expect_error(catbin_fn(a)(x, y, min_bins = 1), info = a)
   }
   expect_error(ob_categorical_dmiv(x, y, min_bins = 0))
   expect_error(ob_categorical_cm(x, y, chi_merge_threshold = 1))
   expect_error(ob_categorical_dp(x, y, monotonic_trend = "up"))
   expect_error(ob_categorical_gmb(x, y, max_n_prebins = 2))
   for (a in c("cm", "dmiv")) {
-    expect_error(catA_fn(a)(rep("a", 50), rbinom(50, 1, 0.5)), info = a)
+    expect_error(catbin_fn(a)(rep("a", 50), rbinom(50, 1, 0.5)), info = a)
   }
   xe <- x
   xe[1] <- ""
-  for (a in c("gmb", "ivb")) expect_error(catA_fn(a)(xe, y), "empty strings")
+  for (a in c("gmb", "ivb")) expect_error(catbin_fn(a)(xe, y), "empty strings")
 })
 
 test_that("internal entry points validate lengths and map NA categories", {
-  d <- catA_data(200, 5, 82)
+  d <- catbin_data(200, 5, 82)
   x <- d$x
   x[1:3] <- NA
   ns <- asNamespace("OptimalBinningWoE")
@@ -744,7 +743,7 @@ test_that("cm edge paths: few categories, iteration cap, tolerance", {
   res <- ob_categorical_cm(x, y) # min_bins 3 > 2 categories
   expect_length(res$bin, 2)
   expect_true(any(grepl("Adjusted min_bins", res$warnings)))
-  d <- catA_data(4000, 30, 84, sd = 2)
+  d <- catbin_data(4000, 30, 84, sd = 2)
   res2 <- ob_categorical_cm(d$x, d$y,
     bin_cutoff = 0.001, max_n_prebins = 40,
     max_bins = 25, min_bins = 2, max_iterations = 1, chi_merge_threshold = 0.001
@@ -755,7 +754,7 @@ test_that("cm edge paths: few categories, iteration cap, tolerance", {
     bin_cutoff = 0.001, max_n_prebins = 10,
     max_bins = 8, min_bins = 2, convergence_threshold = 10
   )
-  catA_check(res3, d$x, d$y, max_bins = 8, min_bins = 2)
+  catbin_check(res3, d$x, d$y, max_bins = 8, min_bins = 2)
 })
 
 test_that("dmiv edge paths: max_bins = 1 and pure categories", {
@@ -765,7 +764,7 @@ test_that("dmiv edge paths: max_bins = 1 and pure categories", {
   y[x == "c"] <- rbinom(sum(x == "c"), 1, 0.5)
   for (m in c("sc", "tr", "kl", "js", "he", "klj", "l1", "l2", "ln")) {
     expect_silent(res <- ob_categorical_dmiv(x, y, divergence_method = m))
-    catA_check(res, x, y, max_bins = 5, min_bins = 3)
+    catbin_check(res, x, y, max_bins = 5, min_bins = 3)
   }
   res1 <- ob_categorical_dmiv(x, y, min_bins = 1, max_bins = 1)
   expect_length(res1$bin, 1)
@@ -773,9 +772,9 @@ test_that("dmiv edge paths: max_bins = 1 and pure categories", {
 })
 
 test_that("dp limits pre-bins to max_n_prebins", {
-  d <- catA_data(5000, 25, 86)
+  d <- catbin_data(5000, 25, 86)
   res <- ob_categorical_dp(d$x, d$y, bin_cutoff = 0.001, max_n_prebins = 6)
-  catA_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
+  catbin_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
   # max_n_prebins below min_bins: every pre-bin becomes a bin
   res2 <- ob_categorical_dp(d$x, d$y, bin_cutoff = 0.001, max_n_prebins = 2)
   expect_length(res2$bin, 2)
@@ -791,7 +790,7 @@ test_that("fetb repairs WoE order around pure bins", {
   y <- rbinom(length(x), 1, runif(k)[match(x, lev)])
   mb <- sample(2:4, 1)
   res <- ob_categorical_fetb(x, y, min_bins = 2, max_bins = mb, bin_cutoff = 0.001)
-  catA_check(res, x, y, max_bins = mb, min_bins = 2)
+  catbin_check(res, x, y, max_bins = mb, min_bins = 2)
   expect_false(is.unsorted(res$woe))
 })
 
@@ -803,13 +802,13 @@ test_that("gmb scores bins whose smoothed IV is exactly zero", {
   y[x %in% c("q01", "q02")] <- 0L
   y[x %in% c("q11", "q12")] <- 1L
   res <- ob_categorical_gmb(x, y, bin_cutoff = 0.01)
-  catA_check(res, x, y, max_bins = 5, min_bins = 3)
+  catbin_check(res, x, y, max_bins = 5, min_bins = 3)
 })
 
 test_that("ivb large pre-bin sets and inverted bin limits", {
-  d <- catA_data(8000, 30, 87)
+  d <- catbin_data(8000, 30, 87)
   res <- ob_categorical_ivb(d$x, d$y, bin_cutoff = 0.001, max_n_prebins = 40)
-  catA_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
+  catbin_check(res, d$x, d$y, max_bins = 5, min_bins = 3)
   # max_bins < min_bins is corrected to max_bins = min_bins
   res2 <- ob_categorical_ivb(d$x, d$y, min_bins = 4, max_bins = 3, bin_cutoff = 0.001)
   expect_length(res2$bin, 4)

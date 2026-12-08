@@ -381,16 +381,12 @@ private:
       } else if (min_freq_idx == bins.size() - 1) {
         merge_bins(bins.size() - 2);
       } else {
-        // IV actually lost by each merge (audit D-12 / X-08): the change of
-        // the total IV over all bins (K bins before, K - 1 after). The former
-        // "loss" IV_a + IV_b never subtracted the IV of the merged bin, so the
-        // direction did not follow the documented "minimize IV loss". Both
-        // candidates end with the same K - 1, so comparing the totals after
-        // the merge is enough. The IV that decides is the empirical-Bayes IV
-        // (eb_iv_after_merge(), audit Section 15.5): with the raw smoothed IV
-        // a rare bin was joined so as to leave a few rows with an extreme
-        // observed rate on their own, which lost hold-out log-loss on small
-        // samples (n = 60).
+        // IV actually lost by each merge: the change of the total IV over all
+        // bins (K bins before, K - 1 after). Both candidates end with the same
+        // K - 1, so comparing the totals after the merge is enough. The IV
+        // that decides is the empirical-Bayes IV (eb_iv_after_merge()), so a
+        // rare bin is not joined so as to leave a few rows with an extreme
+        // observed rate on their own.
         const double iv_after_left = eb_iv_after_merge(min_freq_idx - 1);
         const double iv_after_right = eb_iv_after_merge(min_freq_idx);
         merge_bins(iv_after_left >= iv_after_right ? min_freq_idx - 1 : min_freq_idx);
@@ -401,7 +397,7 @@ private:
 
   /**
    * @brief Empirical-Bayes total IV (ob::eb_woe_iv(), kMobEbM pseudo-
-   * observations per bin, beta prior centred on the overall rate) of the
+   * observations per bin, beta prior centered on the overall rate) of the
    * partition in which bins i and i+1 are merged (K - 1 bins).
    *
    * Used only to DECIDE the side a rare bin joins; the reported WoE / IV keep
@@ -473,7 +469,7 @@ private:
       }
       if (i >= bins.size()) break;
 
-      // Would merging i-1 and i fix the violation with both neighbours?
+      // Would merging i-1 and i fix the violation with both neighbors?
       NumericalBin merged_bin = bins[i - 1];
       merged_bin.upper_bound = bins[i].upper_bound;
       merged_bin.count += bins[i].count;

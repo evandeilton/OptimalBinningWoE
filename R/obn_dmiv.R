@@ -1,14 +1,16 @@
 #' Optimal Binning using Metric Divergence Measures (Zeng, 2013)
 #'
 #' Performs supervised discretization of continuous numerical variables using the
-#' theoretical framework proposed by Zeng (2013). This method creates bins that
-#' maximize a specified divergence measure (e.g., Kullback-Leibler, Hellinger)
-#' between the distributions of positive and negative cases, effectively maximizing
-#' the Information Value (IV) or other discriminatory statistics.
+#' theoretical framework proposed by Zeng (2013). Starting from quantile
+#' pre-bins, it merges adjacent bins greedily, each time choosing the merge that
+#' keeps the largest total of a divergence measure (e.g., Kullback-Leibler,
+#' Hellinger) between the distributions of positive and negative cases. The
+#' search is not exact.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
-#'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit;
-#'   \code{-Inf}/\code{Inf} fall in the first/last bin.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}. Must have the same length as \code{feature}.
 #' @param min_bins Integer. The minimum number of bins to produce. Must be \eqn{\ge} 2.
@@ -28,12 +30,17 @@
 #'   \code{max_bins} (or \code{max_iterations} is exhausted). Defaults to 1e-6.
 #' @param max_iterations Integer. Safety limit for the maximum number of merging
 #'   iterations. Defaults to 1000.
-#' @param bin_method Character string specifying the formula for Weight of Evidence calculation:
+#' @param bin_method Character string specifying the formula of the returned
+#'   \code{woe}, with \eqn{b_i} events and \eqn{g_i} non-events in bin \eqn{i}
+#'   of \eqn{J}, and totals \eqn{B} and \eqn{G}:
 #'   \itemize{
-#'     \item \code{"woe"}: Standard definition \eqn{\ln((p_i/P) / (n_i/N))}.
-#'     \item \code{"woe1"}: Zeng's definition \eqn{\ln(p_i / n_i)} (direct log odds).
+#'     \item \code{"woe"} (default): standard WoE with Laplace smoothing,
+#'       \eqn{\ln\{[(b_i + 0.5)/(B + 0.5J)] / [(g_i + 0.5)/(G + 0.5J)]\}}.
+#'     \item \code{"woe1"}: Zeng's log odds \eqn{\ln[(b_i + 0.5)/(g_i + 0.5)]},
+#'       which differs from WoE by about \eqn{\ln(G/B)}.
 #'   }
-#'   Defaults to \code{"woe1"}.
+#'   Within one binning the two differ by a constant, so the choice changes
+#'   the returned \code{woe} but not the cut points or \code{iv}.
 #' @param divergence_method Character string specifying the divergence measure to maximize.
 #'   Available options:
 #'   \itemize{
@@ -82,7 +89,7 @@
 #'         isolated only if its purity is significant at the 5\% level under the
 #'         overall event rate \eqn{r_0}: \eqn{(1 - r_0)^n \le 0.05} for a bin of
 #'         \eqn{n} observations without events (\eqn{r_0^n \le 0.05} without
-#'         non-events). Otherwise it is merged with the neighbour whose merge keeps
+#'         non-events). Otherwise it is merged with the neighbor whose merge keeps
 #'         the larger total divergence, while more than \code{min_bins} bins remain.
 #'   \item \strong{Monotonicity:} If \code{is_monotonic = TRUE}, forces the WoE trend
 #'         to be monotonic by merging "violating" bins in the direction that
@@ -103,7 +110,8 @@
 #'
 #' @references
 #' Zeng, G. (2013). Metric Divergence Measures and Information Value in Credit Scoring.
-#' \emph{Journal of the Operational Research Society}, 64(5), 712-731.
+#' \emph{Journal of Mathematics}, 2013, Article ID 848271.
+#' \doi{10.1155/2013/848271}
 #'
 #' @examples
 #' # Example using the "he" (Hellinger) distance
@@ -122,12 +130,13 @@
 #' print(result$divergence)
 #' print(paste("Total Hellinger Distance:", round(result$total_divergence, 4)))
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_dmiv <- function(feature, target, min_bins = 3, max_bins = 5,
                               bin_cutoff = 0.05, max_n_prebins = 20,
                               is_monotonic = TRUE, convergence_threshold = 1e-6,
                               max_iterations = 1000,
-                              bin_method = c("woe1", "woe"),
+                              bin_method = c("woe", "woe1"),
                               divergence_method = c(
                                 "l2", "he", "kl", "tr", "klj",
                                 "sc", "js", "l1", "ln"
@@ -151,6 +160,11 @@ ob_numerical_dmiv <- function(feature, target, min_bins = 3, max_bins = 5,
   # match.arg ensures the user passes a valid string from the allowed list
   bin_method <- match.arg(bin_method)
   divergence_method <- match.arg(divergence_method)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_dmiv, environment(), "numerical"))
+  }
 
   # .Call Interface
   # C++ signature:

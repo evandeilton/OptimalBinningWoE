@@ -33,7 +33,7 @@ typically the development window and a later vintage.
 \details{
 \deqn{\mathrm{PSI} = \sum_i (p_i - q_i)\,\ln\frac{p_i}{q_i}}
 
-which is the same symmetrised Kullback-Leibler divergence that defines
+which is the same symmetrized Kullback-Leibler divergence that defines
 Information Value, applied to two vintages of one variable instead of to two
 classes of one sample. The conventional reading is \eqn{<0.10} stable,
 \eqn{0.10}–\eqn{0.25} worth watching, \eqn{>0.25} act.

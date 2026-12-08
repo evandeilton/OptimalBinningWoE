@@ -1,56 +1,53 @@
-# Permanent regression tests for the categorical-engine fixes of the forensic
-# audit, group G3 (audit/AUDITORIA_FORENSE_BINNING_CPP.md, Section 9.8).
-# Each test encodes the minimal failing scenario of a finding with its
-# expected result stated explicitly.
+# Merge rules of the categorical engines mob, dmiv, sab, sblp, gmb, mba and
+# sketch: bin_cutoff on rare categories, event-rate order, minimum evidence
+# and exact search. Each test uses a minimal scenario with its expected result.
 
 # Build a feature/target pair from per-category (count, events) pairs.
-g3_make <- function(spec) {
+catmerge_make <- function(spec) {
   x <- unlist(lapply(names(spec), function(k) rep(k, spec[[k]][1])))
   y <- unlist(lapply(names(spec), function(k) {
     c(rep(1, spec[[k]][2]), rep(0, spec[[k]][1] - spec[[k]][2]))
   }))
   list(x = x, y = y)
 }
-g3_cats <- function(label) strsplit(label, "%;%", fixed = TRUE)[[1]]
+catmerge_cats <- function(label) strsplit(label, "%;%", fixed = TRUE)[[1]]
 
-# ---- D-05: OBC_MOB ignores bin_cutoff when ncat <= max_bins -------------------
-test_that("D-05: ob_categorical_mob merges a rare category of a low-cardinality feature", {
-  # 4 categories and max_bins = 5: the baseline took the "one bin per
-  # category" branch and kept R (10 rows of 10 000, 0.1%) as its own bin.
-  d <- g3_make(list(A = c(4000, 400), B = c(3000, 600), C = c(2990, 900), R = c(10, 5)))
+# ---- ob_categorical_mob: bin_cutoff when ncat <= max_bins ----------------------
+test_that("ob_categorical_mob merges a rare category of a low-cardinality feature", {
+  # 4 categories and max_bins = 5: R (10 rows of 10 000, 0.1%) is below
+  # bin_cutoff and is merged even though every category could be its own bin.
+  d <- catmerge_make(list(A = c(4000, 400), B = c(3000, 600), C = c(2990, 900), R = c(10, 5)))
   r <- ob_categorical_mob(d$x, d$y, min_bins = 3, max_bins = 5, bin_cutoff = 0.05)
   expect_false("R" %in% r$bin)
   expect_equal(length(r$bin), 3L)
   expect_true(all(r$count / sum(r$count) >= 0.05))
   expect_equal(sum(r$count), 10000)
   # R (rate 0.5) joins the category with the closest event rate, C (0.30).
-  expect_true(any(vapply(r$bin, function(b) setequal(g3_cats(b), c("C", "R")), TRUE)))
+  expect_true(any(vapply(r$bin, function(b) setequal(catmerge_cats(b), c("C", "R")), TRUE)))
   # min_bins still wins: with min_bins = 4 nothing can be merged.
   r4 <- ob_categorical_mob(d$x, d$y, min_bins = 4, max_bins = 5, bin_cutoff = 0.05)
   expect_equal(length(r4$bin), 4L)
 })
 
-# ---- D-06: OBC_DMIV bin_cutoff was a dead parameter ----------------------------
-test_that("D-06: ob_categorical_dmiv applies bin_cutoff to rare categories", {
-  # r1 and r2 hold 0.5% of the rows each. The baseline ignored bin_cutoff
-  # (only < 5 rows were pooled, and only above max_n_prebins categories), so
-  # both stayed as separate bins whatever bin_cutoff said.
-  d <- g3_make(list(A = c(3000, 300), B = c(3000, 600), C = c(2000, 600),
+# ---- ob_categorical_dmiv: bin_cutoff and pre-binning ---------------------------
+test_that("ob_categorical_dmiv applies bin_cutoff to rare categories", {
+  # r1 and r2 hold 0.5% of the rows each, below bin_cutoff.
+  d <- catmerge_make(list(A = c(3000, 300), B = c(3000, 600), C = c(2000, 600),
                     D = c(1900, 800), r1 = c(50, 5), r2 = c(50, 40)))
   r <- ob_categorical_dmiv(d$x, d$y, min_bins = 2, max_bins = 6, bin_cutoff = 0.05)
   expect_false(any(r$bin %in% c("r1", "r2")))
   expect_true(all(r$count >= 0.05 * 10000))
   expect_equal(sum(r$count), 10000)
-  # Each rare category joins its event-rate neighbour: r1 (0.10) with A
+  # Each rare category joins its event-rate neighbor: r1 (0.10) with A
   # (0.10), r2 (0.80) with D (0.42), the highest-rate frequent category.
-  expect_true(any(vapply(r$bin, function(b) setequal(g3_cats(b), c("A", "r1")), TRUE)))
-  expect_true(any(vapply(r$bin, function(b) setequal(g3_cats(b), c("D", "r2")), TRUE)))
-  # bin_cutoff now matters: with a tiny cutoff both rare levels stay apart.
+  expect_true(any(vapply(r$bin, function(b) setequal(catmerge_cats(b), c("A", "r1")), TRUE)))
+  expect_true(any(vapply(r$bin, function(b) setequal(catmerge_cats(b), c("D", "r2")), TRUE)))
+  # With a tiny cutoff both rare levels stay apart.
   r0 <- ob_categorical_dmiv(d$x, d$y, min_bins = 2, max_bins = 6, bin_cutoff = 0.001)
   expect_true(all(c("r1", "r2") %in% r0$bin))
 })
 
-test_that("D-06: ob_categorical_dmiv bounds the bins entering the merge phase", {
+test_that("ob_categorical_dmiv bounds the bins entering the merge phase", {
   # 300 levels of 20 rows each (0.33% < bin_cutoff): pooled in rate order to
   # at most max_n_prebins bins before the divergence merges.
   set.seed(11)
@@ -63,9 +60,9 @@ test_that("D-06: ob_categorical_dmiv bounds the bins entering the merge phase", 
   expect_lte(r$iterations, 10L)   # <= max_n_prebins - min_bins merges remain
 })
 
-# ---- C-02 / C-03 / C-04: OBC_SAB is exact -------------------------------------
+# ---- ob_categorical_sab: exact search ------------------------------------------
 # All set partitions of 1..m into exactly k non-empty blocks (restricted growth).
-g3_set_partitions <- function(m, k) {
+catmerge_set_partitions <- function(m, k) {
   out <- list()
   rec <- function(a, i, mx) {
     if (i > m) {
@@ -82,7 +79,7 @@ g3_set_partitions <- function(m, k) {
   out
 }
 # SAB's reported estimator: Bayesian prior of strength 0.5 split by the base rate.
-g3_sab_iv <- function(pos, cnt, tp, tn) {
+catmerge_sab_iv <- function(pos, cnt, tp, tn) {
   w <- 0.5
   r <- tp / (tp + tn)
   p <- (pos + w * r) / (tp + w)
@@ -90,12 +87,10 @@ g3_sab_iv <- function(pos, cnt, tp, tn) {
   sum((p - q) * log(p / q))
 }
 
-# ---- B-02: OBC_SBLP's DP optimises the reported IV ------------------------------
-test_that("B-02: ob_categorical_sblp returns the best reported IV over K and cut points", {
-  # The DP normalised the smoothing by the number of categories in each
-  # segment (e - s) instead of the final K, ordered by a smoothed rate and only
-  # tried K = max_bins, so its partition was not the optimum of the reported
-  # IV in ~25% of small-sample cases. Brute force over every K in
+# ---- ob_categorical_sblp: the DP optimizes the reported IV ----------------------
+test_that("ob_categorical_sblp returns the best reported IV over K and cut points", {
+  # The DP normalizes the smoothing by the final K and tries every K, so its
+  # partition is the optimum of the reported IV. Brute force over every K in
   # [min_bins, max_bins] and every contiguous partition in exact rate order,
   # scored with the reported estimator (alpha, K).
   sblp_iv <- function(pos, neg, alpha = 0.5) {
@@ -129,12 +124,11 @@ test_that("B-02: ob_categorical_sblp returns the best reported IV over K and cut
   }
 })
 
-# ---- E-04: OBC_GMB pre-bin limitation ignores the event rate -------------------
-test_that("E-04: ob_categorical_gmb reduces pre-bins along the event-rate order", {
+# ---- ob_categorical_gmb: pre-bins follow the event rate ------------------------
+test_that("ob_categorical_gmb reduces pre-bins along the event-rate order", {
   # 60 equal-size categories, event rates linear from 2% to 60%. With
-  # max_n_prebins = 20 the baseline kept the 20 lowest-rate categories (stable
-  # sort by count) and folded the 40 others -- two thirds of the data -- into
-  # one bin: IV 0.605 against 0.791 for the 60 categories.
+  # max_n_prebins = 20 the pre-bins are runs in event-rate order, so no bin
+  # absorbs most of the data and the IV stays close to that of 60 categories.
   lv <- sprintf("c%02d", 1:60)
   ev <- round(seq(0.02, 0.60, length.out = 60) * 1000)
   x <- rep(lv, each = 1000)
@@ -147,21 +141,21 @@ test_that("E-04: ob_categorical_gmb reduces pre-bins along the event-rate order"
   dn <- (1000 - ev + a) / (sum(1000 - ev) + K * a)
   iv60 <- sum((dp - dn) * log(dp / dn))
   expect_gte(r$total_iv, 0.9 * iv60)
-  expect_lt(max(r$count), 30000)            # baseline: one bin of 41 000 rows
+  expect_lt(max(r$count), 30000)            # no bin holds half of the rows
   expect_equal(sum(r$count), 60000)
   # Every bin is a run of consecutive categories in event-rate order.
   for (b in r$bin) {
-    idx <- sort(match(g3_cats(b), lv))
+    idx <- sort(match(catmerge_cats(b), lv))
     expect_true(all(diff(idx) == 1L))
   }
 })
 
-# ---- E-03: bin_cutoff applies to observations, not to events -----------------
-test_that("E-03: a large low-risk category keeps its own bin (mba, sketch)", {
+# ---- mba, sketch: bin_cutoff applies to observations, not to events -----------
+test_that("a large low-risk category keeps its own bin (mba, sketch)", {
   # LOW holds 50% of the rows and 20 of the 1220 events (rate 0.2%). With
-  # bin_cutoff = 0.05 the baseline also demanded count_pos >= 0.05 * 1220 = 61
-  # and merged LOW, the most informative bin, with M1.
-  d <- g3_make(list(LOW = c(10000, 20), M1 = c(4000, 200),
+  # bin_cutoff = 0.05 it meets the row share, so LOW, the most informative
+  # bin, is not merged for having fewer than 0.05 * 1220 = 61 events.
+  d <- catmerge_make(list(LOW = c(10000, 20), M1 = c(4000, 200),
                     M2 = c(4000, 400), HI = c(2000, 600)))
   for (f in list(ob_categorical_mba, ob_categorical_sketch)) {
     r <- f(d$x, d$y, bin_cutoff = 0.05)
@@ -173,68 +167,64 @@ test_that("E-03: a large low-risk category keeps its own bin (mba, sketch)", {
 })
 
 
-# ---- E-03 follow-up: minimum evidence (empirical-Bayes order and merges) ------
-# Posterior-mean event rate under a beta prior centred on the overall rate with
+# ---- mba, sketch: minimum evidence (empirical-Bayes order and merges) ----------
+# Posterior-mean event rate under a beta prior centered on the overall rate with
 # m = 20 pseudo-observations (the constant of OBC_MBA / OBC_Sketch / OBC_SAB).
-g3_shrunk <- function(x, y, m = 20) {
+catmerge_shrunk <- function(x, y, m = 20) {
   r0 <- mean(y)
   (tapply(y, x, sum) + m * r0) / (tapply(y, x, length) + m)
 }
 
-test_that("E-03: a pure category joins its nearest neighbour when bins must be merged (mba, sketch)", {
+test_that("a pure category joins its nearest neighbor when bins must be merged (mba, sketch)", {
   # A has no event (10% of the rows). Reducing 4 bins to max_bins = 3, the
-  # held E-03 patch merged C and D (rates 0.30 and 0.63) because the pure bin
-  # looked too valuable to merge: hold-out log-loss +2.5% (MBA) and +5.3%
-  # (Sketch) over 20 seeds. (The baseline avoided it only because its events
-  # rule had already merged A.) Under the empirical-Bayes IV the cheapest
-  # merge is A with B (rate 0.057), which is also the maximum-likelihood one.
-  d <- g3_make(list(A = c(204, 0), B = c(653, 37), C = c(606, 180), D = c(637, 402)))
+  # raw IV would keep the pure bin and merge C and D (rates 0.30 and 0.63).
+  # Under the empirical-Bayes IV the cheapest merge is A with B (rate 0.057),
+  # which is also the maximum-likelihood one.
+  d <- catmerge_make(list(A = c(204, 0), B = c(653, 37), C = c(606, 180), D = c(637, 402)))
   for (f in list(ob_categorical_mba, ob_categorical_sketch)) {
     r <- f(d$x, d$y, min_bins = 2, max_bins = 3)
     expect_equal(length(r$bin), 3L)
-    expect_true(any(vapply(r$bin, function(b) setequal(g3_cats(b), c("A", "B")), TRUE)))
+    expect_true(any(vapply(r$bin, function(b) setequal(catmerge_cats(b), c("A", "B")), TRUE)))
     expect_true(all(c("C", "D") %in% r$bin))
   }
 })
 
-test_that("E-03: ob_categorical_mba bins are contiguous runs in the shrunk-rate order", {
-  # 200 sparse categories (about 10 rows each), the cat/k200_signal family of
-  # the audit harness. Ordering by the raw rate pooled the categories that had
-  # no event by chance (training rate 0.3%, hold-out rate 10%): +7% hold-out
-  # log-loss in 20/20 seeds once the undocumented events rule was removed.
+test_that("ob_categorical_mba bins are contiguous runs in the shrunk-rate order", {
+  # 200 sparse categories (about 10 rows each). Ordering by the raw rate would
+  # pool the categories that have no event by chance; the shrunk rate ranks a
+  # tiny category near the overall rate unless its data say otherwise.
   set.seed(2001)
   lv <- sprintf("c%03d", 1:200)
   x <- sample(lv, 2100, TRUE, prob = rexp(200))
   y <- rbinom(2100, 1, setNames(plogis(rnorm(200, -1.5, 1)), lv)[x])
   r <- ob_categorical_mba(x, y)
   expect_equal(sum(r$count), 2100)
-  s <- g3_shrunk(x, y)
-  rng <- t(vapply(r$bin, function(b) range(s[g3_cats(b)]), numeric(2)))
+  s <- catmerge_shrunk(x, y)
+  rng <- t(vapply(r$bin, function(b) range(s[catmerge_cats(b)]), numeric(2)))
   rng <- rng[order(rng[, 1]), , drop = FALSE]
   expect_true(all(rng[-1, 1] >= rng[-nrow(rng), 2]))
   # No bin is made only of categories without events.
   expect_true(all(r$count_pos > 0))
 })
 
-# ---- E-02: stale indices in OBC_Sketch::enforce_bin_cutoff ---------------------
-test_that("E-02: ob_categorical_sketch leaves no bin below bin_cutoff", {
+# ---- ob_categorical_sketch: bin_cutoff after merges ----------------------------
+test_that("ob_categorical_sketch leaves no bin below bin_cutoff", {
   # D (30 rows) and the pooled rare categories (10 rows) are both below the
-  # 5% cutoff (50 rows). D merged with the pool (the higher index), but the
-  # pending entry of the erased bin was not redirected to the merged bin, so
-  # a 40-row bin survived with 4 bins > min_bins = 3.
-  d <- g3_make(list(A = c(400, 40), B = c(300, 60), C = c(260, 78),
+  # 5% cutoff (50 rows); after D merges with the pool, the merged 40-row bin
+  # is still checked, so no bin below the cutoff survives while 4 > min_bins.
+  d <- catmerge_make(list(A = c(400, 40), B = c(300, 60), C = c(260, 78),
                     D = c(30, 15), r1 = c(5, 3), r2 = c(5, 2)))
   r <- ob_categorical_sketch(d$x, d$y, bin_cutoff = 0.05, min_bins = 3)
   expect_true(all(r$count >= ceiling(0.05 * length(d$x))) ||
                 length(r$bin) == 3L)
   expect_equal(sum(r$count), length(d$x))
-  expect_false(any(vapply(r$bin, function(b) setequal(g3_cats(b), c("D", "r1", "r2")), TRUE)))
+  expect_false(any(vapply(r$bin, function(b) setequal(catmerge_cats(b), c("D", "r1", "r2")), TRUE)))
 })
 
-# ---- C-02 / C-03 / C-04 (X-12): OBC_SAB is an exact DP, with minimum evidence --
+# ---- ob_categorical_sab: exact DP with minimum evidence ------------------------
 # Empirical-Bayes IV of a partition (ob::eb_woe_iv, m pseudo-observations per
 # bin, shares normalized over the K bins of the partition).
-g3_eb_iv <- function(pos, cnt, tp, tn, m = 20) {
+catmerge_eb_iv <- function(pos, cnt, tp, tn, m = 20) {
   K <- length(pos)
   r0 <- tp / (tp + tn)
   p <- (pos + m * r0) / (tp + K * m * r0)
@@ -242,13 +232,11 @@ g3_eb_iv <- function(pos, cnt, tp, tn, m = 20) {
   sum((p - q) * log(p / q))
 }
 
-test_that("C-02: ob_categorical_sab returns the exact optimum of its documented objective (brute force)", {
-  # The annealing stopped ~200 iterations after its last improvement and
-  # penalised arbitrary bin labels by -500; on few categories it was 2.6%
-  # below the optimum in 161/200 instances. The search is now exact: for each
-  # k in [min_bins, max_bins] the best contiguous partition of the categories
-  # in shrunk-rate order under the empirical-Bayes IV, then the k with the
-  # largest reported IV. Checked here against enumeration of all cut points.
+test_that("ob_categorical_sab returns the exact optimum of its documented objective (brute force)", {
+  # The search is exact: for each k in [min_bins, max_bins] the best
+  # contiguous partition of the categories in shrunk-rate order under the
+  # empirical-Bayes IV, then the k with the largest reported IV. Checked here
+  # against enumeration of all cut points.
   set.seed(7)
   for (rep in 1:4) {
     lv <- LETTERS[1:7]
@@ -261,7 +249,7 @@ test_that("C-02: ob_categorical_sab returns the exact optimum of its documented 
     cnt <- tapply(y, x, length)[lv]
     tp <- sum(y)
     tn <- length(y) - tp
-    o <- order(g3_shrunk(x, y)[lv], cnt)
+    o <- order(catmerge_shrunk(x, y)[lv], cnt)
     pos <- pos[o]
     cnt <- cnt[o]
     best <- -Inf
@@ -269,11 +257,11 @@ test_that("C-02: ob_categorical_sab returns the exact optimum of its documented 
       cuts <- combn(6, k - 1)
       val <- apply(cuts, 2, function(cc) {
         g <- findInterval(1:7, cc + 1) + 1
-        g3_eb_iv(tapply(pos, g, sum), tapply(cnt, g, sum), tp, tn)
+        catmerge_eb_iv(tapply(pos, g, sum), tapply(cnt, g, sum), tp, tn)
       })
       cc <- cuts[, which.max(val)]
       g <- findInterval(1:7, cc + 1) + 1
-      best <- max(best, g3_sab_iv(tapply(pos, g, sum), tapply(cnt, g, sum), tp, tn))
+      best <- max(best, catmerge_sab_iv(tapply(pos, g, sum), tapply(cnt, g, sum), tp, tn))
     }
     expect_equal(r$total_iv, best, tolerance = 1e-10)
     expect_true(r$converged)
@@ -281,7 +269,7 @@ test_that("C-02: ob_categorical_sab returns the exact optimum of its documented 
   }
 })
 
-test_that("C-02: ob_categorical_sab does not depend on set.seed() and keeps bin_cutoff", {
+test_that("ob_categorical_sab does not depend depend on set.seed() and keeps bin_cutoff", {
   set.seed(3)
   lv <- sprintf("c%02d", 1:40)
   x <- sample(lv, 4000, TRUE)
@@ -294,18 +282,16 @@ test_that("C-02: ob_categorical_sab does not depend on set.seed() and keeps bin_
   expect_true(all(r1$count / sum(r1$count) >= 0.05))
   expect_equal(sum(r1$count), 4000)
   # Bins are contiguous in the shrunk event rate: their ranges never overlap.
-  s <- g3_shrunk(x, y)
-  rng <- t(vapply(r1$bin, function(b) range(s[g3_cats(b)]), numeric(2)))
+  s <- catmerge_shrunk(x, y)
+  rng <- t(vapply(r1$bin, function(b) range(s[catmerge_cats(b)]), numeric(2)))
   rng <- rng[order(rng[, 1]), , drop = FALSE]
   expect_true(all(rng[-1, 1] >= rng[-nrow(rng), 2]))
 })
 
-test_that("X-12: ob_categorical_sab does not isolate sparse categories without events", {
-  # 200 sparse categories (about 10 rows each; cat/k200_signal of the audit
-  # harness). With the raw-rate order the exact DP isolated the categories
-  # that had no event by chance (a bin with 0 events among > 105 rows), which
-  # maximised training IV and raised the hold-out log-loss by 5-8% in 20/20
-  # seeds. In the shrunk-rate order a tiny category is ranked near the
+test_that("ob_categorical_sab does not isolate sparse categories without events", {
+  # 200 sparse categories (about 10 rows each). In raw-rate order the exact DP
+  # would isolate the categories that have no event by chance, maximizing
+  # training IV; in the shrunk-rate order a tiny category is ranked near the
   # overall rate unless its data say otherwise.
   set.seed(2001)
   lv <- sprintf("c%03d", 1:200)
@@ -316,5 +302,5 @@ test_that("X-12: ob_categorical_sab does not isolate sparse categories without e
   expect_true(all(r$count_pos > 0))
   expect_true(all(r$count / 2100 >= 0.05))
   zero <- names(which(tapply(y, x, sum) == 0))
-  for (b in r$bin) expect_false(all(g3_cats(b) %in% zero))
+  for (b in r$bin) expect_false(all(catmerge_cats(b) %in% zero))
 })

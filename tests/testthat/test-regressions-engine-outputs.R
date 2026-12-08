@@ -1,14 +1,12 @@
-# Regression tests for the defects found in the 2026-08 audit of 1.13.2.
-#
-# Every test here FAILS on the unfixed sources and passes after the
-# corresponding fix, so each one pins behaviour rather than merely exercising
-# it. The numbering matches the audit report.
+# Engine outputs that the R layer relies on: WoE and IV definitions,
+# `converged`, total_iv, max_bins, multiclass handling in obwoe_apply(), NA
+# handling in the scorecard helpers, numerical/categorical parity, scaling in
+# n, and conservation of observations. Each test pins a behavior with values,
+# not by merely exercising the code.
 
 # ---------------------------------------------------------------------------
-# FIX 1: ob_categorical_sketch passed (total_neg, total_pos) to helpers that
-# expect (total_pos, total_neg), so every WoE was computed against the wrong
-# marginal. Reproduced as max|woe - reference| = 2.7721 and total_iv = 10.4021
-# where the correct values are ~0.0001 and ~0.0043.
+# ob_categorical_sketch: WoE uses the class totals in (total_pos, total_neg)
+# order; on a random category the WoE is close to the reference and IV ~ 0.
 # ---------------------------------------------------------------------------
 test_that("sketch categorical WoE matches the reference definition", {
   set.seed(9)
@@ -26,16 +24,15 @@ test_that("sketch categorical WoE matches the reference definition", {
   tn <- sum(r$count_neg)
   ref <- log((r$count_pos / tp) / (r$count_neg / tn))
 
-  # The bug produced 2.7721 here; smoothing alone accounts for < 0.01.
+  # Smoothing alone accounts for < 0.01.
   expect_lt(max(abs(r$woe - ref)), 0.05)
-  # The bug produced 10.4021; the true IV of a random category is ~0.004.
+  # The true IV of a random category is ~0.004.
   expect_lt(sum(r$iv), 0.05)
 })
 
 # ---------------------------------------------------------------------------
-# FIX 2: ob_categorical_sab only inserted a positive_counts key when it saw a
-# positive target, but read the map with .at() at seven sites, so any category
-# with zero events aborted the fit with "unordered_map::at".
+# ob_categorical_sab: a category with zero events is a valid input and must
+# not abort the fit.
 # ---------------------------------------------------------------------------
 test_that("sab categorical handles a category with zero events", {
   set.seed(1)
@@ -57,8 +54,8 @@ test_that("sab categorical handles a category with zero events", {
 })
 
 # ---------------------------------------------------------------------------
-# FIX 3: both DMIV engines returned only `divergence`/`total_divergence`, so
-# obwoe()'s summary left total_iv as NA for every dmiv feature.
+# dmiv: both engines report `iv` and `total_iv` besides `divergence`, so
+# obwoe()'s summary has a total_iv for every dmiv feature.
 # ---------------------------------------------------------------------------
 test_that("dmiv reports iv and total_iv, consistent with an independent algorithm", {
   set.seed(31)
@@ -82,14 +79,13 @@ test_that("dmiv reports iv and total_iv, consistent with an independent algorith
   ))
   expect_equal(f$summary$total_iv, g$summary$total_iv, tolerance = 0.5)
 
-  # IV must NOT be derived from bin.woe: the default bin_method "woe1" is a
-  # log-odds offset from standard WoE by log(TP/TN), so a woe-derived IV would
-  # be badly wrong. Confirm the reported IV matches the counts instead.
+  # The engine IV comes from the smoothed class shares, not from its WoE,
+  # whose "woe1" variant is a log odds offset from WoE by log(TP/TN).
   res <- f$results$a
   k <- length(res$count_pos)
   dp <- (res$count_pos + 0.5) / (sum(res$count_pos) + 0.5 * k)
   dn <- (res$count_neg + 0.5) / (sum(res$count_neg) + 0.5 * k)
-  expect_equal(res$iv, (dp - dn) * log(dp / dn), tolerance = 1e-8)
+  expect_equal(res$iv_engine, (dp - dn) * log(dp / dn), tolerance = 1e-8)
 })
 
 test_that("categorical dmiv also reports total_iv", {
@@ -108,9 +104,8 @@ test_that("categorical dmiv also reports total_iv", {
 })
 
 # ---------------------------------------------------------------------------
-# FIX 4 and FIX 5: `converged` was effectively inverted in the numerical dmiv,
-# bb and ir engines -- ordinary well-binned features reported FALSE while only
-# degenerate ones reported TRUE.
+# `converged` is TRUE for ordinary, well-binned features in every numerical
+# engine.
 # ---------------------------------------------------------------------------
 test_that("numerical engines report converged for successful binnings", {
   set.seed(21)
@@ -139,8 +134,8 @@ test_that("numerical engines report converged for successful binnings", {
 })
 
 # ---------------------------------------------------------------------------
-# FIX 6: the same defect in six categorical engines, which broke out of their
-# merge loop (or took a fast path) without setting the flag.
+# The same holds for the categorical engines, including their early exits
+# and fast paths.
 # ---------------------------------------------------------------------------
 test_that("categorical engines report converged for successful binnings", {
   set.seed(5)
@@ -167,8 +162,8 @@ test_that("categorical engines report converged for successful binnings", {
 })
 
 # ---------------------------------------------------------------------------
-# FIX 7: obwoe_apply() silently applied only class 1's WoE for a multiclass
-# model, discarding the other classes -- no error, no warning.
+# obwoe_apply() refuses a multiclass model instead of applying one class's
+# WoE silently.
 # ---------------------------------------------------------------------------
 test_that("obwoe_apply refuses a multiclass model instead of returning class 1", {
   set.seed(31)
@@ -199,8 +194,8 @@ test_that("obwoe_apply still works for binary models", {
 })
 
 # ---------------------------------------------------------------------------
-# FIX 8: an all-NA total_iv column broke three consumers, each by letting
-# na.rm = TRUE turn "never measured" into 0.
+# An all-NA total_iv means "never measured": consumers report NA or fail
+# informatively instead of treating it as 0.
 # ---------------------------------------------------------------------------
 test_that("an all-NA total_iv is reported as NA, not as an IV of zero", {
   set.seed(31)
@@ -233,16 +228,16 @@ test_that("obwoe_gains and plot(type = 'iv') fail informatively on an all-NA IV"
   ))
   f$summary$total_iv <- NA_real_
 
-  # Was: "attempt to select less than one element in get1index"
+  # Informative error, not "attempt to select less than one element"
   expect_error(obwoe_gains(f), "finite Information Value")
 
-  # Was: "need finite 'xlim' values"
+  # Informative error, not "need finite 'xlim' values"
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off(), add = TRUE)
   expect_message(plot(f, type = "iv"), "No finite Information Value")
 })
 
-test_that("dmiv models are usable end to end now that they report IV", {
+test_that("dmiv models are usable end to end", {
   set.seed(31)
   n <- 5000
   y <- rbinom(n, 1, 0.2)
@@ -258,9 +253,8 @@ test_that("dmiv models are usable end to end now that they report IV", {
 })
 
 # ---------------------------------------------------------------------------
-# FIX 9: obwoe_scorecard() checked the development frame's target for NA but
-# not the validation samples', which failed deep inside .ob_score_metrics()
-# with "missing value where TRUE/FALSE needed".
+# obwoe_scorecard() checks every sample's target for NA and names the sample,
+# instead of failing deep inside .ob_score_metrics().
 # ---------------------------------------------------------------------------
 test_that("obwoe_scorecard names the sample whose target contains NA", {
   set.seed(41)
@@ -284,8 +278,7 @@ test_that("obwoe_scorecard names the sample whose target contains NA", {
 })
 
 # ---------------------------------------------------------------------------
-# FIX 10: .ob_cutoff_table() used sum() without na.rm inside if(), so an NA in
-# score or y raised "missing value where TRUE/FALSE needed".
+# .ob_cutoff_table() rejects an NA in score or target with a clear message.
 # ---------------------------------------------------------------------------
 test_that(".ob_cutoff_table rejects NA score or target with a clear message", {
   ct <- .ob_cutoff_table
@@ -306,9 +299,9 @@ test_that(".ob_cutoff_table rejects NA score or target with a clear message", {
 })
 
 # ---------------------------------------------------------------------------
-# FIX 11: mdlp (18 bins), gmb (11) and fetb (10) silently ignored max_bins = 5.
+# Every algorithm returns at most max_bins bins.
 # ---------------------------------------------------------------------------
-test_that("every algorithm honours max_bins", {
+test_that("every algorithm honors max_bins", {
   set.seed(21)
   n <- 20000
   y <- rbinom(n, 1, 0.2)
@@ -345,7 +338,7 @@ test_that("every algorithm honours max_bins", {
 })
 
 # ---------------------------------------------------------------------------
-# FIX 12
+# Degenerate inputs and reported totals
 # ---------------------------------------------------------------------------
 test_that("sketch numerical returns a bin label for a constant feature", {
   set.seed(1)
@@ -385,22 +378,21 @@ test_that("cm categorical exposes total_iv at top level", {
 
   expect_true(is.numeric(r$total_iv))
   expect_equal(length(r$total_iv), 1L)
-  # metadata is kept for backward compatibility
-  expect_equal(r$total_iv, r$metadata$total_iv)
+  expect_equal(r$total_iv, sum(r$iv), tolerance = 1e-12)
+  # The engine's own total, also kept in its metadata.
+  expect_equal(r$total_iv_engine, r$metadata$total_iv)
 })
 
 # ---------------------------------------------------------------------------
-# FIX 13: numerical vs categorical parity.
+# Numerical vs categorical parity.
 #
-# FIX 1 and the `converged` family were both cases of a defect fixed in one
-# engine and never replicated to its twin. This test is what stops that
-# recurring: for every algorithm with both variants, the reported WoE must
-# match the reference log((pos_i/TP)/(neg_i/TN)) within a smoothing tolerance,
-# on BOTH sides.
+# For every algorithm with both variants, the engine WoE must match the
+# reference log((pos_i/TP)/(neg_i/TN)) within a smoothing tolerance, on BOTH
+# sides, so a property of one variant cannot drift from its twin.
 #
-# dmiv is excluded deliberately: its default bin_method is "woe1", Zeng's
-# log-odds ln((pos+0.5)/(neg+0.5)), which is standard WoE offset by the
-# constant ln(TP/TN). It is checked against its own definition instead.
+# dmiv is excluded: its "woe1" variant, Zeng's log-odds ln((pos+0.5)/(neg+0.5)),
+# is standard WoE offset by the constant ln(TP/TN). It is checked against its
+# own definitions instead.
 # jedi_mwoe is excluded because it returns a bins x classes matrix, not a
 # vector, so there is no single WoE column to compare.
 # ---------------------------------------------------------------------------
@@ -430,7 +422,7 @@ test_that("numerical and categorical variants agree on the WoE definition", {
       ((res$count_pos + 0.5) / (sum(res$count_pos) + 0.5 * k)) /
         ((res$count_neg + 0.5) / (sum(res$count_neg) + 0.5 * k))
     )
-    max(abs(res$woe - ref))
+    max(abs(res$woe_engine - ref))
   }
 
   both <- obwoe_algorithms()
@@ -439,9 +431,8 @@ test_that("numerical and categorical variants agree on the WoE definition", {
 
   for (a in both) {
     for (tp in c("numerical", "categorical")) {
-      # The FIX 1 bug showed up as 2.7721 here; every correct engine is
-      # below 0.02, so 0.05 catches the defect with a wide margin while
-      # tolerating differing smoothing schemes.
+      # Every engine is below 0.02, while swapped class totals give about
+      # 2.8, so 0.05 separates the two while tolerating differing smoothing.
       expect_lt(max_dev(a, tp), 0.05)
     }
   }
@@ -455,36 +446,28 @@ test_that("dmiv matches its own woe1 definition on both variants", {
   cc <- sample(letters[1:8], n, TRUE)
   yc <- rbinom(n, 1, plogis(-1 + 0.9 * (cc %in% c("a", "b", "c"))))
 
-  for (tp in c("numerical", "categorical")) {
-    d <- if (tp == "numerical") {
-      data.frame(target = y, v = xc)
-    } else {
-      data.frame(target = yc, v = cc, stringsAsFactors = FALSE)
-    }
-    res <- suppressWarnings(suppressMessages(
-      obwoe(d, target = "target", feature = "v", algorithm = "dmiv")
-    ))$results$v
-
+  num_res <- ob_numerical_dmiv(xc, y, bin_method = "woe1")
+  cat_res <- ob_categorical_dmiv(cc, yc, bin_method = "woe1")
+  for (res in list(num_res, cat_res)) {
     # bin_method = "woe1": ln((pos + 0.5) / (neg + 0.5))
     expect_equal(
       res$woe,
       log((res$count_pos + 0.5) / (res$count_neg + 0.5)),
-      tolerance = 1e-6
+      tolerance = 1e-12
     )
   }
 })
 
 test_that("lpdb, ldb and udt scale linearly rather than quadratically", {
-  # OBN_LDB and OBN_LPDB each estimated the density with a naive O(n^2) double
-  # loop, and OBN_UDT rescanned every observation once per candidate split.
-  # Measured scaling was n^2.00, n^2.00 and n^2.30, which put a single
-  # 10^6-row variable at roughly 72 minutes and made all three unusable.
+  # LDB and LPDB estimate the density on a grid and UDT sweeps prefix totals,
+  # so all three are linear in n; a quadratic method would put a 10^6-row
+  # variable at over an hour.
   #
-  # A wall-clock budget is the only way to pin this: the defect is asymptotic,
-  # not a wrong value. At n = 50,000 the old code took 7-11 s per algorithm and
-  # the fixed code takes 0.01-0.02 s, so a two-second budget sits two orders of
-  # magnitude above the fix and five times below the defect. Skipped on CRAN,
-  # whose machines are deliberately slow and heavily shared.
+  # A wall-clock budget is the only way to pin this: the property is
+  # asymptotic, not a value. At n = 50,000 each algorithm takes 0.01-0.02 s,
+  # while a quadratic method takes several seconds, so a two-second budget
+  # separates the two by a wide margin. Skipped on CRAN, whose machines are
+  # deliberately slow and heavily shared.
   skip_on_cran()
 
   set.seed(11)
@@ -507,12 +490,10 @@ test_that("lpdb, ldb and udt scale linearly rather than quadratically", {
   }
 })
 
-test_that("the shared KDE keeps ldb and udt bit-identical to the double loop", {
-  # The udt fix is an exact rewrite -- information gain depends only on integer
-  # counts, so sweeping prefix totals reproduces the per-candidate rescan
-  # exactly. ldb's density feeds a local-minimum search that the grid estimator
-  # resolves identically at this size. Both were verified against a build of
-  # the previous revision; these values pin them so a future change to the
+test_that("the shared KDE and prefix sweeps pin the ldb and udt results", {
+  # Information gain depends only on integer counts, so udt's prefix sweep is
+  # exact; ldb's density feeds a local-minimum search that the grid estimator
+  # resolves exactly at this size. These values pin both so a change to the
   # shared estimator cannot move them silently.
   #
   # Unlike the scaling guard above this asserts values, not wall-clock time,
@@ -525,39 +506,30 @@ test_that("the shared KDE keeps ldb and udt bit-identical to the double loop", {
 
   udt <- suppressWarnings(suppressMessages(
     obwoe(d, target = "target", feature = "x", algorithm = "udt")))$results$x
-  # Forensic audit X-13 / C-01: udt pre-bins are now grown as a best-first
-  # tree (gain recomputed in each leaf, min_leaf = ceil(bin_cutoff * n))
-  # instead of the top root gains, which all sat next to one cut and left 3
-  # bins with IV 0.6877321502, and K is chosen by BIC in [min_bins, max_bins]
-  # (audit Section 15.5). The pinned values below are the new partition
-  # (7 bins, all >= 5% of the rows); the KDE guard for ldb is unchanged.
+  # udt pre-bins grow as a best-first tree (gain recomputed in each leaf,
+  # min_leaf = ceil(bin_cutoff * n)) and K is chosen by BIC in
+  # [min_bins, max_bins]: 7 bins, all >= 5% of the rows.
   expect_equal(length(udt$bin), 7L)
   expect_equal(sum(udt$iv), 0.9614803417, tolerance = 1e-8)
 
   ldb <- suppressWarnings(suppressMessages(
     obwoe(d, target = "target", feature = "x", algorithm = "ldb")))$results$x
   expect_equal(length(ldb$bin), 2L)
-  # Forensic audit E-06 (C-14, B-09): ldb's IV now uses the same smoothed
-  # shares as its WoE (it multiplied the raw shares by the smoothed WoE). The
-  # partition is unchanged; the IV of the same two bins was 0.6267022265.
+  # ldb's IV uses the same smoothed shares as its WoE.
   expect_equal(sum(ldb$iv), 0.6265942896, tolerance = 1e-8)
 })
 
 test_that("categorical engines represent every observation in their bins", {
-  # OBC_IVB and OBC_GMB reduced an over-large category set by resizing the bin
-  # vector, which dropped the excess categories outright instead of pooling
-  # them: their observations left the binning entirely. Nothing signalled it --
-  # no warning, error = FALSE, converged = TRUE -- so WoE and IV were reported
-  # for a subsample while claiming to describe the whole one.
+  # Reducing an over-large category set to max_n_prebins pools the excess
+  # categories, so every observation stays in the binning and WoE and IV
+  # describe the whole sample.
   #
-  # Default settings hide the defect, because bin_cutoff = 0.05 lets at most 20
-  # categories survive the rare-category merge and max_n_prebins is 20. A
-  # smaller cutoff makes it reachable: 60 levels at bin_cutoff = 0.005 lost
-  # 39,306 of 60,000 rows before the fix.
+  # Default settings rarely reach that path, because bin_cutoff = 0.05 lets at
+  # most 20 categories survive the rare-category merge and max_n_prebins is
+  # 20; 60 levels at bin_cutoff = 0.005 do reach it.
   #
-  # The invariant is checked for every categorical engine, not only the two
-  # that were wrong, because "the bins account for the sample" is a property
-  # the whole family has to satisfy.
+  # The invariant is checked for every categorical engine, because "the bins
+  # account for the sample" is a property the whole family has to satisfy.
   set.seed(4)
   n <- 60000L
   d <- data.frame(
@@ -588,25 +560,18 @@ test_that("categorical engines represent every observation in their bins", {
   }
 })
 
-test_that("categorical engines honour max_bins on a high-cardinality feature", {
-  # OBC_DMIV stopped merging as soon as the change in the best available merge
-  # divergence fell below convergence_threshold, and nothing re-imposed the
-  # cap afterwards. With many similarly sized categories the second-cheapest
-  # merge costs exactly what the cheapest one did, so the test fired on the
-  # second iteration and the fit returned L - 1 bins for an L-category
-  # feature: 59 bins for 60 levels, at max_bins = 3 and max_bins = 5 alike,
-  # reported as converged = TRUE with no warning.
+test_that("categorical engines honor max_bins on a high-cardinality feature", {
+  # With many similarly sized categories, successive merges cost exactly the
+  # same, so a convergence test on the change in merge cost fires early; the
+  # max_bins cap must hold regardless (60 levels, max_bins = 3 and 5).
   #
-  # "every algorithm honours max_bins" above already guards the same
-  # invariant, but only on a 12-level feature, where the divergences are far
-  # enough apart that the early exit never fires. The cardinality here is what
-  # makes exact ties between successive merge costs common, so it is the
-  # regime the defect lives in -- hence a second block rather than an edit to
-  # the first.
+  # "every algorithm honors max_bins" above guards the same invariant on a
+  # 12-level feature, where the merge costs are far apart; the cardinality
+  # here makes exact ties between successive merge costs common.
   #
   # The invariant is checked for every categorical engine and at two values of
-  # max_bins, not only for dmiv, because "the fit returns at most max_bins
-  # bins" is a property the whole family has to satisfy.
+  # max_bins, because "the fit returns at most max_bins bins" is a property
+  # the whole family has to satisfy.
   set.seed(4)
   n <- 60000L
   d <- data.frame(

@@ -18,10 +18,9 @@ ob_numerical_fast_mdlp(
 }
 \arguments{
 \item{feature}{A numeric vector representing the continuous predictor variable.
-Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
-fit silently, so the bin counts sum to the number of non-missing rows;
-\code{-Inf} and \code{+Inf} are kept as extreme values of the first and
-last bin and never become a cutpoint.}
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.}
 
 \item{target}{An integer vector of binary outcomes (0/1) corresponding to
 each observation in \code{feature}. Must have the same length as \code{feature}.
@@ -33,11 +32,11 @@ Defaults to 2.}
 \item{max_bins}{Integer. The maximum number of bins to produce. Must be \eqn{\ge}
 \code{min_bins}. Defaults to 5.}
 
-\item{bin_cutoff}{Numeric. Currently unused in this implementation (reserved for
-future versions). Defaults to 0.05.}
+\item{bin_cutoff}{Numeric. Accepted for interface compatibility and not used.
+Defaults to 0.05.}
 
-\item{max_n_prebins}{Integer. Currently unused in this implementation (reserved for
-future versions). Defaults to 100.}
+\item{max_n_prebins}{Integer. Accepted for interface compatibility and not
+used. Defaults to 100.}
 
 \item{convergence_threshold}{Numeric. The threshold for determining convergence
 during the iterative monotonicity enforcement process. Defaults to 1e-6.}
@@ -77,13 +76,13 @@ MDLP algorithm with modern monotonicity constraints.
 
 \strong{Algorithm Pipeline:}
 \enumerate{
-  \item \strong{Data Preparation:} Removes NA values and sorts the data by feature value.
+  \item \strong{Data Preparation:} Sorts the non-missing rows by feature value.
   \item \strong{MDLP Discretization (Fayyad & Irani, 1993):}
   \itemize{
     \item Recursively evaluates the binary splits of the sorted data. Only
           boundary points (cuts that do not fall between two values holding
           observations of a single, common class) are candidates: the
-          entropy-minimising cut is always one of them (Fayyad & Irani, 1992).
+          entropy-minimizing cut is always one of them (Fayyad & Irani, 1992).
     \item For each candidate split, calculates the Information Gain (IG).
     \item Applies the MDLP stopping criterion to the best split \eqn{T} of a
           set \eqn{S} into \eqn{S_1} and \eqn{S_2}:
@@ -107,8 +106,7 @@ MDLP algorithm with modern monotonicity constraints.
           target is not used to place them: they are splits the MDL test
           rejected). This completion is used only if, against the
           completion that ignores the target altogether (all splits
-          spread evenly over the distinct values, as up to version
-          1.14.1), it shortens the class-label code length
+          spread evenly over the distinct values), it shortens the class-label code length
           \eqn{N \cdot H(Y \mid \mathrm{bins})} by more than
           \eqn{\log_2(N - 1)} bits per kept MDL split, the cost of
           transmitting a cut position in the Fayyad-Irani two-part code;
@@ -133,6 +131,29 @@ MDLP algorithm with modern monotonicity constraints.
         \code{convergence_threshold} to determine when changes in WoE become negligible.
 }
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. The engines that report no \code{total_iv}
+(\code{ob_numerical_fast_mdlp}, \code{ob_numerical_fetb},
+\code{ob_numerical_jedi} and \code{ob_numerical_jedi_mwoe}) gain one, and
+their \code{total_iv_engine} is the sum of \code{iv_engine}. The engine's
+scalar summaries, such as \code{gini}, \code{ks}, \code{monotonic},
+\code{total_divergence} and \code{total_iv_corrected}, describe the
+non-missing rows only, while \code{total_iv} covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.
+}
+
 \examples{
 # Example: Standard usage with monotonicity
 set.seed(123)

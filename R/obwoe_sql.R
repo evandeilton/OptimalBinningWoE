@@ -7,42 +7,86 @@
 #' @description
 #' Per-dialect syntax facts needed to emit portable, exact SQL: the identifier
 #' quoting characters, whether backslashes act as escapes inside string
-#' literals, and the statement used to (re)create a view.
+#' literals, and the statement that (re)creates a view.
 #'
 #' @param dialect Character string naming the dialect.
 #'
-#' @return A list with \code{open}, \code{close}, \code{escape_backslash} and
-#'   \code{create_view}.
+#' @return A list with \code{open}, \code{close}, \code{escape_backslash},
+#'   \code{create_view}, \code{drop_view} (the view is dropped with
+#'   \code{DROP VIEW IF EXISTS} before \code{CREATE VIEW}, for dialects
+#'   without \code{CREATE OR REPLACE VIEW}), \code{string_type} (the type a column is cast
+#'   to for a comparison with a string literal), \code{double_exponent}
+#'   (numeric literals carry an exponent so they are read as DOUBLE),
+#'   \code{cast_levels} (categorical levels are compared as text) and
+#'   \code{trim_na} (the \code{'NA'} test ignores trailing blanks).
 #'
 #' @keywords internal
 .ob_sql_dialect <- function(dialect) {
-  switch(dialect,
+  d <- switch(dialect,
     "mysql" = ,
-    "mariadb" = list(
-      open = "`", close = "`", escape_backslash = TRUE,
-      create_view = "CREATE OR REPLACE VIEW"
-    ),
+    "mariadb" = ,
     "spark" = ,
     "hive" = ,
-    "databricks" = list(
-      open = "`", close = "`", escape_backslash = TRUE,
-      create_view = "CREATE OR REPLACE VIEW"
-    ),
-    "bigquery" = list(
-      open = "`", close = "`", escape_backslash = TRUE,
-      create_view = "CREATE OR REPLACE VIEW"
-    ),
-    "sqlserver" = list(
-      open = "[", close = "]", escape_backslash = FALSE,
-      create_view = "CREATE VIEW"
-    ),
+    "databricks" = ,
+    "bigquery" = list(open = "`", close = "`", escape_backslash = TRUE),
+    "sqlserver" = list(open = "[", close = "]", escape_backslash = FALSE),
     # ANSI default: double-quoted identifiers, backslash is an ordinary
     # character inside string literals.
-    list(
-      open = "\"", close = "\"", escape_backslash = FALSE,
-      create_view = "CREATE OR REPLACE VIEW"
-    )
+    list(open = "\"", close = "\"", escape_backslash = FALSE)
   )
+  # View (re)creation: SQL Server 2016 SP1+ has CREATE OR ALTER VIEW;
+  # SQLite and Hive have no OR REPLACE form, so the view is dropped first.
+  d$create_view <- switch(dialect,
+    "sqlite" = ,
+    "hive" = "CREATE VIEW",
+    "sqlserver" = "CREATE OR ALTER VIEW",
+    "CREATE OR REPLACE VIEW"
+  )
+  d$drop_view <- dialect %in% c("sqlite", "hive")
+  # String type for CAST(<col> AS <type>), so a column of any type compares
+  # with a string literal as text.
+  d$string_type <- switch(dialect,
+    "mysql" = ,
+    "mariadb" = "CHAR",
+    "spark" = ,
+    "hive" = ,
+    "databricks" = ,
+    "bigquery" = "STRING",
+    "sqlserver" = "NVARCHAR(MAX)",
+    "oracle" = "VARCHAR2(4000)",
+    "redshift" = "VARCHAR(MAX)",
+    "sqlite" = "TEXT",
+    "VARCHAR"
+  )
+  # DuckDB reads a decimal literal as DECIMAL, whose conversion to DOUBLE is
+  # not correctly rounded; a literal with an exponent is read as DOUBLE.
+  d$double_exponent <- identical(dialect, "duckdb")
+  # BigQuery does not compare an INT64 column with a STRING literal.
+  d$cast_levels <- identical(dialect, "bigquery")
+  # Oracle pads a CHAR(n) value with blanks, which survive the cast.
+  d$trim_na <- identical(dialect, "oracle")
+  d
+}
+
+
+# Statement head that (re)creates view `vn`: CREATE OR REPLACE where the
+# dialect has it, otherwise DROP VIEW IF EXISTS followed by CREATE VIEW.
+.ob_sql_view_head <- function(vn, d) {
+  head <- sprintf("%s %s AS\n", d$create_view, vn)
+  if (isTRUE(d$drop_view)) head <- paste0(sprintf("DROP VIEW IF EXISTS %s;\n", vn), head)
+  head
+}
+
+
+# Spaces before each WHEN line, from a non-negative whole number.
+.ob_sql_indent <- function(indent) {
+  if (!is.numeric(indent) || length(indent) != 1L || !is.finite(indent) ||
+    indent < 0 || indent != round(indent) || indent > 1000) {
+    stop("'indent' must be a single whole number between 0 and 1000.",
+      call. = FALSE
+    )
+  }
+  strrep(" ", as.integer(indent))
 }
 
 
@@ -174,18 +218,36 @@
 #'
 #' \code{as.numeric()} still has to agree before a candidate is accepted. It is
 #' not trusted to decide, but a literal R itself reads back as a different
-#' double would be a poor thing to write into an audit artifact, and on x86_64
+#' double would be a poor thing to write into a deployed artifact, and on x86_64
 #' its 80-bit division rounded down to 64 bits disagrees with the correctly
 #' rounded one about twice in every hundred thousand values.
+#'
+#' For a dialect with \code{double_exponent} (DuckDB) the literal gets the
+#' suffix \code{e0}: DuckDB reads a plain decimal as DECIMAL and converts it
+#' to the nearest DOUBLE only approximately, but reads a literal with an
+#' exponent as DOUBLE, correctly rounded.
 #'
 #' @param x Numeric vector.
 #' @param digits Optional integer. When supplied, values are written with that
 #'   many decimal places instead of at full precision.
+#' @param d Optional dialect list from \code{\link{.ob_sql_dialect}}.
 #'
 #' @return Character vector of SQL numeric literals.
 #'
 #' @keywords internal
-.ob_sql_num <- function(x, digits = NULL) {
+.ob_sql_num <- function(x, digits = NULL, d = NULL) {
+  out <- .ob_sql_num_plain(x, digits)
+  if (isTRUE(d$double_exponent)) {
+    # Finite values only: NULL stays NULL and +/-1e308 has its exponent.
+    plain <- out != "NULL" & !grepl("e", out, fixed = TRUE)
+    out[plain] <- paste0(out[plain], "e0")
+  }
+  out
+}
+
+
+# Decimal literal of .ob_sql_num() before any dialect suffix.
+.ob_sql_num_plain <- function(x, digits = NULL) {
   v <- as.numeric(x)
   out <- character(length(v))
   if (length(v) == 0L) {
@@ -212,7 +274,7 @@
 
   # Decimals needed for 17 significant digits. The exponent is read off the
   # rendering itself: log10() would be a guess that can be one out at a power
-  # of ten, and one digit short is a literal that no longer identifies the
+  # of ten, and one digit short is a literal that does not identify the
   # double.
   sci <- sprintf("%.16e", v[todo])
   full <- pmax(0L, 16L - as.integer(substring(sci, regexpr("e", sci) + 1L)))
@@ -238,7 +300,7 @@
 }
 
 
-#' @title Internal: Normalise Supported Inputs to a Binning Specification
+#' @title Internal: Normalize Supported Inputs to a Binning Specification
 #'
 #' @description
 #' Accepts an \code{"obwoe"} object, a prepped \code{"step_obwoe"} step, or a
@@ -248,21 +310,29 @@
 #' @param obj The input object.
 #'
 #' @return A named list; each element holds \code{type}, \code{bin},
-#'   \code{woe}, \code{cutpoints} and \code{error}.
+#'   \code{woe}, \code{iv}, \code{total_iv}, \code{cutpoints},
+#'   \code{is_na_bin}, \code{is_special_bin}, \code{special_value},
+#'   \code{other_label} and \code{error}.
 #'
 #' @keywords internal
 .ob_sql_spec <- function(obj) {
   if (inherits(obj, "obwoe")) {
-    out <- lapply(obj$results, function(r) {
+    summ_iv <- obj$summary$total_iv[match(names(obj$results), obj$summary$feature)]
+    out <- Map(function(r, siv) {
       list(
         type = r$type,
         bin = r$bin,
         woe = r$woe,
         iv = r$iv,
+        total_iv = .ob_total_iv(r, siv),
         cutpoints = r$cutpoints,
+        is_na_bin = r$is_na_bin,
+        is_special_bin = r$is_special_bin,
+        special_value = r$special_value,
+        other_label = r$other_label,
         error = if (!is.null(r$error)) as.character(r$error)[1L] else NULL
       )
-    })
+    }, obj$results, if (length(summ_iv)) summ_iv else list(NULL))
     names(out) <- names(obj$results)
     return(out)
   }
@@ -287,7 +357,10 @@
     out <- lapply(obj$binning_results, function(r) {
       list(
         type = r$type, bin = r$bin, woe = r$woe, iv = r$iv,
-        cutpoints = r$cutpoints, error = NULL
+        total_iv = .ob_total_iv(r), cutpoints = r$cutpoints,
+        is_na_bin = r$is_na_bin, is_special_bin = r$is_special_bin,
+        special_value = r$special_value,
+        other_label = r$other_label, error = NULL
       )
     })
     names(out) <- names(obj$binning_results)
@@ -307,7 +380,8 @@
 #' @param feature Feature name (unquoted).
 #' @param col Quoted column reference used inside the predicates.
 #' @param d Dialect list.
-#' @param values Character vector of THEN literals, one per bin.
+#' @param values Character vector of THEN literals, one per bin (numerical:
+#'   one per interval, in order).
 #' @param else_value Character scalar used by the ELSE branch.
 #' @param null_value Character scalar returned when the column is NULL.
 #' @param explicit_bounds Logical; emit fully qualified interval predicates.
@@ -315,17 +389,41 @@
 #' @param bin_separator Separator inside merged categorical bin labels.
 #' @param trim_categories Logical; strip surrounding whitespace from category
 #'   names after splitting a merged bin label.
+#' @param special_values Numeric codes of the special-value bins of a
+#'   numerical feature.
+#' @param special_then Character THEN literals of those bins.
 #'
 #' @return A character scalar holding the CASE expression.
 #'
 #' @keywords internal
 .ob_sql_case <- function(spec, feature, col, d, values, else_value, null_value,
                          explicit_bounds, indent, bin_separator,
-                         trim_categories = FALSE) {
+                         trim_categories = FALSE,
+                         special_values = numeric(0),
+                         special_then = character(0)) {
+  # A categorical result that flags its missing-value bin treats the level
+  # "NA" as missing, so that level gets the value of NULL. The column is cast
+  # to text: a numeric column would otherwise convert 'NA' to a number.
+  sp <- .ob_special_bins(spec, bin_separator)
+  cat_flagged <- sp$flagged && !identical(spec$type, "numerical")
   lines <- c("CASE")
   lines <- c(lines, sprintf("%sWHEN %s IS NULL THEN %s", indent, col, null_value))
+  if (cat_flagged) {
+    na_test <- sprintf("CAST(%s AS %s)", col, d$string_type)
+    if (isTRUE(d$trim_na)) na_test <- sprintf("RTRIM(%s)", na_test)
+    lines <- c(lines, sprintf(
+      "%sWHEN %s = %s THEN %s", indent, na_test, .ob_sql_str("NA", d), null_value
+    ))
+  }
 
   if (identical(spec$type, "numerical")) {
+    # Special codes, by exact equality, before any interval.
+    if (length(special_values) > 0L) {
+      lines <- c(lines, sprintf(
+        "%sWHEN %s = %s THEN %s", indent, col,
+        .ob_sql_num(special_values, d = d), special_then
+      ))
+    }
     cp <- spec$cutpoints
     cp <- if (is.null(cp)) numeric(0) else sort(unique(as.numeric(cp)))
     k <- length(values)
@@ -336,7 +434,7 @@
       ))
     }
 
-    lit <- .ob_sql_num(cp)
+    lit <- .ob_sql_num(cp, d = d)
 
     for (i in seq_len(k - 1L)) {
       pred <- if (explicit_bounds && i > 1L) {
@@ -367,6 +465,9 @@
   # still be matched exactly.
   parts <- .ob_split_categories(spec$bin, bin_separator)
   if (isTRUE(trim_categories)) parts <- lapply(parts, trimws)
+  if (cat_flagged && !is.na(sp$na)) parts[[sp$na]] <- character(0)
+  # Levels are strings; a dialect that does not coerce compares the column as text.
+  if (isTRUE(d$cast_levels)) col <- sprintf("CAST(%s AS %s)", col, d$string_type)
 
   for (i in seq_along(parts)) {
     cats <- parts[[i]]
@@ -390,13 +491,19 @@
 #' @description
 #' Translates a fitted binning into executable SQL so the Weight of Evidence
 #' transformation can be applied directly inside a database, with no round
-#' trip through R. Every optimised bin becomes one \code{WHEN} branch of a
+#' trip through R. Every optimized bin becomes one \code{WHEN} branch of a
 #' \code{CASE} expression, reproducing the interval and category assignments
-#' of \code{\link{obwoe_apply}} exactly.
+#' of \code{\link{obwoe_apply}} exactly. The package tests run the generated
+#' SQL in SQLite and DuckDB, and through a \code{CASE} interpreter written in
+#' R, and compare the result with \code{\link{obwoe_apply}}; the other
+#' dialects are checked on the emitted text. For a scorecard from
+#' \code{\link{obwoe_scorecard}} it returns the scoring SQL instead: the
+#' integer points of every model variable and their sum, the score.
 #'
 #' @param obj An object of class \code{"obwoe"} from \code{\link{obwoe}}, a
-#'   prepped \code{\link{step_obwoe}} step, or a prepped \pkg{recipes} recipe
-#'   containing one.
+#'   prepped \code{\link{step_obwoe}} step, a prepped \pkg{recipes} recipe
+#'   containing one, or an \code{"obwoe_scorecard"} from
+#'   \code{\link{obwoe_scorecard}} (see "Scorecards" in Details).
 #' @param table Character string naming the source table. May be qualified
 #'   (\code{"schema.table"}); each part is quoted independently. Required for
 #'   every \code{style} except \code{"case"}.
@@ -418,8 +525,12 @@
 #'       expressions, one per generated column, with no aliases.}
 #'     \item{\code{"cte"}}{The \code{SELECT} wrapped in a
 #'       \code{WITH ... AS (...)} common table expression.}
-#'     \item{\code{"view"}}{A \code{CREATE VIEW} statement built on the
-#'       \code{SELECT}.}
+#'     \item{\code{"view"}}{A statement that creates or replaces a view
+#'       built on the \code{SELECT}: \code{CREATE OR REPLACE VIEW};
+#'       \code{CREATE OR ALTER VIEW} on SQL Server (2016 SP1 and later);
+#'       \code{DROP VIEW IF EXISTS} followed by \code{CREATE VIEW} on SQLite
+#'       and Hive, which have no \code{OR REPLACE} form. The SQLite and Hive
+#'       text therefore holds two statements.}
 #'   }
 #' @param dialect Character string naming the target SQL dialect. One of
 #'   \code{"ansi"} (default), \code{"postgres"}, \code{"mysql"},
@@ -427,22 +538,28 @@
 #'   \code{"hive"}, \code{"databricks"}, \code{"bigquery"},
 #'   \code{"snowflake"}, \code{"redshift"}, \code{"duckdb"}, \code{"sqlite"}.
 #' @param view_name Character string naming the view or CTE. Defaults to
-#'   \code{"woe_transform"}.
+#'   \code{"woe_transform"}, or \code{"scorecard_points"} for a scorecard.
 #' @param keep_columns Character vector of extra columns to carry through
 #'   unchanged (identifiers, the target, partition keys). Default \code{NULL}.
 #' @param suffix_woe,suffix_bin Character strings appended to the feature name
 #'   to build the output column aliases. Defaults \code{"_woe"} and
 #'   \code{"_bin"}.
-#' @param na_value Numeric value returned for \code{NULL} inputs and for
-#'   categories unseen during training. Default \code{0}, matching the
-#'   \code{na_woe} default of \code{\link{obwoe_apply}}.
-#' @param null_to_na_bin Logical. When \code{TRUE} (default) and the training
-#'   data contained missing values that the binner folded into a bin under one
-#'   of \code{na_categories}, \code{NULL} inputs are routed to that bin's value
-#'   instead of \code{na_value}. \code{\link{obwoe_apply}} applies the same
-#'   rule to \code{NA} for categorical features as of 1.13.1, so the two stay
-#'   in agreement; keep this \code{TRUE} unless you have a specific reason to
-#'   diverge from the R-side behavior.
+#' @param na_value Numeric value returned for \code{NULL} inputs of a feature
+#'   without a missing-value bin. Default \code{0}, matching the
+#'   \code{na_woe} default of \code{\link{obwoe_apply}}. For a fitted object
+#'   without the \code{is_na_bin} column it is also returned for categories
+#'   unseen during training.
+#' @param unseen_value Numeric value returned for a category in no fitted
+#'   bin when the feature has no bin holding the pooled rare levels (see
+#'   \code{min_level_count} in \code{\link{control.obwoe}}); when that bin
+#'   exists, such categories get its value. Default \code{0}, matching the
+#'   \code{unseen_woe} default of \code{\link{obwoe_apply}}.
+#' @param null_to_na_bin Logical. When \code{TRUE} (default), \code{NULL}
+#'   inputs of a feature with a missing-value bin are routed to that bin's
+#'   value instead of \code{na_value}, as \code{\link{obwoe_apply}} does.
+#'   For a fitted object without the \code{is_na_bin} column, the
+#'   missing-value bin of a categorical feature is the first bin holding one
+#'   of \code{na_categories}.
 #' @param na_categories Character vector of tokens the binner uses to
 #'   represent missing categories. Default \code{c("NA", "Missing", "")},
 #'   matching \code{\link{ob_apply_woe_cat}}.
@@ -460,9 +577,9 @@
 #' @param quote_identifiers Character string: \code{"auto"} (default) quotes
 #'   only identifiers that need it, \code{"always"} quotes everything,
 #'   \code{"never"} emits bare names.
-#' @param indent Integer giving the number of spaces prefixed to each
-#'   \code{WHEN} line. Default \code{4}.
-#' @param comment Logical. Prepend an audit header with the package version,
+#' @param indent Whole number between 0 and 1000 giving the number of spaces
+#'   prefixed to each \code{WHEN} line. Default \code{4}.
+#' @param comment Logical. Prepend a provenance header with the package version,
 #'   the algorithm and the per-variable Information Value? Default \code{TRUE}.
 #' @param class_index Integer or \code{NULL} (default). For multinomial models
 #'   the WoE is a matrix; this selects which class column to export.
@@ -489,6 +606,34 @@
 #'   strip the class, or \code{cat()} to display it.
 #'
 #' @details
+#' \subsection{Scorecards}{
+#'
+#' For an \code{"obwoe_scorecard"} the statement selects one column
+#' \code{<variable>_points} per model variable, holding the integer points of
+#' the row's bin from \code{obj$points}, and their sum in the column
+#' \code{score}, computed in an outer \code{SELECT} over a subquery aliased
+#' \code{t}. The score equals \code{predict(obj, type = "card")} row by row;
+#' it differs from the unrounded \code{predict(obj, type = "score")} by at
+#' most half a point per variable. Bins, cut points, special codes and the
+#' missing-value and \code{"(other)"} bins follow the rules described below
+#' for the WoE transform; a value in no fitted bin scores the variable's
+#' \code{attr(obj$points, "points_na")}, the points of the scorecard's
+#' \code{na_woe}, as \code{predict()} does. The text is the one
+#' \code{\link{obwoe_report}} writes to its \code{11_SQL_Points} sheet.
+#'
+#' \code{table}, \code{style}, \code{dialect}, \code{view_name},
+#' \code{keep_columns}, \code{explicit_bounds}, \code{quote_identifiers},
+#' \code{indent}, \code{comment}, \code{trim_categories} and \code{file}
+#' apply as for a binning; \code{style = "case"} returns the per-variable
+#' points expressions, whose sum is the score. The other arguments
+#' (\code{features}, \code{output}, \code{suffix_woe}, \code{suffix_bin},
+#' \code{na_value}, \code{unseen_value}, \code{null_to_na_bin},
+#' \code{na_categories}, \code{digits}, \code{class_index},
+#' \code{bin_separator}) do not apply and are an error when supplied: the
+#' score uses every model variable, the points are integers, and the
+#' fallbacks and separator are read from the scorecard.
+#' }
+#'
 #' \subsection{Interval semantics}{
 #'
 #' Numerical bins are half-open on the right, the convention used throughout
@@ -508,7 +653,7 @@
 #' back from bin labels: label formatting varies between algorithms whereas
 #' \code{cutpoints} is the authoritative numeric boundary. Duplicated cut
 #' points are removed exactly as \code{\link{obwoe_apply}} removes them, and a
-#' variable whose de-duplicated cut points no longer match its bin count is
+#' variable whose de-duplicated cut points do not match its bin count is
 #' skipped with a warning rather than exported with a wrong mapping.
 #' }
 #'
@@ -519,7 +664,12 @@
 #' removed, so a value that is exact in binary still reads short. Rounding a
 #' boundary such as \code{4049.5} to fewer digits would silently move
 #' observations between bins, so exactness is the default; scientific notation
-#' is avoided because dialects differ on how they type such literals.
+#' is avoided because dialects differ on how they type such literals. The
+#' exception is DuckDB, which reads a plain decimal literal as DECIMAL and
+#' converts it to DOUBLE without correct rounding, enough to move a value
+#' equal to a cut point into the next bin: for \code{dialect = "duckdb"}
+#' every cut point and WoE literal carries the suffix \code{e0}
+#' (\code{0.225e0}), which DuckDB reads as the identical DOUBLE.
 #' }
 #'
 #' \subsection{NULL handling}{
@@ -527,12 +677,41 @@
 #' In SQL, \code{NULL <= 5} evaluates to \code{NULL}, not to \code{FALSE}, so
 #' a missing value matches no comparison branch and would silently fall
 #' through to \code{ELSE}. Every generated expression therefore opens with an
-#' explicit \code{WHEN <col> IS NULL} branch. Categorical binners represent
-#' training missings as the literal category \code{"NA"}; when
-#' \code{null_to_na_bin = TRUE} the \code{IS NULL} branch returns that bin's
-#' value, so database \code{NULL}s are scored the way missings were scored
-#' during fitting. The \code{ELSE} branch catches categories never seen in
-#' training and returns \code{na_value}.
+#' explicit \code{WHEN <col> IS NULL} branch. A feature fitted with missing
+#' values has a bin labeled \code{"NA"}; with \code{null_to_na_bin = TRUE}
+#' the \code{IS NULL} branch returns that bin's value, so database
+#' \code{NULL}s are scored the way missing values were scored during fitting.
+#' Only \code{NULL} is missing in the generated SQL. A floating-point
+#' \code{NaN} is missing for \code{\link{obwoe_apply}}, but in most databases
+#' it is a value rather than \code{NULL}, so the comparison branches assign it
+#' to an interval bin or to \code{ELSE}; it reaches the missing-value bin only
+#' where the database stores it as \code{NULL} (SQLite does). Convert
+#' \code{NaN} to \code{NULL} before scoring. For a categorical feature the
+#' string \code{'NA'} shares the \code{IS NULL} value; the column is cast to
+#' the dialect's string type for that comparison (\code{VARCHAR}; \code{CHAR}
+#' on MySQL and MariaDB; \code{STRING} on Spark, Hive, Databricks and
+#' BigQuery; \code{NVARCHAR(MAX)} on SQL Server; \code{VARCHAR2(4000)} on
+#' Oracle, inside \code{RTRIM()} so that a blank-padded \code{CHAR(n)} value
+#' matches; \code{VARCHAR(MAX)} on Redshift; \code{TEXT} on SQLite), so a
+#' numeric column holding category codes does not convert \code{'NA'} to a
+#' number. BigQuery does not compare an \code{INT64} column with a string
+#' literal at all, so there every category comparison casts the column to
+#' \code{STRING}. The
+#' \code{ELSE} branch of a categorical feature catches categories in no bin
+#' and returns the value of the bin holding the pooled rare levels, or
+#' \code{unseen_value} when there is none.
+#' }
+#'
+#' \subsection{Special values}{
+#'
+#' A numerical feature fitted with \code{control.obwoe(special_values = )}
+#' has one bin per special code present in the training data. Each becomes a
+#' \code{WHEN <col> = <value>} branch placed after the \code{IS NULL} branch
+#' and before the interval branches, so a row equal to a code is scored with
+#' its bin even when the code lies inside an interval or equals a cut point,
+#' as \code{\link{obwoe_apply}} scores it. The code is written as a numeric
+#' literal that reads back as the identical double (with the suffix
+#' \code{e0} for DuckDB, see "Numeric literals"), whatever \code{digits}.
 #' }
 #'
 #' \subsection{Escaping}{
@@ -599,6 +778,13 @@
 #'
 #' # Bare CASE expressions for embedding in an existing query
 #' obwoe_sql(model, style = "case")
+#'
+#' # Scoring SQL of a scorecard: points per variable and the total score
+#' sc <- obwoe_scorecard(df,
+#'   target = "target", seed = 1,
+#'   screening = list(iv_min = 0, require_monotonic = "none")
+#' )
+#' obwoe_sql(sc, table = "credit.applications", keep_columns = "target")
 #' }
 #'
 #' @export
@@ -617,6 +803,7 @@ obwoe_sql <- function(obj,
                       suffix_woe = "_woe",
                       suffix_bin = "_bin",
                       na_value = 0,
+                      unseen_value = 0,
                       null_to_na_bin = TRUE,
                       na_categories = c("NA", "Missing", ""),
                       explicit_bounds = TRUE,
@@ -628,10 +815,69 @@ obwoe_sql <- function(obj,
                       bin_separator = "%;%",
                       trim_categories = FALSE,
                       file = NULL) {
+  # Arguments a scorecard's points SQL does not use, flagged before
+  # match.arg() assigns to any of them.
+  unused <- c(
+    features = !missing(features), output = !missing(output),
+    suffix_woe = !missing(suffix_woe), suffix_bin = !missing(suffix_bin),
+    na_value = !missing(na_value), unseen_value = !missing(unseen_value),
+    null_to_na_bin = !missing(null_to_na_bin),
+    na_categories = !missing(na_categories), digits = !missing(digits),
+    class_index = !missing(class_index),
+    bin_separator = !missing(bin_separator)
+  )
   output <- match.arg(output)
   style <- match.arg(style)
   dialect <- match.arg(dialect)
   quote_identifiers <- match.arg(quote_identifiers)
+
+  # A scorecard gets its points SQL: every model variable, with the bins,
+  # points and fallbacks stored in the scorecard.
+  if (inherits(obj, "obwoe_scorecard")) {
+    if (any(unused)) {
+      stop(sprintf(
+        paste0(
+          "Argument(s) not used for an 'obwoe_scorecard': %s. Its SQL scores ",
+          "every model variable with the bins, points and fallbacks stored in ",
+          "the scorecard."
+        ),
+        paste(names(unused)[unused], collapse = ", ")
+      ), call. = FALSE)
+    }
+    if (is.null(obj$points)) {
+      stop("This scorecard has no points table, so it has no points SQL.",
+        call. = FALSE
+      )
+    }
+    if (!is.character(table) || length(table) != 1L || is.na(table)) {
+      stop("'table' must be a single character string.")
+    }
+    if (missing(view_name)) view_name <- "scorecard_points"
+    if (!is.character(view_name) || length(view_name) != 1L || is.na(view_name)) {
+      stop("'view_name' must be a single character string.")
+    }
+    if (!is.null(keep_columns) && !is.character(keep_columns)) {
+      stop("'keep_columns' must be NULL or a character vector.")
+    }
+    if (!is.logical(explicit_bounds) || length(explicit_bounds) != 1L ||
+      is.na(explicit_bounds)) {
+      stop("'explicit_bounds' must be a single logical value.")
+    }
+    if (!is.logical(trim_categories) || length(trim_categories) != 1L ||
+      is.na(trim_categories)) {
+      stop("'trim_categories' must be a single logical value.")
+    }
+    sql <- .ob_points_sql(obj,
+      table = table, dialect = dialect, keep_columns = keep_columns,
+      quote = quote_identifiers,
+      indent = .ob_sql_indent(indent),
+      explicit_bounds = explicit_bounds, trim_categories = trim_categories,
+      comment = comment, style = style, view_name = view_name
+    )
+    class(sql) <- c("obwoe_sql", "character")
+    if (!is.null(file)) writeLines(as.character(sql), file)
+    return(sql)
+  }
 
   # ------------------------------------------------------------------------ #
   # 1. Validation
@@ -644,6 +890,10 @@ obwoe_sql <- function(obj,
   }
   if (!is.numeric(na_value) || length(na_value) != 1L || is.na(na_value)) {
     stop("'na_value' must be a single non-missing number.")
+  }
+  if (!is.numeric(unseen_value) || length(unseen_value) != 1L ||
+    is.na(unseen_value)) {
+    stop("'unseen_value' must be a single non-missing number.")
   }
   if (!is.logical(explicit_bounds) || length(explicit_bounds) != 1L) {
     stop("'explicit_bounds' must be a single logical value.")
@@ -660,15 +910,14 @@ obwoe_sql <- function(obj,
       stop("'digits' must be NULL or a non-negative integer.")
     }
   }
-  indent_str <- strrep(" ", max(0L, as.integer(indent)))
+  indent_str <- .ob_sql_indent(indent)
 
   d <- .ob_sql_dialect(dialect)
   specs <- .ob_sql_spec(obj)
 
   # Unless the caller chose one, split grouped categories on the separator the
-  # model was fitted with (recorded by obwoe() since 1.13.2, and carried in a
-  # step's control list). Assuming "%;%" left every grouped category of a model
-  # fitted with another separator unmatched, i.e. scored at na_value.
+  # model was fitted with (recorded by obwoe() and carried in a step's control
+  # list); a wrong separator leaves grouped categories unmatched (na_value).
   if (missing(bin_separator)) {
     if (inherits(obj, "obwoe") || inherits(obj, "step_obwoe")) {
       bin_separator <- .ob_bin_separator(obj, default = bin_separator)
@@ -756,12 +1005,14 @@ obwoe_sql <- function(obj,
     woe <- as.numeric(woe)
 
     # Numerical features must have a cut-point vector consistent with the bins,
-    # not counting a trailing missing-value bin (see .ob_numeric_na_bin()),
-    # which the IS NULL branch serves instead of an interval.
+    # not counting the missing-value bin, which the IS NULL branch serves, and
+    # the special-value bins, which equality branches serve.
     num_na_idx <- NA_integer_
+    lay <- NULL
     if (identical(spec$type, "numerical")) {
-      num_na_idx <- .ob_numeric_na_bin(bins, spec$cutpoints)
-      k_int <- if (is.na(num_na_idx)) k else k - 1L
+      lay <- .ob_numeric_layout(spec)
+      num_na_idx <- lay$na
+      k_int <- length(lay$interval)
       cp <- spec$cutpoints
       cp <- if (is.null(cp)) numeric(0) else sort(unique(as.numeric(cp)))
       if (length(cp) + 1L != k_int) {
@@ -784,7 +1035,14 @@ obwoe_sql <- function(obj,
     # Value returned for NULL input: the missing bin when the binner created
     # one, the fallback otherwise.
     na_bin_idx <- NA_integer_
-    if (null_to_na_bin && !identical(spec$type, "numerical")) {
+    other_idx <- NA_integer_
+    sp <- .ob_special_bins(spec, bin_separator)
+    cat_flagged <- sp$flagged && !identical(spec$type, "numerical")
+    if (cat_flagged) {
+      # The flagged bins: missing values, and categories in no bin.
+      if (null_to_na_bin) na_bin_idx <- sp$na
+      other_idx <- sp$other
+    } else if (null_to_na_bin && !identical(spec$type, "numerical")) {
       parts <- .ob_split_categories(bins, bin_separator)
       if (isTRUE(trim_categories)) parts <- lapply(parts, trimws)
       hit <- which(vapply(parts, function(p) any(p %in% na_categories), logical(1)))
@@ -793,27 +1051,42 @@ obwoe_sql <- function(obj,
 
     make_expr <- function(kind) {
       vals <- switch(kind,
-        "woe" = .ob_sql_num(woe, digits),
+        "woe" = .ob_sql_num(woe, digits, d),
         "bin" = .ob_sql_str(bins, d),
         "index" = .ob_sql_num(seq_len(k))
       )
       fallback <- switch(kind,
-        "woe" = .ob_sql_num(na_value, digits),
+        "woe" = .ob_sql_num(na_value, digits, d),
         "bin" = "NULL",
         "index" = "NULL"
       )
       null_val <- if (!is.na(na_bin_idx)) vals[na_bin_idx] else fallback
+      else_val <- fallback
+      if (cat_flagged) {
+        else_val <- if (!is.na(other_idx)) {
+          vals[other_idx]
+        } else if (identical(kind, "woe")) {
+          .ob_sql_num(unseen_value, digits, d)
+        } else {
+          "NULL"
+        }
+      }
       case_vals <- vals
-      if (!is.na(num_na_idx)) {
-        case_vals <- vals[-num_na_idx]
-        if (null_to_na_bin) null_val <- vals[num_na_idx]
+      sp_vals <- numeric(0)
+      sp_then <- character(0)
+      if (!is.null(lay)) {
+        case_vals <- vals[lay$interval]
+        sp_vals <- lay$special_value
+        sp_then <- vals[lay$special]
+        if (!is.na(num_na_idx) && null_to_na_bin) null_val <- vals[num_na_idx]
       }
 
       .ob_sql_case(
         spec = spec, feature = feat, col = col, d = d,
-        values = case_vals, else_value = fallback, null_value = null_val,
+        values = case_vals, else_value = else_val, null_value = null_val,
         explicit_bounds = explicit_bounds, indent = indent_str,
-        bin_separator = bin_separator, trim_categories = trim_categories
+        bin_separator = bin_separator, trim_categories = trim_categories,
+        special_values = sp_vals, special_then = sp_then
       )
     }
 
@@ -829,7 +1102,8 @@ obwoe_sql <- function(obj,
 
     meta[[feat]] <- list(
       type = spec$type, n_bins = k,
-      iv = if (!is.null(spec$iv)) sum(as.numeric(spec$iv), na.rm = TRUE) else NA_real_
+      # The fitted total IV; NA (printed "-") when undefined or not stored.
+      iv = if (length(spec$total_iv) == 1L) as.numeric(spec$total_iv) else NA_real_
     )
   }
 
@@ -838,15 +1112,16 @@ obwoe_sql <- function(obj,
   }
 
   # ------------------------------------------------------------------------ #
-  # 3. Audit header
+  # 3. Provenance header
   # ------------------------------------------------------------------------ #
   header <- character(0)
   if (isTRUE(comment)) {
     alg <- if (inherits(obj, "obwoe")) {
       a <- obj$summary$algorithm
       paste(unique(a[!is.na(a)]), collapse = ", ")
-    } else if (!is.null(obj$algorithm)) {
-      obj$algorithm
+    } else if (!is.null(obj[["algorithm"]])) {
+      # Exact match, in case `algorithm` is absent.
+      obj[["algorithm"]]
     } else {
       "unknown"
     }
@@ -917,10 +1192,7 @@ obwoe_sql <- function(obj,
       .ob_sql_ident(view_name, d, quote_identifiers)
     ),
     "view" = paste0(
-      sprintf(
-        "%s %s AS\n", d$create_view,
-        .ob_sql_ident(view_name, d, quote_identifiers)
-      ),
+      .ob_sql_view_head(.ob_sql_ident(view_name, d, quote_identifiers), d),
       body
     )
   )
@@ -945,7 +1217,7 @@ obwoe_sql <- function(obj,
 #' R would print for a character vector.
 #'
 #' @param x An object of class \code{"obwoe_sql"}.
-#' @param ... Additional arguments (currently ignored).
+#' @param ... Ignored.
 #'
 #' @return Invisibly returns \code{x}.
 #'

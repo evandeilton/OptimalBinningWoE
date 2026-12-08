@@ -1,4 +1,4 @@
-#' @title Optimal Binning for Numerical Features Using Monotonic Binning via Linear Programming
+#' @title Greedy IV Merging with Monotonicity for Numerical Features (named mblp)
 #'
 #' @description
 #' Implements a greedy optimization algorithm for supervised discretization of
@@ -14,11 +14,10 @@
 #' of binning as a constrained optimization problem, but the implementation uses
 #' a deterministic greedy heuristic for computational efficiency.
 #'
-#' @param feature Numeric vector of feature values to be binned. Missing values (NA)
-#'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit
-#'   silently, so the bin counts sum to the number of non-missing rows. Infinite
-#'   values are legitimate extremes: they never become cutpoints and are counted
-#'   in the first (\code{-Inf}) or last (\code{+Inf}) bin.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
 #'   Must have the same length as \code{feature}. Missing values are not permitted (an error is raised).
 #' @param min_bins Minimum number of bins to generate (default: 3). Must be at least 2.
@@ -38,10 +37,10 @@
 #'     \item \code{-1}: Force decreasing monotonicity (WoE decreases with feature value).
 #'   }
 #' @param convergence_threshold Convergence threshold for iterative optimization
-#'   (default: 1e-6). Validated for compatibility but no longer used as a stopping
-#'   rule: stopping on a small change in total IV ended the loop before
-#'   monotonicity was enforced. The loop now stops when WoE is monotone or when
-#'   no merge is possible without going below \code{min_bins}.
+#'   (default: 1e-6). Validated but not used as a stopping rule: stopping on a
+#'   small change in total IV would end the loop before monotonicity is enforced.
+#'   The loop stops when WoE is monotone or when no merge is possible without
+#'   going below \code{min_bins}.
 #' @param max_iterations Maximum number of iterations for the optimization loop
 #'   (default: 1000). Prevents infinite loops in pathological cases.
 #'
@@ -63,7 +62,7 @@
 #'     (in the reported direction when one is fixed), checked on the reported WoE and on
 #'     the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}. When
 #'     monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}),
-#'     a warning is raised. Up to version 1.14.1 nothing signalled it.}
+#'     a warning is raised.}
 #'   \item{iterations}{Integer count of iterations performed during optimization.}
 #'   \item{total_iv}{Numeric scalar representing the total Information Value
 #'     (sum of all bin IVs).}
@@ -159,12 +158,12 @@
 #' \strong{Theoretical Foundations}
 #'
 #' \itemize{
-#'   \item \strong{Monotonicity Requirement}: Zeng (2014) proves that monotonic WoE
-#'     is a necessary condition for stable scorecards under data drift. Non-monotonic
+#'   \item \strong{Monotonicity Requirement}: Zeng (2014) gives a necessary
+#'     condition for a good binning algorithm in credit scoring. Non-monotonic
 #'     patterns often indicate overfitting to noise.
-#'   \item \strong{Greedy Optimization}: Unlike global optimizers (MILP), greedy
-#'     heuristics provide no optimality guarantees but achieve O(k²) complexity
-#'     per iteration versus exponential for exact methods.
+#'   \item \strong{Greedy Optimization}: Unlike an exact mixed-integer
+#'     formulation solved by a MILP solver, greedy merging provides no
+#'     optimality guarantee; it costs O(k²) per iteration.
 #'   \item \strong{Quantile Binning}: Ensures initial bins have approximately equal
 #'     sample sizes, reducing variance in WoE estimates (especially critical for
 #'     minority classes).
@@ -204,8 +203,8 @@
 #'   \item Zeng, G. (2014). "A Necessary Condition for a Good Binning Algorithm in
 #'     Credit Scoring". \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
 #'   \item Mironchyk, P., & Tchistiakov, V. (2017). "Monotone optimal binning
-#'     algorithm for credit risk modeling". \emph{Frontiers in Applied Mathematics
-#'     and Statistics}, 3, 2.
+#'     algorithm for credit risk modeling". Working paper.
+#'     \doi{10.13140/RG.2.2.31885.44003}
 #'   \item Belotti, P., Bonami, P., Fischetti, M., Lodi, A., Monaci, M.,
 #'     Nogales-Gómez, A., & Salvagnin, D. (2016). "On handling indicator constraints
 #'     in mixed integer programming". \emph{Computational Optimization and Applications},
@@ -294,6 +293,7 @@
 #' \code{\link{ob_numerical_ldb}} for density-based binning,
 #' \code{\link{ob_numerical_mdlp}} for entropy-based discretization with MDLP criterion.
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_mblp <- function(feature,
                               target,
@@ -356,6 +356,11 @@ ob_numerical_mblp <- function(feature,
   # Validate force_monotonic_direction
   if (!force_monotonic_direction %in% c(-1L, 0L, 1L)) {
     stop("force_monotonic_direction must be -1 (decreasing), 0 (auto), or 1 (increasing).")
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_mblp, environment(), "numerical"))
   }
 
   result <- .Call(

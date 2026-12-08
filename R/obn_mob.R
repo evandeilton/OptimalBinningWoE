@@ -1,23 +1,25 @@
 #' @title Optimal Binning for Numerical Features using Monotonic Optimal Binning
 #'
 #' @description
-#' Implements Monotonic Optimal Binning (MOB), a supervised discretization algorithm
-#' that enforces strict monotonicity in Weight of Evidence (WoE) values. MOB is
+#' Implements Monotonic Optimal Binning (MOB), a greedy supervised discretization
+#' algorithm that merges adjacent bins by Information Value loss and enforces
+#' monotonicity in Weight of Evidence (WoE) values; the search is not exact. MOB is
 #' designed for credit scoring and risk modeling applications where monotonicity is
 #' a \strong{regulatory requirement} or essential for model interpretability and
 #' stakeholder acceptance.
 #'
 #' Unlike heuristic methods that treat monotonicity as a post-processing step, MOB
-#' integrates monotonicity constraints into the core optimization loop, ensuring
-#' that the final binning satisfies: \eqn{\text{WoE}_1 \le \text{WoE}_2 \le \cdots \le \text{WoE}_k}
-#' (or the reverse for decreasing patterns).
+#' integrates monotonicity constraints into the merge loop, aiming for
+#' \eqn{\text{WoE}_1 \le \text{WoE}_2 \le \cdots \le \text{WoE}_k}
+#' (or the reverse for decreasing patterns); the monotonicity merges stop at
+#' \code{min_bins} and \code{max_iterations}, so a violation can remain.
 #'
-#' @param feature Numeric vector of feature values to be binned. Missing values (NA/NaN) are
-#'   dropped silently: those rows are counted in no bin and the counts add up to the
-#'   number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
-#'   in the first and last bin and never become cutpoints. A feature whose values are all
-#'   missing is an error. The
-#'   totals used for WoE, IV and \code{bin_cutoff} exclude the missing rows.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
+#'   The engine's totals for WoE, IV and \code{bin_cutoff} cover the
+#'   non-missing rows.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
 #'   Must have the same length as \code{feature}.
 #' @param min_bins Minimum number of bins to generate (default: 3). Must be at least 2.
@@ -33,8 +35,8 @@
 #'   Controls granularity of initial equal-frequency discretization. Must be at least
 #'   equal to \code{min_bins}.
 #' @param convergence_threshold Convergence threshold for iterative optimization
-#'   (default: 1e-6). Reserved for future extensions; current implementation uses
-#'   \code{max_iterations} as the primary stopping criterion.
+#'   (default: 1e-6). Must be positive; accepted for interface compatibility and
+#'   not used: \code{max_iterations} is the stopping limit.
 #' @param max_iterations Maximum number of iterations for bin merging and monotonicity
 #'   enforcement (default: 1000). Prevents infinite loops in pathological cases. When
 #'   the limit is reached with merges still pending, \code{converged} is \code{FALSE}.
@@ -99,8 +101,6 @@
 #' shrunk towards the overall rate by a beta prior worth 50 pseudo-observations, so
 #' a few rows with an extreme observed rate are not kept apart on weak evidence.
 #' The shrinkage only decides the direction; reported WoE and IV are unchanged.
-#' (Up to version 1.14.1 the loss was \eqn{\text{IV}_i + \text{IV}_{i+d}}, which
-#' never subtracted the IV of the merged bin.)
 #'
 #' Merging continues until all bins meet the frequency threshold or \code{min_bins}
 #' is reached.
@@ -130,8 +130,8 @@
 #'
 #' \deqn{\text{should\_increase} = \begin{cases} \text{TRUE} & \text{if } \#\{\text{WoE}_i > \text{WoE}_{i-1}\} \ge \#\{\text{WoE}_i < \text{WoE}_{i-1}\} \\ \text{FALSE} & \text{otherwise} \end{cases}}
 #'
-#' (Earlier versions used the first two bins only, \eqn{\text{WoE}_1 \ge \text{WoE}_0},
-#' which let sampling noise in the two lowest pre-bins reverse the direction.)
+#' A vote over all adjacent pairs keeps sampling noise in the two lowest pre-bins
+#' from reversing the direction.
 #'
 #' For each bin \eqn{i} from 1 to \eqn{k-1}, violations are detected as:
 #'
@@ -169,23 +169,24 @@
 #' \strong{Theoretical Foundations}
 #'
 #' \itemize{
-#'   \item \strong{Monotonicity as Stability Criterion}: Zeng (2014) proves that
-#'     non-monotonic WoE patterns are unstable under population drift, leading to
-#'     unreliable predictions when the data distribution shifts.
-#'   \item \strong{Regulatory Compliance}: Basel II/III validation requirements
-#'     (BCBS, 2005) explicitly require monotonic relationships between risk drivers
-#'     and probability of default for IRB models.
-#'   \item \strong{Information Preservation}: While enforcing monotonicity reduces
-#'     model flexibility, Mironchyk & Tchistiakov (2017) demonstrate that the IV
-#'     loss is typically < 5\% compared to unconstrained binning for real credit
-#'     portfolios.
+#'   \item \strong{Monotonicity as a Binning Criterion}: Zeng (2014) gives a
+#'     necessary condition for a good binning algorithm in credit scoring, and
+#'     a monotone WoE pattern is easier to explain and defend than one that
+#'     changes direction.
+#'   \item \strong{Model Validation}: a monotone relationship between a risk
+#'     driver and the default rate is easy to justify when a rating system is
+#'     validated (BCBS, 2005, discusses the validation of internal rating
+#'     systems).
+#'   \item \strong{Information Preservation}: Enforcing monotonicity reduces
+#'     model flexibility; the IV lost against an unconstrained binning depends
+#'     on the data and can be measured by fitting both.
 #' }
 #'
 #' \strong{Comparison with Related Methods}
 #'
 #' \tabular{llll}{
 #'   \strong{Method} \tab \strong{Monotonicity} \tab \strong{Enforcement} \tab \strong{Use Case} \cr
-#'   MOB \tab Guaranteed \tab During optimization \tab Regulatory scorecards \cr
+#'   MOB \tab Enforced (down to min_bins) \tab During optimization \tab Regulatory scorecards \cr
 #'   MBLP \tab Target \tab Iterative post-process \tab General credit models \cr
 #'   MDLP \tab Optional \tab Post-hoc merging \tab Exploratory analysis \cr
 #'   LDB \tab Optional \tab Post-hoc merging \tab Research/prototyping \cr
@@ -211,8 +212,7 @@
 #' @references
 #' \itemize{
 #'   \item Mironchyk, P., & Tchistiakov, V. (2017). "Monotone optimal binning algorithm
-#'     for credit risk modeling". \emph{Frontiers in Applied Mathematics and Statistics},
-#'     3, 2.
+#'     for credit risk modeling". Working paper. \doi{10.13140/RG.2.2.31885.44003}
 #'   \item Zeng, G. (2014). "A Necessary Condition for a Good Binning Algorithm in
 #'     Credit Scoring". \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
 #'   \item Thomas, L. C., Edelman, D. B., & Crook, J. N. (2002). \emph{Credit Scoring
@@ -283,7 +283,7 @@
 #' plot(result$woe,
 #'   type = "b", col = "darkgreen", pch = 19, lwd = 2,
 #'   xlab = "Bin", ylab = "WoE",
-#'   main = "Guaranteed Monotonic WoE"
+#'   main = "Monotonic WoE"
 #' )
 #' grid()
 #'
@@ -307,6 +307,7 @@
 #' \code{\link{ob_numerical_mdlp}} for information-theoretic binning without monotonicity
 #' constraints.
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_mob <- function(feature,
                              target,
@@ -363,6 +364,11 @@ ob_numerical_mob <- function(feature,
 
   if (laplace_smoothing < 0) {
     stop("laplace_smoothing must be non-negative.")
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_mob, environment(), "numerical"))
   }
 
   result <- .Call(

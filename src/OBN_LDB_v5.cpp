@@ -152,11 +152,8 @@ private:
    * @return IV contribution
    */
   double calculateIV(double woe, int pos, int neg, double total_pos, double total_neg) const {
-    // Audit E-06 / C-14 / B-09 (theme T3): the IV used the RAW shares
-    // pos/total_pos - neg/total_neg times the SMOOTHED WoE, so a bin could get a
-    // negative IV (e.g. a bin without events whose smoothed WoE is positive).
-    // The same smoothed shares now enter WoE and IV, IV = (p - q) * ln(p / q) >=
-    // 0; the WoE estimator is unchanged.
+    // The same smoothed shares enter WoE and IV, so IV = (p - q) * ln(p / q) >= 0
+    // for every bin, including a bin without events.
     // Same shares, smoothing and floor as calculateWOE().
     const double num_bins = static_cast<double>(bin_edges.size() - 1);
     const double epsilon = 1e-14;
@@ -203,11 +200,9 @@ private:
     event_rates[bin_idx1] = (counts[bin_idx1] > 0) ?
     static_cast<double>(count_pos[bin_idx1]) / counts[bin_idx1] : 0.0;
 
-    // Recalculate WoE and IV for EVERY bin, not just the merged one. The
-    // Laplace denominators depend on the bin count K, so after a merge the
-    // untouched bins still carried the smoothing of the previous K: the
-    // returned WoE mixed several K values (none of them the final one), and
-    // the monotonicity test compared WoE values computed on different scales.
+    // Recalculate WoE and IV for EVERY bin, not just the merged one: the
+    // Laplace denominators depend on the bin count K, so all bins must use
+    // the post-merge K.
     refresh_woe_iv();
   }
 
@@ -303,7 +298,7 @@ private:
   /**
    * Midpoint of two finite values that does not overflow: (a + b) / 2 is
    * exact-halving of the rounded sum, so it is kept whenever it is finite
-   * (bit-identical to the former expression) and a/2 + b/2 is used only when
+   * and a/2 + b/2 is used only when
    * a + b overflows, e.g. for values near +/-1e308.
    */
   static double safe_midpoint(double a, double b) {
@@ -341,7 +336,7 @@ private:
       create_bin_labels();
       converged = true;
       iterations_run = 0;
-      // This path returned total_iv = 0 whatever the bins' IV was.
+      // The total IV is the sum of the bins' IV on this path too.
       total_iv = std::accumulate(iv_values.begin(), iv_values.end(), 0.0);
       return true;
     }
@@ -363,7 +358,7 @@ private:
       create_bin_labels();
       converged = true;
       iterations_run = 0;
-      // This path returned total_iv = 0 whatever the bins' IV was.
+      // The total IV is the sum of the bins' IV on this path too.
       total_iv = std::accumulate(iv_values.begin(), iv_values.end(), 0.0);
       return true;
     }
@@ -421,15 +416,14 @@ private:
 
     // Values near +/-DBL_MAX overflow the range or the moments. The grid
     // estimator then divides by an infinite spacing and casts NaN to an
-    // index, which is undefined behaviour. There is no usable density in
+    // index, which is undefined behavior. There is no usable density in
     // that case; a flat one makes the caller fall back to quantile cuts.
     if (!std::isfinite(range) || !std::isfinite(h) || !(h > 0.0)) {
       return density;
     }
     
     // Kernel density estimation, by linear binning on a grid rather than by
-    // evaluating every point against every other one. The double loop this
-    // replaces measured n^2.00 and was the entire cost of the algorithm.
+    // evaluating every point against every other one, which costs O(n^2).
     density = gaussian_kde_sorted(sorted_values, h);
     
     return density;
@@ -479,9 +473,7 @@ public:
 
     validate_inputs();
 
-    // Finite feature values, sorted once. The pre-binning used to filter and
-    // sort the whole feature a second time, and a matching target vector was
-    // built here and never read.
+    // Finite feature values, sorted once and reused by the pre-binning.
     std::vector<double> sorted_feature;
     sorted_feature.reserve(feature.size());
     for (size_t i = 0; i < feature.size(); ++i) {
@@ -608,11 +600,10 @@ void OBN_LDB::compute_prebins(const std::vector<double>& valid_feature) {
     //
     // The search runs over DISTINCT values (first occurrence of each run of
     // ties). Tied observations share one density value, so on the raw sorted
-    // vector a strict minimum could only ever sit on a value that occurs
-    // once: any feature with repeated values (integers, rounded amounts) got
-    // no density-based cut at all and fell through to the min_bins quantile
-    // cuts. Without ties the distinct values are the observations and this
-    // is the former loop exactly.
+    // vector a strict minimum could only sit on a value that occurs once, and
+    // a feature with repeated values (integers, rounded amounts) would get no
+    // density-based cut. Without ties the distinct values are the
+    // observations.
     std::vector<size_t> first_idx;
     first_idx.reserve(n);
     for (size_t i = 0; i < n; ++i) {
@@ -907,9 +898,9 @@ void OBN_LDB::merge_bins() {
   // Step 2: Ensure number of bins doesn't exceed max_bins.
   //
   // max_bins is a hard post-condition: each pass removes one bin, so the loop
-  // is finite without an iteration cap. It used to stop at max_iterations as
-  // well, which returned more than max_bins bins whenever the cap was small;
-  // a pass beyond the cap is still counted, so `converged` reports it.
+  // is finite without an iteration cap, and max_iterations never leaves more
+  // than max_bins bins; a pass beyond the cap is still counted, so
+  // `converged` reports it.
   // Class totals are invariant under merging and are summed once per pass,
   // not once per candidate pair.
   while (counts.size() > static_cast<size_t>(max_bins)) {
@@ -984,11 +975,9 @@ void OBN_LDB::create_bin_labels() {
 }
 
 
-// Audit X-11 (B-05, C-09, E-14): honest monotonicity flag. The merge loops
-// that enforce monotonicity stop at min_bins and used to return a WoE that is
-// not monotonic with no signal at all (converged = TRUE, a direction label
-// that only states the intended direction). The final WoE of the regular bins
-// (a missing-value bin labelled "NA" is excluded) is now verified and
+// Monotonicity flag. The merge loops that enforce monotonicity stop at
+// min_bins, so the requested order may not be reached. The final WoE of the
+// regular bins (a missing-value bin labeled "NA" is excluded) is checked and
 // reported as `monotonic`: non-decreasing for dir > 0, non-increasing for
 // dir < 0, either for dir == 0 (tolerance 1e-9). The same order is required
 // of the reference WoE, log((pos + 0.5) / (neg + 0.5)) up to a constant (the

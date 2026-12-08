@@ -2,7 +2,7 @@
 % Please edit documentation in R/obn_sketch.R
 \name{ob_numerical_sketch}
 \alias{ob_numerical_sketch}
-\title{Optimal Binning for Numerical Variables using Sketch-based Algorithm}
+\title{Exact Dynamic Programming over Quantile-Sketch Candidates for Numerical Variables (sketch)}
 \usage{
 ob_numerical_sketch(
   feature,
@@ -18,13 +18,12 @@ ob_numerical_sketch(
 )
 }
 \arguments{
-\item{feature}{Numeric vector of feature values. Missing values (NA/NaN) are
-dropped silently: those rows are counted in no bin and the counts add up to the
-number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
-in the first and last bin and never become cutpoints. A feature whose values are all
-missing is an error. The sketch
-summarises the finite values; with fewer than two distinct finite values a single
-bin is returned.}
+\item{feature}{A numeric vector representing the continuous predictor variable.
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.
+The sketch summarizes the finite values; with fewer than two distinct
+finite values a single bin is returned.}
 
 \item{target}{Integer vector of binary target values (must contain only 0 and 1).
 Must have the same length as \code{feature}. Missing values are not permitted.}
@@ -39,22 +38,23 @@ ceiling, not a target: the number of bins is chosen by BIC in
 Must be in (0, 1). Bins with fewer observations will be merged with neighbors.}
 
 \item{max_n_prebins}{Accepted for compatibility with the other binning functions
-(default: 20; must be in [2, 1000]). The candidate grid is a fixed set of about 40
-sketch quantiles.}
+(default: 20; must be in [2, 1000]). It does not bound the candidates: the
+candidate grid is a fixed set of at most 36 sketch quantiles.}
 
 \item{monotonic}{Logical flag to enforce WoE monotonicity (default: TRUE). Uses
 a monotone constraint inside the cutpoint optimization, then pools adjacent
 violators. Direction (increasing/decreasing) is the one with the larger BIC.}
 
-\item{convergence_threshold}{Convergence threshold (default: 1e-6). Accepted for
-compatibility: the selected cutpoints never exceed \code{max_bins - 1}, so no
-iterative bin-count reduction is needed.}
+\item{convergence_threshold}{Convergence threshold (default: 1e-6). Must be
+positive; accepted for compatibility and not used: the selected cutpoints never exceed
+\code{max_bins - 1}, so no iterative bin-count reduction is needed.}
 
-\item{max_iterations}{Maximum iterations for bin optimization (default: 1000).
-Prevents infinite loops in the optimization process.}
+\item{max_iterations}{Integer (default: 1000). Must be at least 1; accepted for
+compatibility and not used: the dynamic program over the candidates does
+not iterate.}
 
 \item{sketch_k}{Integer parameter controlling sketch accuracy (default: 200).
-Larger values improve quantile precision but increase memory usage.
+Larger values improve quantile precision and enlarge the sketch.
 \strong{Approximation error}: observed rank error about \eqn{1/k} of the sample
 size (200 → about 0.5\%).
 \strong{Valid range}: [10, 1000]. Typical values: 50 (fast), 200 (balanced), 500 (precise).}
@@ -64,7 +64,7 @@ A list of class \code{c("OptimalBinningSketch", "OptimalBinning", "list")} conta
 \describe{
   \item{id}{Numeric vector of bin identifiers (1-based indexing).}
   \item{bin}{Character vector of right-closed bin labels \code{"(lower;upper]"};
-    the first bin is labelled from \code{-Inf} and the last one up to \code{+Inf}.}
+    the first bin is labeled from \code{-Inf} and the last one up to \code{+Inf}.}
   \item{bin_lower}{Numeric vector of lower bin boundaries: the observed minimum
     (included) for the first bin, the previous cutpoint (excluded) otherwise.}
   \item{bin_upper}{Numeric vector of upper bin boundaries (included); the observed
@@ -82,27 +82,27 @@ A list of class \code{c("OptimalBinningSketch", "OptimalBinning", "list")} conta
   \item{monotonic}{Logical. TRUE when the final WoE of the regular bins is monotone
     (in the reported direction when one is fixed), checked on the reported WoE and on
     the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}. When
-    monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}), a
-    warning is raised. Up to version 1.14.1 nothing signalled it.}
+    monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}),
+    a warning is raised.}
   \item{iterations}{Integer number of optimization iterations performed.}
 }
 }
 \description{
-Implements optimal binning using the **KLL Sketch** (Karnin, Lang, Liberty, 2016),
-a probabilistic data structure for quantile approximation in data streams. This is
-the \strong{only method in the package} that uses a fundamentally different algorithmic
-approach (streaming algorithms) compared to batch processing methods (MOB, MDLP, etc.).
+Bins a numerical feature by exact dynamic programming over candidate cut
+points taken from a compactor quantile sketch in the style of the KLL sketch
+(Karnin, Lang, Liberty, 2016). For each number of bins between
+\code{min_bins} and \code{max_bins}, the dynamic program finds the
+contiguous partition of the intervals between consecutive candidates with
+the largest smoothed Information Value (with the minimum bin size and,
+optionally, monotonicity inside the search); the number of bins is then
+chosen by BIC. The search is exact over the candidates, which are at most 36
+sketch quantiles (every boundary between distinct values when N <= 50).
 
-The sketch-based approach enables:
-\itemize{
-  \item \strong{Sublinear space complexity}: O(k log N) vs O(N) for batch methods
-  \item \strong{Single-pass processing}: Suitable for streaming data
-  \item \strong{Provable approximation guarantees}: Quantile error \eqn{\epsilon \approx O(1/k)}
-}
-
-The method combines KLL Sketch for candidate generation (every distinct value for
-N <= 50) with an exact Dynamic Programming selection of the cutpoints, followed by
-monotonicity enforcement via the Pool Adjacent Violators Algorithm (PAVA).
+The sketch only proposes candidates: the whole feature is held in memory
+and every bin statistic is computed exactly from the data, so the method
+does not reduce memory use. A final pass merges adjacent bins that violate
+monotonicity or \code{bin_cutoff}; it changes the result only when the
+search could not meet those constraints.
 }
 \details{
 \strong{Algorithm Overview}
@@ -134,13 +134,14 @@ cutpoints: every bin statistic is then computed exactly from the data.
 
 \strong{Phase 2: Candidate Extraction}
 
-Approximately 40 quantiles are extracted from the sketch using a non-uniform grid
-with higher resolution in distribution tails.
+At most 36 quantiles are extracted from the sketch, finer in the tails: the
+1\%, 2\%, ..., 10\% and 90\%, 91\%, ..., 99\% quantiles and the 10\% to 85\%
+quantiles in steps of 5\%. Duplicate values are dropped.
 
 \strong{Phase 3: Optimal Cutpoint Selection}
 
 An exact Dynamic Programming over the intervals between consecutive candidates
-(about 40 sketch quantiles; for N <= 50, the boundaries between consecutive distinct
+(at most 36 sketch quantiles; for N <= 50, the boundaries between consecutive distinct
 values) returns the partition with the largest total IV for each number of bins
 \eqn{K} between \code{min_bins} and \code{max_bins}. Among them, the one with the
 largest Schwarz (1978) BIC of the binned event-rate model,
@@ -153,8 +154,7 @@ with a monotone (smoothed) WoE, in both directions, and the BIC decides between
 them. The objective is
 the IV with normalized Jeffreys smoothing (0.5 per bin and class), and every bin must
 hold at least \code{ceiling(bin_cutoff * N)} observations inside the optimization.
-(Up to version 1.14.1 the larger datasets used the \code{max_bins - 1} candidates
-with the largest single-cut IV, which clustered next to each other.) When no number
+When no number
 of bins in that range can give every bin that many observations, \code{min_bins} bins
 as large as possible are used.
 
@@ -165,18 +165,48 @@ Bins are refined through frequency constraint enforcement, monotonicity enforcem
 
 \strong{Computational Complexity}
 
+With \eqn{C} candidates (\eqn{C \le 36}, or the number of distinct values
+minus one when N <= 50) and \eqn{K_{max}} = \code{max_bins}:
 \itemize{
-  \item \strong{Time}: \eqn{O(N \log k + N \times C + k^2 \times I)}
-  \item \strong{Space}: \eqn{O(k \log N)} for large N
+  \item \strong{Time}: one pass over the data to build the sketch;
+    \eqn{O(N \log C)} to assign the rows to the \eqn{C + 1} intervals
+    between candidates; \eqn{O(K C^3)} for the dynamic program with
+    \eqn{K} bins, so about \eqn{O(K_{max}^2 C^3)} over the range
+    \code{[min_bins, max_bins]} (twice that with \code{monotonic = TRUE},
+    which searches both directions).
+  \item \strong{Space}: the feature and target are held in memory
+    (\eqn{O(N)}); the dynamic program tables take \eqn{O(K C^2)}.
 }
 
 \strong{When to Use Sketch-based Binning}
 
-\itemize{
-  \item \strong{Use}: Large datasets (N > 10^6) with memory constraints or streaming data
-  \item \strong{Avoid}: Small datasets (N < 1000) where approximation error may dominate
+The cost of the search does not grow with N beyond the passes that build the
+sketch and assign the rows, which suits large samples held in memory. The
+method does not reduce memory use and does not process data streams.
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. The engines that report no \code{total_iv}
+(\code{ob_numerical_fast_mdlp}, \code{ob_numerical_fetb},
+\code{ob_numerical_jedi} and \code{ob_numerical_jedi_mwoe}) gain one, and
+their \code{total_iv_engine} is the sum of \code{iv_engine}. The engine's
+scalar summaries, such as \code{gini}, \code{ks}, \code{monotonic},
+\code{total_divergence} and \code{total_iv_corrected}, describe the
+non-missing rows only, while \code{total_iv} covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.
 }
+
 \examples{
 \donttest{
 # Example 1: Basic usage with simulated data
@@ -216,7 +246,7 @@ cat("K=200 IV:", sum(result_k200$iv), "\n")
 \itemize{
   \item Karnin, Z., Lang, K., & Liberty, E. (2016). "Optimal Quantile Approximation in
     Streams". \emph{Proceedings of the 57th Annual IEEE Symposium on Foundations of
-    Computer Science (FOCS)}, 71-78. \doi{10.1109/FOCS.2016.20}
+    Computer Science (FOCS)}, 71-78. \doi{10.1109/FOCS.2016.17}
   \item Greenwald, M., & Khanna, S. (2001). "Space-efficient online computation of
     quantile summaries". \emph{ACM SIGMOD Record}, 30(2), 58-66.
     \doi{10.1145/376284.375670}

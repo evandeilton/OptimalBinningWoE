@@ -36,7 +36,7 @@ inline double safe_cut(double a, double b) {
 }
 
 // Exact maximum-IV partition of m ordered slots into exactly K contiguous
-// bins (audit X-09). Same recursion as ob::partition_dp (common/ob_core.h,
+// bins. Same recursion as ob::partition_dp (common/ob_core.h,
 // validated against brute force), objective ob::woe_iv (normalized Jeffreys,
 // alpha = 0.5, fixed K), each bin with at least `min_count` observations.
 // The only difference is the optional monotone constraint: it compares the
@@ -48,11 +48,11 @@ inline double safe_cut(double a, double b) {
 // (2 p1 + 1)(2 n2 + 1) <= (2 p2 + 1)(2 n1 + 1).
 // The WoE the engine reports (NumericalBin::calculate_metrics) is smoothed
 // differently -- a prior of BAYESIAN_PRIOR_STRENGTH = s pseudo-observations
-// centred on the overall rate r0, odds (p + s r0) / (n + s (1 - r0)) -- and the
+// centered on the overall rate r0, odds (p + s r0) / (n + s (1 - r0)) -- and the
 // `monotonic` flag checks both orders, so adjacent bins must be ordered under
-// both. With very rare events (0.2%) the two orders disagree on an event-free
-// bin next to a bin with 1-2 events, and the alpha = 0.5 test alone let the
-// DP return a reported WoE such as -8.1 / 1.0 / -5.7.
+// both. With very rare events (0.2%) the two orders can disagree on an
+// event-free bin next to a bin with 1-2 events (e.g. a reported WoE of
+// -8.1 / 1.0 / -5.7 under the alpha = 0.5 test alone).
 ob::DpResult sketch_partition_dp(const std::vector<int64_t> &pos,
                                  const std::vector<int64_t> &neg, int K,
                                  bool monotone, bool asc, int64_t min_count) {
@@ -299,7 +299,7 @@ private:
     }
   }
 
-  // The sketch summarises the finite values only, so candidate cutpoints are
+  // The sketch summarizes the finite values only, so candidate cutpoints are
   // always finite; +/-Inf observations still count in the first / last bin.
   void build_sketch() {
     sketch.reset(new KLLSketch(sketch_k));
@@ -351,12 +351,9 @@ private:
     return candidates;
   }
 
-  // Audit X-09 / E-01 (+E-05): the cutpoints used to be the max_bins - 1
-  // candidates with the largest single-cut IV. Single-cut IVs of adjacent
-  // candidates are almost equal, so the chosen cuts clustered next to each
-  // other (-29% IV against the optimum over the same candidates), and the
-  // exact DP only ran for n <= 50 with an unsmoothed sum of |IV| and no
-  // minimum support (bins of 1-2 observations). Now both branches run the
+  // Cutpoints are chosen jointly, not as the max_bins - 1 candidates with the
+  // largest single-cut IV (single-cut IVs of adjacent candidates are almost
+  // equal, so such cuts cluster). Both branches run the
   // exact contiguous partition DP (utils::sketch_partition_dp, the
   // ob::partition_dp recursion) over the slots between
   // consecutive candidates: the objective is the normalized Jeffreys IV
@@ -364,20 +361,20 @@ private:
   // every bin must hold at least ceil(bin_cutoff * n) observations inside the
   // DP.
   //
-  // Number of bins (audit Section 15.5, minimum evidence): the DP solution for
+  // Number of bins (minimum evidence): the DP solution for
   // every K in [min_bins, max_bins] is scored with the Schwarz (1978) BIC of
   // the binned event-rate model, ob::bic_score() = binomial log-likelihood -
   // (K - 1) / 2 * log(n), and the highest score wins (ties: fewer bins). A bin
   // is kept only when it raises the log-likelihood by more than log(n) / 2,
-  // so max_bins is a ceiling, not a target. Picking the K with the largest
-  // training IV (IV never falls when K grows) over-split small samples and
-  // rare events (n = 40-60, 0.2%-1% events) in the 20-seed hold-out gate.
+  // so max_bins is a ceiling, not a target. The K with the largest training
+  // IV (IV never falls when K grows) would over-split small samples and rare
+  // events.
   //
   // With monotonic = TRUE the DP is run with the monotone (smoothed-odds)
   // constraint in both directions and the BIC decides between them, as it
-  // does between values of K (audit Section 7.2, T4): optimizing the unconstrained IV and then pooling violators (the
-  // later enforce_monotonicity step) would bring back a greedy, worse
-  // partition on non-monotone signals.
+  // does between values of K: optimizing the unconstrained IV and then
+  // pooling violators (the later enforce_monotonicity step) would bring back a
+  // greedy, worse partition on non-monotone signals.
   //
   // Fallbacks, in order, when no K in [min_bins, max_bins] meets the support
   // (e.g. 90% of the rows on one value): K = min_bins bins with the largest
@@ -477,8 +474,7 @@ private:
   }
 
   // Bins [min, c1], (c1, c2], ..., (c_m, max]; each observation is located by
-  // binary search (first cutpoint >= value), which is exactly the bin the
-  // former linear scan picked.
+  // binary search (first cutpoint >= value).
   void create_initial_bins() {
     bins.clear();
 
@@ -502,11 +498,10 @@ private:
     }
   }
 
-  // Merge bins below bin_cutoff into the neighbour with the closest event
+  // Merge bins below bin_cutoff into the neighbor with the closest event
   // rate, down to min_bins. Empty bins -- a candidate equal to the maximum,
   // or fewer distinct values than min_bins -- are merged even below
-  // min_bins: they carry no observation and used to be returned as bins
-  // with count 0 and duplicate cutpoints.
+  // min_bins: they carry no observation and would give duplicate cutpoints.
   void enforce_bin_cutoff() {
     const int min_count = static_cast<int>(std::ceil(bin_cutoff * static_cast<double>(feature.size())));
 
@@ -654,9 +649,9 @@ public:
         total_iv_value += b.iv;
 
         // "(lower;upper]" like every sibling algorithm. The first bin is
-        // labelled from -Inf and the last up to +Inf: they hold everything
+        // labeled from -Inf and the last up to +Inf: they hold everything
         // below the first / above the last cutpoint (the observed minimum is
-        // inside the first bin, which "(min;" wrongly excluded).
+        // inside the first bin, which "(min;" would exclude).
         std::ostringstream oss;
         oss << std::fixed << std::setprecision(6);
         if (i == 0) {
@@ -697,11 +692,9 @@ public:
 // Exported function for R
 // ============================================================================
 
-// Audit X-11 (B-05, C-09, E-14): honest monotonicity flag. The merge loops
-// that enforce monotonicity stop at min_bins and used to return a WoE that is
-// not monotonic with no signal at all (converged = TRUE, a direction label
-// that only states the intended direction). The final WoE of the regular bins
-// (a missing-value bin labelled "NA" is excluded) is now verified and
+// Monotonicity flag. The merge loops that enforce monotonicity stop at
+// min_bins, so the requested order may not be reached. The final WoE of the
+// regular bins (a missing-value bin labeled "NA" is excluded) is checked and
 // reported as `monotonic`: non-decreasing for dir > 0, non-increasing for
 // dir < 0, either for dir == 0 (tolerance 1e-9). The same order is required
 // of the reference WoE, log((pos + 0.5) / (neg + 0.5)) up to a constant (the
@@ -755,7 +748,7 @@ Rcpp::List optimal_binning_numerical_sketch(
     int max_iterations = 1000,
     int sketch_k = 200) {
   // max_n_prebins and convergence_threshold are accepted for API
-  // compatibility: the candidate grid is a fixed set of ~37 sketch quantiles
+  // compatibility: the candidate grid is a fixed set of at most 36 sketch quantiles
   // and the selected cutpoints never need an iterative reduction.
   (void)max_n_prebins;
   (void)convergence_threshold;
@@ -809,8 +802,8 @@ Rcpp::List optimal_binning_numerical_sketch(
   const double max_val = *std::max_element(feature_vec.begin(), feature_vec.end());
 
   // Fewer than two distinct finite values (constant feature, or only +/-Inf
-  // besides one value): a single bin. (A tolerance of 1e-10 used to collapse
-  // genuinely distinct small-scale features as well.)
+  // besides one value): a single bin. No absolute tolerance is used, so
+  // distinct small-scale values are never collapsed.
   if (!(fin_min < fin_max)) {
     int count_pos = 0;
     int count_neg = 0;
@@ -838,7 +831,7 @@ Rcpp::List optimal_binning_numerical_sketch(
       Named("cutpoints") = NumericVector::create(),
       Named("converged") = true,
       Named("iterations") = 0,
-      Named("monotonic") = true);  // one bin: trivially monotonic (audit X-11)
+      Named("monotonic") = true);  // one bin: trivially monotonic
   }
 
   OBN_Sketch sketch_binner(feature_vec, target_vec, min_bins, max_bins,

@@ -58,8 +58,8 @@ private:
     if (feature_.empty()) {
       throw std::invalid_argument("Feature and target cannot be empty");
     }
-    // A non-positive min_bins was cast to size_t in the merge loops (a huge
-    // bound, so nothing was ever merged and max_bins was ignored).
+    // min_bins is cast to size_t in the merge loops, so a non-positive value
+    // would become a huge bound that blocks every merge.
     if (min_bins_ < 1) {
       throw std::invalid_argument("min_bins must be at least 1");
     }
@@ -71,9 +71,8 @@ private:
                                   "Consider preprocessing your data.");
     }
 
-    // Every value is checked: stopping as soon as both 0 and 1 had been seen
-    // let a later 2 (or -1) through, and it was then counted as
-    // count_pos += 2, count_neg += -1, i.e. negative counts.
+    // Every value is checked: stopping once both 0 and 1 are seen would let
+    // a later 2 (or -1) through and produce negative counts.
     bool has_zero = false;
     bool has_one = false;
     for (int t : target_) {
@@ -258,13 +257,9 @@ private:
                        return a.count < b.count;
                      });
 
-    // Up to min_bins rare categories stay separate (as they always have); the
-    // rest are pooled. The rare categories occupy the front of the ascending
-    // order, so the ones kept are now the last -- most frequent -- of them.
-    // The previous test (`new_bins.size() < min_bins_` while walking that
-    // order) kept the min_bins *rarest* categories -- typically singletons --
-    // as bins of their own and pooled the larger rare ones, producing
-    // 1-observation bins in high-cardinality features.
+    // Up to min_bins rare categories stay separate; the rest are pooled. The
+    // rare categories occupy the front of the ascending order, so the ones
+    // kept are the last -- most frequent -- of them (no 1-observation bins).
     size_t n_rare = 0;
     for (const auto &b : bins_) {
       if (b.count < cutoff_count)
@@ -342,13 +337,11 @@ private:
     return acc;
   }
 
-  // Adjacent pair whose merge loses the least IV: the first i minimising
+  // Adjacent pair whose merge loses the least IV: the first i minimizing
   // calculate_iv(bins) - calculate_iv(bins with i, i+1 merged).
   //
-  // The previous code materialised a full copy of the bin vector for every
-  // candidate (O(B) string-vector copies per pair, O(B^3) per reduction).
-  // Evaluating that exact difference for every pair is still O(B^2) per
-  // merge, so the local form terms[i] + terms[i+1] - merged, which equals it
+  // Evaluating that exact difference for every pair is O(B^2) per merge, so
+  // the local form terms[i] + terms[i+1] - merged, which equals it
   // up to rounding, screens the candidates first and only those within a
   // rigorous rounding bound of the best are evaluated exactly. The exact
   // values decide, with the same strict "<" in index order, so the chosen
@@ -378,7 +371,7 @@ private:
 
     // |exact - local| is bounded by the rounding of two length-nb sums plus
     // a few operations; 4x that bound on each side keeps every pair that
-    // could be the exact minimiser.
+    // could be the exact minimizer.
     const double bound = 4.0 * static_cast<double>(2 * nb + 8) * DBL_EPSILON *
                          (abs_sum + max_merged);
     const double cut = min_local + 2.0 * bound;

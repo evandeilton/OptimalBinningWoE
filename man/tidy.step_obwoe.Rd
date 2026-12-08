@@ -9,7 +9,7 @@
 \arguments{
 \item{x}{A step_obwoe object.}
 
-\item{...}{Additional arguments (currently unused).}
+\item{...}{Not used.}
 }
 \value{
 A tibble with columns:
@@ -17,7 +17,17 @@ A tibble with columns:
   \item{terms}{Character. Feature name.}
   \item{bin}{Character. Bin label or interval.}
   \item{woe}{Numeric. Weight of Evidence value for the bin.}
-  \item{iv}{Numeric. Information Value contribution of the bin.}
+  \item{iv}{Numeric. Information Value contribution of the bin, as fitted
+    by \code{\link{obwoe}}; its sum over a feature's bins is the feature's
+    total IV. For a multinomial outcome \code{woe} and \code{iv} are
+    matrix columns with one column per class.}
+  \item{is_na_bin}{Logical. \code{TRUE} for the missing-value bin.}
+  \item{is_special_bin}{Logical. \code{TRUE} for a special-value bin (see
+    \code{special_values} in \code{\link{control.obwoe}}).}
+  \item{event_level}{Character. Label of the outcome value treated as the
+    event (\code{"1"} for a numeric 0/1 outcome); \code{NA} for a
+    multinomial outcome, for an untrained step and for steps prepped
+    without this record.}
   \item{id}{Character. Step identifier.}
 }
 }

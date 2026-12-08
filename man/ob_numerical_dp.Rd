@@ -2,7 +2,7 @@
 % Please edit documentation in R/obn_dp.R
 \name{ob_numerical_dp}
 \alias{ob_numerical_dp}
-\title{Optimal Binning for Numerical Variables using Dynamic Programming}
+\title{Greedy WoE Merging for Numerical Variables (named dp)}
 \usage{
 ob_numerical_dp(
   feature,
@@ -18,8 +18,9 @@ ob_numerical_dp(
 }
 \arguments{
 \item{feature}{A numeric vector representing the continuous predictor variable.
-Missing values (\code{NA}/\code{NaN}) are excluded from the fit;
-\code{-Inf}/\code{Inf} fall in the first/last bin.}
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.}
 
 \item{target}{An integer vector of binary outcomes (0/1) corresponding to
 each observation in \code{feature}. Must have the same length as \code{feature}.}
@@ -37,9 +38,8 @@ will be merged. Value must be in (0, 1). Defaults to 0.05.}
 \item{max_n_prebins}{Integer. The number of initial quantiles to generate
 during the pre-binning phase. Defaults to 20.}
 
-\item{convergence_threshold}{Numeric. The threshold for the change in metrics
-to determine convergence during the iterative merging process.
-Defaults to 1e-6.}
+\item{convergence_threshold}{Numeric. Accepted for interface compatibility and
+not used. Defaults to 1e-6.}
 
 \item{max_iterations}{Integer. Safety limit for the maximum number of merging
 iterations. Defaults to 1000.}
@@ -73,21 +73,23 @@ A list containing the binning results:
       monotone (in the reported direction when one is fixed), checked on the reported
       WoE and on the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}.
       When monotonicity was requested and this is FALSE (the merges stop at
-      \code{min_bins}), a warning is raised. Up to version 1.14.1 nothing signalled it.
+      \code{min_bins}), a warning is raised.
     \item \code{execution_time_ms}: Execution time in milliseconds.
   }
 }
 \description{
-Performs supervised discretization of continuous numerical variables using a
-greedy heuristic approach that resembles Dynamic Programming. This method is
-particularly effective at strictly enforcing monotonic trends (ascending or
+Performs supervised discretization of continuous numerical variables by
+greedy merging of adjacent bins with the closest Weight of Evidence. Despite
+the name, no dynamic program is solved and the search is not exact. This
+method is particularly effective at strictly enforcing monotonic trends (ascending or
 descending) in the Weight of Evidence (WoE), which is critical for the
 interpretability of logistic regression models in credit scoring.
 }
 \details{
-Although named "DP" (Dynamic Programming) in some contexts, this implementation
-primarily uses a \strong{greedy heuristic} to optimize the Information Value (IV)
-while satisfying constraints.
+Although named "DP" (Dynamic Programming), this implementation uses a
+\strong{greedy heuristic}: it builds no dynamic-programming table. The exact
+dynamic program of this package for categorical features is
+\code{\link{ob_categorical_dp}}.
 
 \strong{Algorithm Steps:}
 \enumerate{
@@ -106,6 +108,29 @@ while satisfying constraints.
 This method is often preferred when strict business logic dictates a specific
 relationship direction (e.g., "higher income must imply lower risk").
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. The engines that report no \code{total_iv}
+(\code{ob_numerical_fast_mdlp}, \code{ob_numerical_fetb},
+\code{ob_numerical_jedi} and \code{ob_numerical_jedi_mwoe}) gain one, and
+their \code{total_iv_engine} is the sum of \code{iv_engine}. The engine's
+scalar summaries, such as \code{gini}, \code{ks}, \code{monotonic},
+\code{total_divergence} and \code{total_iv_corrected}, describe the
+non-missing rows only, while \code{total_iv} covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.
+}
+
 \examples{
 # Example: forcing a descending trend
 set.seed(123)

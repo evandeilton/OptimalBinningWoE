@@ -11,7 +11,9 @@ obwoe(
   min_bins = 2,
   max_bins = 7,
   algorithm = "auto",
-  control = control.obwoe()
+  control = control.obwoe(),
+  event_level = c("second", "first"),
+  algorithm_args = list()
 )
 }
 \arguments{
@@ -20,13 +22,33 @@ and the response variable (target). All features to be binned must be present
 in this data frame. The data frame should not contain list-columns.}
 
 \item{target}{Character string specifying the column name of the response
-variable. Must be a binary outcome encoded as integers \code{0} (non-event)
-and \code{1} (event), or a multinomial outcome encoded as integers
-\code{0, 1, 2, ..., K}. Missing values in the target are not permitted.}
+variable. Accepted codings:
+\itemize{
+  \item numeric \code{0}/\code{1}: binary, \code{1} is the event
+    (\code{event_level} has no effect);
+  \item numeric \code{0, 1, ..., K-1} with \eqn{K \ge 3}: multinomial;
+  \item factor, character or logical with two distinct values: binary,
+    the event chosen by \code{event_level}. Factor levels keep their
+    order (unused levels are dropped), character values are ordered as
+    \code{sort(unique(target))} (the order \code{factor()} uses, which
+    follows the collation of the current locale), and logical values are
+    ordered \code{FALSE}, \code{TRUE};
+  \item factor or character with three or more distinct values:
+    multinomial, coded \code{0, ..., K-1} in level order.
+}
+Any other numeric coding (for example \code{1}/\code{2}, \code{0}/\code{2}
+or non-integer values) is an error, and so are missing values in the
+target. For a factor or character target, \code{obwoe()} reports the
+event level in a message, which \code{suppressMessages()} silences.}
 
 \item{feature}{Optional character vector specifying which columns to process.
 If \code{NULL} (default), all columns except \code{target} are processed.
-Features containing only missing values are automatically skipped with a warning.}
+A feature whose binning fails (for example one with only missing values,
+or one the algorithm does not support) is kept with \code{error = TRUE},
+and one warning per call names every such feature and the reason:
+\code{"Binning failed for <k> feature(s): <feature> (<reason>), ..."}
+(condition class \code{"obwoe_binning_failed"}; the reason for a
+feature with only missing values is \code{"all values missing"}).}
 
 \item{min_bins}{Integer specifying the minimum number of bins. Must satisfy
   \eqn{2 \le} \code{min_bins} \eqn{\le} \code{max_bins}. Algorithms may
@@ -52,11 +74,36 @@ Default is 7.}
 Use \code{"auto"} (default) for automatic selection based on target type:
 \code{"jedi"} for binary targets, \code{"jedi_mwoe"} for multinomial. This is
 a fixed rule, not a search: no algorithm is compared or chosen by IV.
+\code{"jedi_mwoe"} with a binary target is an error.
 See Details for the complete algorithm taxonomy.}
 
-\item{control}{A list of algorithm-specific control parameters created by
-\code{\link{control.obwoe}}. Provides fine-grained control over convergence
-thresholds, bin cutoffs, and other optimization parameters.}
+\item{control}{A list of control parameters created by
+\code{\link{control.obwoe}}, or a plain named list of its arguments
+(validated by \code{control.obwoe()}). Sets the bin cutoff, pre-binning,
+convergence limits and the requested monotonic trend (see "Monotonic
+trend and engine arguments" in Details).}
+
+\item{event_level}{Which of the two ordered values of a factor, character
+or logical binary target is the event (coded 1): \code{"second"}
+(default) or \code{"first"}. Ignored for numeric \code{0}/\code{1} and
+multinomial targets. The tidymodels package \pkg{yardstick} treats the
+first level as the event by default; use \code{event_level = "first"} to
+match it.}
+
+\item{algorithm_args}{Named list of further arguments of the engine
+function (\code{ob_numerical_<algorithm>()} or
+\code{ob_categorical_<algorithm>()}), for example
+\code{list(divergence_method = "kl")} with \code{algorithm = "dmiv"}.
+Names are checked once per call against the formal arguments of the
+engine functions of \code{algorithm}: a name that neither function has is
+an error, and a name that only the function of the other feature type has
+is dropped for this type. Arguments that \code{obwoe()} sets itself
+(\code{feature}, \code{target}, \code{min_bins}, \code{max_bins},
+\code{bin_cutoff}, \code{max_n_prebins}, \code{convergence_threshold},
+\code{max_iterations}, \code{bin_separator}) are rejected with a pointer
+to the argument that sets them. When \code{control$monotonic_trend} is not
+\code{"engine"}, setting the engine's shape argument here as well is an
+error. Default \code{list()}.}
 }
 \value{
 An S3 object of class \code{"obwoe"} containing:
@@ -64,24 +111,91 @@ An S3 object of class \code{"obwoe"} containing:
   \item{\code{results}}{Named list where each element contains the binning
     result for a single feature, including:
     \describe{
-      \item{\code{bin}}{Character vector of bin labels/intervals}
-      \item{\code{woe}}{Numeric vector of Weight of Evidence per bin}
-      \item{\code{iv}}{Numeric vector of Information Value contribution per bin}
+      \item{\code{id}}{Bin index, \code{1, ..., J}}
+      \item{\code{bin}}{Character vector of bin labels: intervals
+        \code{"(-Inf;7]"}, \code{"(7;10]"}, ..., \code{"(39;+Inf]"} for a
+        numerical feature, the categories of the bin joined by
+        \code{bin_separator} for a categorical one,
+        \code{"special:<value>"} for a special-value bin, and \code{"NA"}
+        for the missing-value bin}
+      \item{\code{woe}}{Numeric vector of Weight of Evidence per bin (see
+        "Weight of evidence and information value" in Details); a bins x
+        classes matrix for a multinomial target}
+      \item{\code{iv}}{Information Value contribution per bin, shaped as
+        \code{woe}}
+      \item{\code{total_iv}}{Sum of \code{iv} (over bins and classes)}
       \item{\code{count}}{Integer vector of observation counts per bin}
-      \item{\code{count_pos}}{Integer vector of positive (event) counts per bin}
-      \item{\code{count_neg}}{Integer vector of negative (non-event) counts per bin}
-      \item{\code{cutpoints}}{Numeric vector of bin boundaries (numerical only)}
+      \item{\code{count_pos}}{Integer vector of positive (event) counts
+        per bin (binary target)}
+      \item{\code{count_neg}}{Integer vector of negative (non-event)
+        counts per bin (binary target)}
+      \item{\code{event_rate}}{\code{count_pos / count} (binary target)}
+      \item{\code{class_counts}, \code{class_rates}}{Bins x classes
+        matrices of counts and within-bin class shares (multinomial
+        target)}
+      \item{\code{woe_engine}, \code{iv_engine}}{WoE and IV per bin as
+        the engine computed them, \code{NA} in the special-value and
+        missing-value bins. For
+        categorical \code{dmiv}, \code{woe_engine} is the engine's log odds
+        (\code{bin_method = "woe1"}; see "Weight of evidence and
+        information value" in Details)}
+      \item{\code{total_iv_engine}}{The engine's total IV: its own
+        \code{total_iv} when it reports one, otherwise the sum of
+        \code{iv_engine}}
+      \item{\code{cutpoints}}{Numeric vector of bin boundaries (numerical
+        only); the special-value and missing-value bins have no cut
+        point}
+      \item{\code{is_na_bin}}{Logical vector, \code{TRUE} only for the
+        missing-value bin (see "Missing and special values" in Details)}
+      \item{\code{is_special_bin}}{Logical vector, \code{TRUE} only for
+        the special-value bins}
+      \item{\code{special_value}}{Numeric vector, the special code of each
+        special-value bin and \code{NA} for the other bins}
+      \item{\code{pooled_levels}}{Character vector of the levels pooled
+        into \code{other_label} (categorical only; empty when none)}
+      \item{\code{other_label}}{Label of the pooled level, usually
+        \code{"(other)"}, or \code{NA} when no level was pooled
+        (categorical only)}
+      \item{\code{below_cutoff}}{Logical vector, \code{TRUE} for the
+        bins holding less than \code{bin_cutoff} of the rows (always
+        \code{FALSE} for the special-value and missing-value bins; see
+        "Binning constraints"
+        in Details)}
+      \item{\code{n_post_merges}}{Number of bins merged after the search
+        by \code{control.obwoe(enforce_constraints = TRUE)}; \code{0}
+        otherwise}
       \item{\code{converged}}{Logical indicating algorithm convergence}
       \item{\code{iterations}}{Integer count of optimization iterations}
     }
+    Other per-bin fields of an engine (for example \code{woe_se},
+    \code{woe_lower} and \code{woe_upper} of \code{orbe}, or
+    \code{divergence} of \code{dmiv}) are kept as the engine returned
+    them, with \code{NA} for the special-value and missing-value bins.
   }
   \item{\code{summary}}{Data frame with one row per feature containing:
     \code{feature} (name), \code{type} (numerical/categorical),
-    \code{algorithm} (used), \code{n_bins} (count), \code{total_iv} (sum),
-    \code{error} (logical flag)}
+    \code{algorithm} (used), \code{n_bins} (count, the special-value and
+    missing-value bins included), \code{total_iv} (sum of \code{iv}), \code{converged},
+    \code{iterations}, \code{error} (logical flag), \code{n_obs} (rows),
+    \code{n_na} (missing values), \code{na_pct} (share of missing
+    values, \code{n_na / n_obs}), \code{n_special} (rows holding a
+    special value), \code{total_iv_engine}, and the
+    constraint diagnostics \code{min_bin_count}, \code{min_bin_pct}
+    (the smallest bin other than the special-value and missing-value
+    bins, as a share of the rows that are neither missing nor special),
+    \code{n_bins_below_cutoff}, \code{n_empty_cells}, \code{monotonic},
+    \code{n_monotonic_violations}, \code{n_equal_adjacent},
+    \code{n_post_merges} and \code{constraints_met} (see "Binning
+    constraints" in Details; \code{NA} for a feature whose binning
+    failed)}
   \item{\code{target}}{Name of the target column}
   \item{\code{target_type}}{Detected type: \code{"binary"} or \code{"multinomial"}}
+  \item{\code{event_level}}{Label of the event of a binary target (the
+    factor, character or logical value coded 1, or \code{"1"} for a numeric
+    0/1 target); \code{NA} for a multinomial target}
+  \item{\code{target_levels}}{Class labels in code order (\code{0, 1, ...})}
   \item{\code{n_features}}{Number of features processed}
+  \item{\code{algorithm_args}}{The validated \code{algorithm_args}}
   \item{\code{call}}{The matched function call for reproducibility}
 }
 }
@@ -115,60 +229,111 @@ The Information Value (IV) quantifies the total predictive power of a binning:
 
 \deqn{IV = \sum_{i=1}^{k} (p_i - n_i) \times WoE_i = \sum_{i=1}^{k} (p_i - n_i) \times \ln\left(\frac{p_i}{n_i}\right)}
 
-where \eqn{k} is the number of bins. IV is equivalent to the Kullback-Leibler
-divergence between the event and non-event distributions.
+where \eqn{k} is the number of bins. IV is the symmetrized
+Kullback-Leibler divergence (Jeffreys divergence) between the event and
+non-event distributions. The values \code{obwoe()} reports add a smoothing
+constant to these shares; see the next section.
+}
+
+\subsection{Weight of evidence and information value}{
+
+Every algorithm searches the partition with its own criterion, but the
+reported WoE and IV follow one convention, computed after the search from
+the final bins and the data. With \eqn{b_j} events and \eqn{g_j}
+non-events in bin \eqn{j = 1, \dots, J} (\eqn{J} counts the
+special-value bins and the missing-value bin when there are any), \eqn{B = \sum_j b_j},
+\eqn{G = \sum_j g_j} and the smoothing constant
+\eqn{a} = \code{control.obwoe(woe_smoothing = 0.5)}:
+
+\deqn{p_j = \frac{b_j + a}{B + aJ}, \qquad q_j = \frac{g_j + a}{G + aJ},}{
+  p_j = (b_j + a) / (B + a J),  q_j = (g_j + a) / (G + a J),}
+\deqn{WoE_j = \ln(p_j / q_j), \qquad IV_j = (p_j - q_j)\, WoE_j,
+  \qquad \mathrm{total\_iv} = \sum_j IV_j.}{
+  WoE_j = ln(p_j / q_j),  IV_j = (p_j - q_j) WoE_j,  total_iv = sum_j IV_j.}
+
+A positive WoE marks a bin whose event rate is above the overall rate.
+The event is the target value 1, or the level chosen by
+\code{event_level}. Counts are recounted from the data, with numerical
+bins taken as the intervals \eqn{(c_{j-1}, c_j]} of the cut points, as
+\code{\link{obwoe_apply}} and \code{\link{obwoe_sql}} apply them. With
+\code{woe_smoothing = 0} the shares are unsmoothed; a bin without events
+or without non-events then has \code{NA} WoE and IV, \code{total_iv} is
+\code{NA}, and a warning names the feature.
+
+The values each engine computes for itself, under its own smoothing, are
+kept in \code{woe_engine}, \code{iv_engine} and \code{total_iv_engine}
+(for \code{orbe}, \code{woe_engine} is the posterior-mean WoE that goes
+with \code{woe_lower} and \code{woe_upper}). \code{obwoe()} runs
+numerical \code{dmiv} with \code{bin_method = "woe"} and categorical
+\code{dmiv} with \code{bin_method = "woe1"}: the categorical engine
+orders its bins by its own WoE before merging, so \code{bin_method} can
+change its groups, and \code{"woe1"} keeps the engine's partition. Its
+\code{woe_engine} is then a log odds; the reported \code{woe} follows the
+convention above in every case. \code{algorithm_args = list(bin_method = )}
+overrides the choice.
+
+For a multinomial target (\code{jedi_mwoe}), class \eqn{k} is taken as
+the event and all other classes as non-events, which gives bins x classes
+matrices \code{woe} and \code{iv}; \code{total_iv} is the sum over bins
+and classes. \code{jedi_mwoe} requires a target with three or more
+classes.
 }
 
 \subsection{Algorithm Taxonomy}{
 
-The package provides 29 algorithms (39 implementations: 22 numerical and 17
-categorical) organized by supported feature types. The last column says what
-the code does, which is not always what the name suggests; the algorithm
-reference vignette (\code{vignette("algorithms", package = "OptimalBinningWoE")})
-gives the mechanism of each engine.
+The package provides 29 algorithm identifiers (22 numerical and 17
+categorical implementations). Several engines are named after methods they
+do not run; the Mechanism column states what the code does, in the
+vocabulary of the \code{mechanism_numerical} and
+\code{mechanism_categorical} columns of \code{\link{obwoe_algorithms}},
+and "exact" marks the searches that find the best contiguous partition of
+the ordered pre-bins under the engine's own objective. The algorithm
+reference vignette
+(\code{vignette("algorithms", package = "OptimalBinningWoE")}) describes
+each engine.
 
 \strong{Universal Algorithms} (both numerical and categorical):
 \tabular{lll}{
-  \strong{ID} \tab \strong{Full Name} \tab \strong{Method} \cr
-  \code{jedi} \tab Joint Entropy-Driven Information \tab Heuristic + IV optimization \cr
-  \code{jedi_mwoe} \tab JEDI Multinomial WoE \tab Extension for K>2 classes \cr
-  \code{cm} \tab ChiMerge \tab Bottom-up chi-squared merging \cr
-  \code{dp} \tab Dynamic Programming \tab Exact DP over event-rate-ordered levels (categorical); greedy merging, no DP table (numerical) \cr
-  \code{dmiv} \tab Metric Divergence Measures \tab Divergence-based merging (nine measures) \cr
-  \code{fetb} \tab Fisher's Exact Test \tab Statistical significance-based \cr
-  \code{mob} \tab Monotonic Optimal Binning \tab Greedy IV-loss merging with monotonicity \cr
-  \code{orbe} \tab Order-Restricted Bayesian Evidence \tab Exact DP on an additive Beta-Binomial score (predictive or evidence); selects the number of bins; shape constraint inside the search (numerical) \cr
-  \code{sketch} \tab Sketching \tab Probabilistic data structures \cr
-  \code{udt} \tab Unsupervised Decision Tree (misnomer) \tab Supervised: entropy-ranked cuts, then bottom-up merging; no tree
+  \strong{ID} \tab \strong{Name} \tab \strong{Mechanism} \cr
+  \code{jedi} \tab JEDI (no entropy is computed) \tab Greedy merging under an IV criterion \cr
+  \code{jedi_mwoe} \tab JEDI for K > 2 classes \tab Greedy merging under a one-vs-rest IV criterion summed over classes \cr
+  \code{cm} \tab ChiMerge \tab Statistical merging (chi-square) \cr
+  \code{dp} \tab Dynamic Programming \tab Exact dynamic programming over levels ordered by event rate (categorical); greedy merging under a WoE criterion, no DP table (numerical) \cr
+  \code{dmiv} \tab Metric Divergence Measures \tab Divergence-driven merging (nine measures) \cr
+  \code{fetb} \tab Fisher's Exact Test \tab Statistical merging (Fisher p-value) \cr
+  \code{mob} \tab Monotonic Optimal Binning \tab Greedy merging under an IV (numerical) or WoE (categorical) criterion \cr
+  \code{orbe} \tab Order-Restricted Bayesian Evidence \tab Exact Bayesian score maximization (Beta-Binomial evidence or predictive score); selects the number of bins; shape constraint inside the search (numerical) \cr
+  \code{sketch} \tab Sketching \tab Exact dynamic programming over quantile-sketch candidate cuts (numerical); Count-Min heavy hitters, then greedy IV merging (categorical) \cr
+  \code{udt} \tab UDT (no tree) \tab Recursive entropy partitioning into candidate cuts, then greedy merging (numerical); Jensen-Shannon divergence-driven merging (categorical)
 }
 
 \strong{Numerical-Only Algorithms}:
 \tabular{ll}{
-  \strong{ID} \tab \strong{Description} \cr
-  \code{bb} \tab Branch and Bound (greedy: merges the lowest-IV bin repeatedly; no search tree) \cr
-  \code{ewb} \tab Equal Width Binning (equal-width start, supervised merging) \cr
-  \code{fast_mdlp} \tab Fayyad-Irani MDLP (recursive entropy partitioning) \cr
-  \code{ir} \tab Isotonic Regression \cr
-  \code{kmb} \tab K-Means inspired Binning (evenly spaced centroids; no k-means iteration) \cr
-  \code{ldb} \tab Local Density Binning \cr
-  \code{lpdb} \tab Local Polynomial Density (Gaussian KDE; no polynomial is fitted) \cr
-  \code{mblp} \tab Monotonic Binning LP (greedy; no linear program is solved) \cr
-  \code{mdlp} \tab Minimum Description Length (greedy bottom-up merging by MDL cost) \cr
-  \code{mrblp} \tab Monotonic Risk Binning (greedy; no LP, no likelihood-ratio pre-binning) \cr
-  \code{oslp} \tab Optimal Supervised LP (greedy; no linear program is solved) \cr
-  \code{ubsd} \tab Unsupervised Std-Dev Based (unsupervised start, supervised refinement)
+  \strong{ID} \tab \strong{Mechanism} \cr
+  \code{bb} \tab Greedy minimum-IV merging (named Branch and Bound; no search tree) \cr
+  \code{ewb} \tab Distribution-based initialization: equal-width start, then greedy IV merging \cr
+  \code{fast_mdlp} \tab Recursive entropy partitioning (Fayyad-Irani MDLP) \cr
+  \code{ir} \tab Isotonic regression (PAVA) on pre-bin event rates \cr
+  \code{kmb} \tab Distribution-based initialization: evenly spaced centroids, i.e. equal width (named K-Means; no k-means iteration) \cr
+  \code{ldb} \tab Density-based: cuts at local minima of a kernel density \cr
+  \code{lpdb} \tab Density-based: cuts at extrema and inflection points of a kernel density (no polynomial is fitted) \cr
+  \code{mblp} \tab Greedy merging under an IV criterion with monotonicity (named LP; no linear program is solved) \cr
+  \code{mdlp} \tab Bottom-up merging by an MDL cost \cr
+  \code{mrblp} \tab Greedy merging under an IV criterion with monotonicity (no likelihood-ratio pre-binning) \cr
+  \code{oslp} \tab Greedy merging under an IV criterion (named LP; no linear program is solved) \cr
+  \code{ubsd} \tab Distribution-based initialization: mean and standard-deviation edges, then greedy IV merging
 }
 
 \strong{Categorical-Only Algorithms}:
 \tabular{ll}{
-  \strong{ID} \tab \strong{Description} \cr
-  \code{gmb} \tab Greedy Monotonic Binning \cr
-  \code{ivb} \tab Information Value DP (exact over levels ordered by event rate) \cr
-  \code{mba} \tab Modified Binning Algorithm \cr
-  \code{milp} \tab Mixed Integer LP (greedy merging; no integer program is solved) \cr
-  \code{sab} \tab Simulated Annealing \cr
-  \code{sblp} \tab Similarity-Based LP (exact DP over levels ordered by event rate) \cr
-  \code{swb} \tab Sliding Window Binning (greedy Jensen-Shannon merging)
+  \strong{ID} \tab \strong{Mechanism} \cr
+  \code{gmb} \tab Greedy merging under an IV criterion \cr
+  \code{ivb} \tab Exact dynamic programming over levels ordered by event rate \cr
+  \code{mba} \tab Greedy merging under an IV criterion \cr
+  \code{milp} \tab Greedy merging under an IV criterion (named MILP; no integer program is solved) \cr
+  \code{sab} \tab Exact dynamic programming over levels ordered by shrunk event rate (named simulated annealing; no annealing is run) \cr
+  \code{sblp} \tab Exact dynamic programming over levels ordered by event rate, with its own smoothing \cr
+  \code{swb} \tab Divergence-driven merging (Jensen-Shannon; no sliding window)
 }
 }
 
@@ -187,12 +352,164 @@ When \code{algorithm = "auto"}, the function selects:
 }
 }
 
+\subsection{Missing and special values}{
+
+Missing values never reach the binning engine. \code{NA} and \code{NaN},
+and for categorical features also the level \code{"NA"} (with a warning
+naming the feature), are set aside, and the engine bins the other rows.
+When a feature has missing values, they always form one more bin of
+their own, whatever its size, labeled \code{"NA"}, placed last and flagged
+by \code{is_na_bin}. It is never merged with another bin or pooled with
+rare levels, its WoE and IV are estimated from its rows with the
+smoothing of \code{control.obwoe(woe_smoothing = )} and the event and
+non-event totals of all rows, and \code{cutpoints} hold only the interval
+boundaries. A WoE estimated from few rows is unstable: a missing-value bin
+of two rows that are both events gets a large WoE set by those two rows
+and the smoothing. \code{\link{obwoe_apply}}, \code{\link{obwoe_sql}},
+\code{\link{step_obwoe}} and \code{\link{obwoe_scorecard}} score missing
+values with that bin. The SQL of \code{obwoe_sql()} reads \code{NULL} as
+missing; a \code{NaN} stored in a database column is not \code{NULL}
+(except where the database stores it as \code{NULL}, as SQLite does), so
+convert it to \code{NULL} before scoring. A feature without missing values
+at fit time has no such bin; missing values met at scoring time then get
+\code{na_woe}, with a warning.
+
+Special values are codes of a numerical feature that carry a meaning of
+their own (for example \code{-1} for "not applicable"), declared with
+\code{control.obwoe(special_values = )}: one numeric vector for every
+numerical feature, or a named list by feature. Rows whose value equals a
+declared code (exact equality of doubles) are set aside like missing
+values, so the engine and its cut points see only the other rows. Each
+code present in the data gets one bin, labeled \code{"special:<value>"}
+(the code with the fewest significant digits, 15 to 17, that read back as
+the identical double),
+flagged by \code{is_special_bin} and holding the code in
+\code{special_value}. The special-value bins follow the interval bins in
+increasing order of their codes and come before the missing-value bin;
+they are never merged, take part in \eqn{J}, \eqn{B} and \eqn{G} of the
+WoE and IV, and are left out of the size and monotonicity checks. At
+scoring time a value equal to the code of a special-value bin goes to that
+bin before any interval is tried, in \code{obwoe_apply()},
+\code{step_obwoe()}, \code{obwoe_scorecard()} and \code{obwoe_sql()}
+(\code{WHEN col = <value>} branches after the \code{IS NULL} branch). A
+declared code absent from the training data gets no bin, and at scoring
+time it falls in its interval like any other value. Special values do not
+apply to categorical features.
+}
+
+\subsection{Rare levels and sample size}{
+
+Levels of a categorical feature with fewer than
+\code{control.obwoe(min_level_count = )} non-missing rows (default 20) are
+pooled into one level, \code{"(other)"}, before the engine runs, and take
+part in the search as one level. The result lists them in
+\code{pooled_levels}; at scoring time they, and levels never seen, go to
+the bin that holds \code{"(other)"}. When fewer than two distinct levels
+remain, the feature is reported with one bin (plus the missing-value bin)
+and a warning. \code{obwoe()} also warns when the events or non-events
+are fewer than \code{5 * max_bins}, and when a categorical feature has more
+than \code{max(50, n / 20)} levels.
+}
+
+\subsection{Binning constraints}{
+
+After fitting, each feature is checked against the requested bin range,
+\code{bin_cutoff} and \code{monotonic_trend}. Sizes are shares of the
+rows the engine binned (neither missing nor special); the special-value
+and missing-value bins are left out of every check below except
+\code{n_empty_cells}. Event rates
+\eqn{b_j / n_j} are compared as exact fractions, and bins without rows are
+skipped in the rate checks. The summary reports:
+\itemize{
+  \item \code{min_bin_count}, \code{min_bin_pct}: rows of the smallest
+    bin, and their share of the rows the engine binned;
+  \item \code{n_bins_below_cutoff}: bins holding less than
+    \code{bin_cutoff} of the rows (flagged per bin in \code{below_cutoff});
+  \item \code{n_empty_cells}: bins, the special-value and missing-value
+    bins included,
+    without events or without non-events (for a multinomial target, bins
+    where some class has no rows);
+  \item \code{monotonic}: \code{TRUE} when the event rate is weakly
+    monotone across the bins in cut order (numerical features with a
+    binary target; \code{NA} otherwise);
+  \item \code{n_monotonic_violations}: adjacent steps against the overall
+    direction, which is the direction from the first to the last bin
+    (ascending when their rates are equal); \code{0} exactly when
+    \code{monotonic} is \code{TRUE};
+  \item \code{n_equal_adjacent}: adjacent bins with the same event rate, in
+    cut order for a numerical feature and in order of event rate for a
+    categorical one (there, the number of bins minus the number of
+    distinct rates); \code{NA} for a multinomial target;
+  \item \code{n_post_merges}: bins merged by
+    \code{control.obwoe(enforce_constraints = TRUE)};
+  \item \code{constraints_met}: \code{TRUE} when the number of bins lies
+    in \code{[min_bins, max_bins]}, no bin is below \code{bin_cutoff}, and,
+    for a numerical feature with a binary target and a requested
+    \code{monotonic_trend} other than \code{"engine"} and \code{"none"},
+    the event rate follows it: non-decreasing for \code{"ascending"},
+    non-increasing for \code{"descending"}, either for \code{"auto"}, no
+    rise after a fall for \code{"peak"} and no fall after a rise for
+    \code{"valley"} (a monotone profile is both a peak and a valley). A
+    feature with a single bin does not meet the constraints.
+}
+One warning per call (condition class
+\code{"obwoe_constraints_not_met"}) names the features with
+\code{constraints_met = FALSE}, and a second one (class
+\code{"obwoe_trend_not_met"}) names those whose event rate does not follow
+the requested \code{monotonic_trend}. Engines treat \code{bin_cutoff} in
+their own ways, and some return bins below it. With
+\code{control.obwoe(enforce_constraints = TRUE)} such bins are merged
+after the search (see \code{\link{control.obwoe}}); by default the
+engine's partition is kept.
+}
+
+\subsection{Monotonic trend and engine arguments}{
+
+\code{control.obwoe(monotonic_trend = )} requests a shape of the WoE
+across bins and is translated into each engine's own argument, as below.
+\code{"engine"} (default) passes nothing, so the engine's default applies.
+A dash means the engine cannot honor the value: \code{obwoe()} then stops
+with an error listing the engines that can, before any feature is binned.
+No request is replaced by a different one; for example \code{ir} with
+\code{auto_monotonicity = FALSE} fits an increasing trend, so it honors
+\code{"ascending"} but not \code{"none"}. Engines absent from the table
+(among them the default \code{jedi}, every categorical engine except
+\code{dp}, and \code{jedi_mwoe}) honor only \code{"engine"}. In the
+table, "num" and "cat" mark the numerical and categorical engines.
+
+\tabular{llllllll}{
+  \strong{Engine} \tab \strong{Argument (default)} \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab \code{"peak"} \tab \code{"valley"} \cr
+  \code{bb} (num) \tab \code{is_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{dmiv} (num) \tab \code{is_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{dp} (cat) \tab \code{monotonic_trend} (\code{"auto"}) \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab - \tab - \cr
+  \code{dp} (num) \tab \code{monotonic_trend} (\code{"auto"}) \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab - \tab - \cr
+  \code{ewb} (num) \tab \code{is_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{fast_mdlp} (num) \tab \code{force_monotonicity} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{ir} (num) \tab \code{auto_monotonicity} (\code{TRUE}) \tab \code{TRUE} \tab \code{FALSE} \tab - \tab - \tab - \tab - \cr
+  \code{kmb} (num) \tab \code{enforce_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{ldb} (num) \tab \code{enforce_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{lpdb} (num) \tab \code{enforce_monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{mblp} (num) \tab \code{force_monotonic_direction} (\code{0}) \tab \code{0} \tab \code{1} \tab \code{-1} \tab - \tab - \tab - \cr
+  \code{orbe} (num) \tab \code{monotonic_trend} (\code{"auto"}) \tab \code{"auto"} \tab \code{"ascending"} \tab \code{"descending"} \tab \code{"none"} \tab \code{"peak"} \tab \code{"valley"} \cr
+  \code{sketch} (num) \tab \code{monotonic} (\code{TRUE}) \tab \code{TRUE} \tab - \tab - \tab \code{FALSE} \tab - \tab - \cr
+  \code{udt} (num) \tab \code{monotonicity_direction} (\code{"none"}) \tab \code{"auto"} \tab \code{"increasing"} \tab \code{"decreasing"} \tab \code{"none"} \tab - \tab - \cr
+}
+
+Any other argument of an engine function goes through
+\code{algorithm_args}, for example
+\code{obwoe(data, "y", algorithm = "orbe", algorithm_args =
+list(criterion = "predictive"))}.
+}
+
 \subsection{IV Interpretation Guidelines}{
 
 The package grades IV with the usual rule-of-thumb bands. The cut-offs 0.02,
 0.10 and 0.30 are usually credited to Siddiqi (2006); the top band is a common
 extension that Navas-Palencia (2020, Table 3) labels "over-prediction". The
-bands are conventions, not statistical tests.
+bands are conventions, not statistical tests. IV is computed in sample:
+it grows with the number of bins and, for categorical features, with the
+number of levels, so it overstates the predictive value of fine partitions
+and high-cardinality features. Check them on held-out data.
 \tabular{ll}{
   \strong{IV Range} \tab \strong{Predictive Power} \cr
   < 0.02 \tab Unpredictive \cr
@@ -208,9 +525,15 @@ bands are conventions, not statistical tests.
 Time complexity varies by algorithm:
 \itemize{
   \item \strong{JEDI, ChiMerge, MOB}: \eqn{O(n \log n + k^2 m)} where \eqn{n} = observations, \eqn{k} = bins, \eqn{m} = iterations
-  \item \strong{Dynamic programming over ordered levels} (\code{ivb},
-    categorical \code{dp}, \code{sblp}): \eqn{O(K L^2)} where \eqn{K} =
-    \code{max_bins} and \eqn{L} = levels left after pre-binning
+  \item \strong{Dynamic programming over ordered levels}, with \eqn{L} =
+    pre-bins left after pre-binning and \eqn{k} bins: \code{ivb} solves
+    one program for every \eqn{k \le} \code{max_bins} in \eqn{O(K L^2)}
+    in total (\eqn{K} = \code{max_bins}); \code{sblp} and \code{sab} cost
+    \eqn{O(k L^2)} and categorical \code{dp} \eqn{O(k L^3)} for each
+    \eqn{k} in \code{[min_bins, max_bins]}
+  \item \strong{Numerical sketch}: \eqn{O(k C^3)} for each \eqn{k}, over
+    \eqn{C \le 36} candidate cut points, plus \eqn{O(n \log C)} to assign
+    the rows to the intervals between candidates
   \item \strong{Equal Width}: \eqn{O(n)} (fastest, but unsupervised start)
   \item \strong{MILP, numerical DP}: greedy merging; no integer program is
     solved and no DP table is built
@@ -219,8 +542,8 @@ Time complexity varies by algorithm:
 For large datasets (\eqn{n > 10^6}), consider:
 \enumerate{
   \item Using \code{algorithm = "sketch"}, which for numerical features
-    proposes cut points from a quantile sketch (the data still have to fit in
-    memory)
+    searches a fixed grid of quantile-sketch candidates, so the search cost
+    does not grow with \eqn{n} (the data still have to fit in memory)
   \item Reducing \code{max_n_prebins} via \code{control.obwoe()}
   \item Sampling the data before binning
 }
@@ -382,7 +705,7 @@ Zeng, G. (2014). A Necessary Condition for a Good Binning Algorithm
 in Credit Scoring. \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
 }
 \seealso{
-\code{\link{control.obwoe}} for algorithm-specific parameters,
+\code{\link{control.obwoe}} for control parameters and the monotonic trend,
 \code{\link{obwoe_algorithms}} to list all available algorithms with capabilities,
 \code{\link{print.obwoe}} for display methods,
 \code{\link{ob_apply_woe_num}} and \code{\link{ob_apply_woe_cat}} to apply

@@ -1,15 +1,16 @@
-#' Optimal Binning for Multiclass Targets using JEDI M-WOE
+#' Greedy Multiclass IV-Loss Merging for Numerical Variables (named jedi_mwoe)
 #'
 #' Performs supervised discretization of continuous numerical variables for
-#' \strong{multiclass} target variables (e.g., 0, 1, 2). It extends the Joint
-#' Entropy-Driven Interval (JEDI) discretization framework to calculate and optimize
-#' the Multinomial Weight of Evidence (M-WOE) for each class simultaneously.
+#' \strong{multiclass} target variables (e.g., 0, 1, 2) by greedy merging: it
+#' extends \code{\link{ob_numerical_jedi}} to the one-vs-rest Multinomial
+#' Weight of Evidence (M-WOE) of each class, merging the adjacent pair that
+#' loses the least IV summed over classes. No entropy is computed and the
+#' search is not exact.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
-#'   Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
-#'   fit silently, so the bin counts sum to the number of non-missing rows;
-#'   \code{-Inf} and \code{+Inf} are kept as extreme values of the first and
-#'   last bin and never become a cutpoint.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target An integer vector of multiclass outcomes (0, 1, ..., K-1)
 #'   corresponding to each observation in \code{feature}. Must have at least 2 distinct classes.
 #'   A missing value in \code{target} is an error.
@@ -52,18 +53,15 @@
 #'   \item \strong{Multiclass Initialization:} The algorithm starts with quantile-based bins
 #'         and computes the initial event rates for all \eqn{K} classes.
 #'   \item \strong{Monotonicity (binary target only):} With \eqn{K = 2} classes the
-#'         WoE is made monotonic by merging violating neighbours (the two
+#'         WoE is made monotonic by merging violating neighbors (the two
 #'         one-vs-rest curves mirror each other). With \eqn{K \ge 3} no
 #'         monotonicity is imposed: the one-vs-rest WoE of a middle class of an
 #'         ordinal target is typically unimodal, and forcing all \eqn{K} curves to
-#'         be monotone at once (as versions up to 1.14.1 did) merged bins until one
-#'         held most of the data.
-#'   \item \strong{Global IV Optimization:} When reducing the number of bins to \code{max_bins},
+#'         be monotone at once would merge bins until one held most of the data.
+#'   \item \strong{Greedy IV Merging:} When reducing the number of bins to \code{max_bins},
 #'         the algorithm repeatedly merges the adjacent pair of bins whose fusion
 #'         loses the least IV summed over all classes,
-#'         \eqn{\sum_{k=0}^{K-1} (IV_{i,k} + IV_{i+1,k} - IV_{i \cup i+1,k})}
-#'         (versions up to 1.14.1 used the smallest combined IV, without
-#'         subtracting the merged bin).
+#'         \eqn{\sum_{k=0}^{K-1} (IV_{i,k} + IV_{i+1,k} - IV_{i \cup i+1,k})}.
 #' }
 #'
 #' This method is ideal for use cases like:
@@ -93,6 +91,7 @@
 #' # Check WoE for Class 2 (High values)
 #' print(result$woe[, 3]) # Column 3 corresponds to Class 2
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_jedi_mwoe <- function(feature, target, min_bins = 3, max_bins = 5,
                                    bin_cutoff = 0.05, max_n_prebins = 20,
@@ -115,6 +114,11 @@ ob_numerical_jedi_mwoe <- function(feature, target, min_bins = 3, max_bins = 5,
   # Class Check
   if (length(unique(target)) < 2) {
     stop("Target must contain at least 2 distinct classes.")
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_jedi_mwoe, environment(), "numerical"))
   }
 
   # .Call Interface

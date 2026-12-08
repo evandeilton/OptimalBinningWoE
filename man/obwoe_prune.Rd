@@ -42,7 +42,7 @@ of Evidence shows as an unstable or sign-flipped coefficient.
 The pass is iterative on purpose. Evaluating every pair independently
 removes both \eqn{B} and \eqn{C} from a chain \eqn{A \sim B \sim C} even
 when \eqn{B} and \eqn{C} are unrelated to each other: once \eqn{B} is gone,
-the pair \eqn{(B, C)} no longer exists. Each iteration therefore drops one
+the pair \eqn{(B, C)} is gone too. Each iteration therefore drops one
 variable — the worst-ranked member of the strongest surviving pair — and
 recomputes what is left.
 }

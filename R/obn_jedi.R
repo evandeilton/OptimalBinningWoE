@@ -1,16 +1,16 @@
-#' Optimal Binning using Joint Entropy-Driven Interval Discretization (JEDI)
+#' Greedy IV-Loss Merging for Numerical Variables (named jedi)
 #'
-#' Performs supervised discretization of continuous numerical variables using a
-#' holistic approach that balances entropy reduction (information gain) with
-#' statistical stability. The JEDI algorithm combines quantile-based initialization
-#' with an iterative optimization process that enforces monotonicity and minimizes
-#' Information Value (IV) loss.
+#' Performs supervised discretization of continuous numerical variables by
+#' greedy merging: pre-bins at evenly spaced ranks of the distinct values are
+#' merged under rare-bin and monotonicity constraints, then the adjacent pair
+#' whose fusion loses the least Information Value (IV) is merged until
+#' \code{max_bins} is met. Despite the name (Joint Entropy-Driven Interval
+#' discretization), no entropy is computed and the search is not exact.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
-#'   Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
-#'   fit silently, so the bin counts sum to the number of non-missing rows;
-#'   \code{-Inf} and \code{+Inf} are kept as extreme values of the first and
-#'   last bin and never become a cutpoint.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}. Must have the same length as \code{feature}.
 #'   A missing value in \code{target} is an error.
@@ -57,12 +57,11 @@
 #'
 #'   \item \strong{Stabilization (Rare Bin Merging):} Adjacent bins with frequencies
 #'   below \code{bin_cutoff} are merged into the smaller of their two
-#'   neighbours (the outermost bins into their only neighbour).
+#'   neighbors (the outermost bins into their only neighbor).
 #'
 #'   \item \strong{Monotonicity Enforcement:} The algorithm heuristically determines
 #'   the dominant trend (increasing or decreasing) of the Weight of Evidence (WoE)
-#'   and iteratively merges adjacent bins that violate this trend. This step effectively
-#'   reduces the conditional entropy of the binning sequence with respect to the target.
+#'   and iteratively merges adjacent bins that violate this trend.
 #'
 #'   \item \strong{IV Optimization:} If the number of bins exceeds \code{max_bins},
 #'   the algorithm repeatedly merges the pair of adjacent bins whose fusion loses
@@ -71,12 +70,10 @@
 #'   rate is shrunk towards the overall rate by a beta prior worth 50
 #'   pseudo-observations, so a bin isolating a handful of rows with an extreme
 #'   observed rate earns little IV (minimum evidence per bin). The reported WoE
-#'   and IV are not shrunk. Up to version 1.14.1 it merged the pair with the
-#'   smallest combined IV, which never merges two neighbouring bins without
-#'   events.
+#'   and IV are not shrunk.
 #' }
 #'
-#' This joint approach (Entropy/IV + Stability constraints) makes JEDI particularly
+#' The combination of IV-driven merging and stability constraints makes JEDI
 #' effective for datasets with noise or non-monotonic initial distributions that
 #' require smoothing.
 #'
@@ -109,6 +106,7 @@
 #'
 #' print(result$bin)
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_jedi <- function(feature, target, min_bins = 3, max_bins = 5,
                               bin_cutoff = 0.05, max_n_prebins = 20,
@@ -126,6 +124,11 @@ ob_numerical_jedi <- function(feature, target, min_bins = 3, max_bins = 5,
   # Dimension Check
   if (length(feature) != length(target)) {
     stop("Length of 'feature' and 'target' must match.")
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_jedi, environment(), "numerical"))
   }
 
   # .Call Interface

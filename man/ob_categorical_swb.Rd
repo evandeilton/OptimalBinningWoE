@@ -2,7 +2,7 @@
 % Please edit documentation in R/obc_swb.R
 \name{ob_categorical_swb}
 \alias{ob_categorical_swb}
-\title{Optimal Binning for Categorical Variables using Sliding Window Binning (SWB)}
+\title{Jensen-Shannon Divergence Merging for Categorical Variables (named swb)}
 \usage{
 ob_categorical_swb(
   feature,
@@ -18,8 +18,8 @@ ob_categorical_swb(
 }
 \arguments{
 \item{feature}{A character vector or factor representing the categorical
-predictor variable. Missing values (NA) will be converted to the string
-"NA" and treated as a separate category.}
+predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+get a bin of their own (see "Missing values").}
 
 \item{target}{An integer vector containing binary outcome values (0 or 1).
 Must be the same length as \code{feature}. Cannot contain missing values.}
@@ -69,10 +69,11 @@ A list containing the results of the optimal binning procedure:
 }
 }
 \description{
-This function performs optimal binning for categorical variables using the
-Sliding Window Binning (SWB) algorithm. This approach combines initial
-grouping based on frequency thresholds with iterative optimization to achieve
-monotonic Weight of Evidence (WoE) while maximizing Information Value (IV).
+This function performs binning for categorical variables by greedy
+divergence-driven merging: after rare categories are pooled, it repeatedly
+merges the pair of bins with the smallest Jensen-Shannon divergence
+(adjacent pairs in Weight of Evidence order are preferred). Despite the name
+(Sliding Window Binning), no window is slid and the search is not exact.
 }
 \details{
 The SWB algorithm follows these steps:
@@ -84,9 +85,10 @@ The SWB algorithm follows these steps:
         their own bins.
   \item \strong{Preprocessing}: Initial bins are sorted by their WoE values
         to establish a baseline ordering.
-  \item \strong{Sliding Window Optimization}: An iterative process evaluates
-        adjacent bin pairs and merges those that contribute least to the
-        overall Information Value or violate monotonicity constraints.
+  \item \strong{Divergence Merging}: An iterative process merges the pair
+        of bins (any two bins, with a small preference for WoE-adjacent
+        pairs) with the smallest Jensen-Shannon divergence, then re-sorts
+        the bins by WoE.
   \item \strong{Constraint Enforcement}: The final binning respects the
         specified \code{min_bins} and \code{max_bins} limits while
         maintaining WoE monotonicity.
@@ -97,7 +99,7 @@ Key features of this implementation:
   \item \strong{Frequency-based Pre-grouping}: Automatically identifies and
         groups rare categories to reduce dimensionality.
   \item \strong{Statistical Similarity Measures}: Utilizes Jensen-Shannon
-        divergence to determine optimal merge candidates.
+        divergence to choose the pair to merge.
   \item \strong{Monotonicity Preservation}: Ensures final bins exhibit
         consistent WoE trends (either increasing or decreasing).
   \item \strong{Laplace Smoothing}: Employs additive smoothing to prevent
@@ -140,6 +142,30 @@ the platform.
         values.
 }
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA}, and the level \code{"NA"},
+with a warning of class \code{"obwoe_literal_na"}) always get a bin of
+their own, whatever their number, labeled \code{"NA"}, placed last and
+flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine groups the levels of the other rows, so the other bins are those
+of the non-missing rows. With that bin present, \code{woe}, \code{iv} and
+\code{total_iv} of every bin are computed over all rows by the formula of
+\code{\link{obwoe}} (smoothing 0.5, the missing-value bin counted among the
+bins; one class against the rest for a multinomial target), the engine's
+own values are kept in \code{woe_engine}, \code{iv_engine} and
+\code{total_iv_engine}, and other per-bin fields are \code{NA} for that
+bin. An engine that reports no \code{total_iv}
+(\code{ob_categorical_fetb}) gains one, and its \code{total_iv_engine} is
+the sum of \code{iv_engine}. The engine's scalar summaries, such as
+\code{total_divergence}, \code{total_iv_corrected} and \code{log_score},
+describe the non-missing rows only, while \code{total_iv} covers all rows.
+Without missing values the output is the engine's. A feature whose values
+are all missing, or whose non-missing rows lack a target class, is an
+error, as is a single non-missing level for \code{ob_categorical_cm},
+\code{ob_categorical_dmiv} and \code{ob_categorical_ivb}, which need two.
+}
+
 \examples{
 # Generate sample data with varying category frequencies
 set.seed(456)

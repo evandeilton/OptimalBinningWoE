@@ -20,7 +20,12 @@ step_obwoe_new(
   control,
   binning_results,
   skip,
-  id
+  id,
+  event_level = "second",
+  event_label = NULL,
+  monotonic_trend = "engine",
+  algorithm_args = list(),
+  unseen_woe = 0
 )
 }
 \arguments{
@@ -33,12 +38,21 @@ step_obwoe_new(
 \item{trained}{A logical indicating whether the step has been trained
 (fitted). This should not be set manually.}
 
-\item{outcome}{A character string specifying the name of the binary or
-multinomial response variable. This argument is \strong{required} as all
+\item{outcome}{A character string specifying the name of the binary
+response variable. This argument is \strong{required} as all
 binning algorithms are supervised. The outcome must exist in the training
-data provided to \code{prep()}. The outcome should be encoded as a factor
-(standard for tidymodels classification) or as integers 0/1 for binary,
-0/1/2/... for multinomial.}
+data provided to \code{prep()}. It is coded as in \code{\link{obwoe}}:
+numeric \code{0}/\code{1} (event \code{1}), or a factor, character or
+logical vector with two values (event chosen by \code{event_level}).
+Character values are ordered as \code{sort(unique(outcome))}; logical
+values as \code{FALSE}, \code{TRUE}. Other numeric codings (such as
+\code{1}/\code{2}) are an error at \code{prep()}, and so is an outcome
+with three or more classes: \code{bake()} writes one WoE column per
+variable, while a multinomial outcome has one WoE per class (use
+\code{\link{obwoe}} and \code{\link{obwoe_sql}} with
+\code{class_index} for those). The event level is not
+announced during \code{prep()}; \code{tidy()} reports it in the column
+\code{event_level}.}
 
 \item{algorithm}{Character string specifying the binning algorithm to use.
   Use \code{"auto"} (default) for automatic selection based on target type:
@@ -67,12 +81,14 @@ Must be at least 2. Default is 2. This parameter is tunable with
 \code{tune()}.}
 
 \item{max_bins}{Integer specifying the maximum number of bins to create.
-Must be greater than or equal to \code{min_bins}. Default is 10. This
-parameter is tunable with \code{tune()}.}
+Must be greater than or equal to \code{min_bins}. Default is 7, as in
+\code{\link{obwoe}}. This parameter is tunable with \code{tune()}.}
 
 \item{bin_cutoff}{Numeric value between 0 and 1 (exclusive) specifying the
-minimum proportion of total observations that each bin must contain. Bins
-with fewer observations are merged with adjacent bins. This serves as a
+minimum proportion of the non-missing observations that each bin should
+contain. Engines aim for it in their own ways; \code{\link{obwoe}}
+reports bins below it and merges them when
+\code{control = list(enforce_constraints = TRUE)}. This serves as a
 regularization mechanism to prevent overfitting and ensure statistical
 stability of WoE estimates. Default is 0.05 (5\%). This parameter is
 tunable with \code{tune()}.}
@@ -88,7 +104,7 @@ tunable with \code{tune()}.}
   }
   \item{\code{"both"}}{Keeps the original column and adds two new columns
     with suffixes \code{_woe} and \code{_bin}. Useful for model comparison
-    or audit trails.
+    or for tracing each score back to its bin.
   }
 }}
 
@@ -98,16 +114,18 @@ when \code{output = "both"}. Default is \code{"_woe"}.}
 \item{suffix_bin}{Character string suffix appended to create bin column names
 when \code{output = "both"}. Default is \code{"_bin"}.}
 
-\item{na_woe}{Numeric value to assign to observations that cannot be mapped
-to a bin during \code{bake()}. This includes missing values (\code{NA}) and
-unseen categories not present in the training data. Default is 0, which
-represents neutral evidence (neither good nor bad).}
+\item{na_woe}{Numeric value given during \code{bake()} to a missing value
+of a variable that had no missing values in training, and so has no
+missing-value bin. Default is 0, which represents neutral evidence
+(neither good nor bad). \code{bake()} warns when it uses it.}
 
 \item{control}{A named list of additional control parameters passed to
 \code{\link{control.obwoe}}. These provide fine-grained control over
 algorithm behavior such as convergence thresholds and maximum pre-bins.
 Parameters specified directly in \code{step_obwoe()} (e.g.,
-\code{bin_cutoff}) take precedence over values in this list.}
+\code{bin_cutoff}) take precedence over values in this list. A
+\code{special_values} list names selected numerical variables; naming
+another variable is an error at \code{prep()}.}
 
 \item{binning_results}{Internal storage for fitted binning models after
 \code{prep()}. Do not set manually.}
@@ -119,6 +137,32 @@ workflows.}
 
 \item{id}{A unique character string to identify this step. If not provided,
 a random identifier is generated.}
+
+\item{event_level}{Which of the two ordered values of a factor, character
+or logical binary outcome is the event: \code{"second"} (default) or
+\code{"first"}. Ignored for numeric \code{0}/\code{1} and multinomial
+outcomes. See \code{\link{obwoe}}.}
+
+\item{event_label}{Label of the event resolved at \code{prep()}, or
+\code{NULL} before it.}
+
+\item{monotonic_trend}{Character string passed to
+\code{\link{control.obwoe}(monotonic_trend = )}: \code{"engine"}
+(default), \code{"auto"}, \code{"ascending"}, \code{"descending"},
+\code{"none"}, \code{"peak"} or \code{"valley"}. A value set in
+\code{control} is used when this argument is \code{"engine"}; two
+different values other than \code{"engine"} are an error. \code{prep()}
+stops when the algorithm cannot honor the value for a selected
+variable. See the "Monotonic trend" section of \code{\link{obwoe}}.
+Not tunable.}
+
+\item{algorithm_args}{Named list of arguments of the engine function,
+forwarded by \code{\link{obwoe}(algorithm_args = )}; see there for the
+rules. Not tunable.}
+
+\item{unseen_woe}{Numeric value given during \code{bake()} to a category
+in no fitted bin when the variable has no bin holding the pooled rare
+levels. Default is 0.}
 }
 \value{
 A step_obwoe object.

@@ -1,9 +1,10 @@
-#' Optimal Binning for Categorical Variables using Sliding Window Binning (SWB)
+#' Jensen-Shannon Divergence Merging for Categorical Variables (named swb)
 #'
-#' This function performs optimal binning for categorical variables using the
-#' Sliding Window Binning (SWB) algorithm. This approach combines initial
-#' grouping based on frequency thresholds with iterative optimization to achieve
-#' monotonic Weight of Evidence (WoE) while maximizing Information Value (IV).
+#' This function performs binning for categorical variables by greedy
+#' divergence-driven merging: after rare categories are pooled, it repeatedly
+#' merges the pair of bins with the smallest Jensen-Shannon divergence
+#' (adjacent pairs in Weight of Evidence order are preferred). Despite the name
+#' (Sliding Window Binning), no window is slid and the search is not exact.
 #'
 #' The SWB algorithm follows these steps:
 #' \enumerate{
@@ -14,9 +15,10 @@
 #'         their own bins.
 #'   \item \strong{Preprocessing}: Initial bins are sorted by their WoE values
 #'         to establish a baseline ordering.
-#'   \item \strong{Sliding Window Optimization}: An iterative process evaluates
-#'         adjacent bin pairs and merges those that contribute least to the
-#'         overall Information Value or violate monotonicity constraints.
+#'   \item \strong{Divergence Merging}: An iterative process merges the pair
+#'         of bins (any two bins, with a small preference for WoE-adjacent
+#'         pairs) with the smallest Jensen-Shannon divergence, then re-sorts
+#'         the bins by WoE.
 #'   \item \strong{Constraint Enforcement}: The final binning respects the
 #'         specified \code{min_bins} and \code{max_bins} limits while
 #'         maintaining WoE monotonicity.
@@ -27,7 +29,7 @@
 #'   \item \strong{Frequency-based Pre-grouping}: Automatically identifies and
 #'         groups rare categories to reduce dimensionality.
 #'   \item \strong{Statistical Similarity Measures}: Utilizes Jensen-Shannon
-#'         divergence to determine optimal merge candidates.
+#'         divergence to choose the pair to merge.
 #'   \item \strong{Monotonicity Preservation}: Ensures final bins exhibit
 #'         consistent WoE trends (either increasing or decreasing).
 #'   \item \strong{Laplace Smoothing}: Employs additive smoothing to prevent
@@ -60,8 +62,8 @@
 #' the platform.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable. Missing values (NA) will be converted to the string
-#'   "NA" and treated as a separate category.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector containing binary outcome values (0 or 1).
 #'   Must be the same length as \code{feature}. Cannot contain missing values.
 #' @param min_bins Integer. Minimum number of bins to create. Must be at least
@@ -146,6 +148,7 @@
 #' feature_with_na[sample(length(feature_with_na), 100)] <- NA
 #' result_na <- ob_categorical_swb(feature_with_na, target)
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_swb <- function(feature,
                                target,
@@ -161,11 +164,13 @@ ob_categorical_swb <- function(feature,
     feature <- as.character(feature)
   }
 
-  # Convert NA values to special string to ensure they are handled as a category
-  feature[is.na(feature)] <- "NA"
-
   # Ensure target is integer
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_swb, environment(), "categorical"))
+  }
 
   # Call the C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_swb",

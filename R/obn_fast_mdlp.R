@@ -7,10 +7,9 @@
 #' models in domains like credit scoring.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
-#'   Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
-#'   fit silently, so the bin counts sum to the number of non-missing rows;
-#'   \code{-Inf} and \code{+Inf} are kept as extreme values of the first and
-#'   last bin and never become a cutpoint.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
 #'   each observation in \code{feature}. Must have the same length as \code{feature}.
 #'   A missing value in \code{target} is an error.
@@ -18,10 +17,10 @@
 #'   Defaults to 2.
 #' @param max_bins Integer. The maximum number of bins to produce. Must be \eqn{\ge}
 #'   \code{min_bins}. Defaults to 5.
-#' @param bin_cutoff Numeric. Currently unused in this implementation (reserved for
-#'   future versions). Defaults to 0.05.
-#' @param max_n_prebins Integer. Currently unused in this implementation (reserved for
-#'   future versions). Defaults to 100.
+#' @param bin_cutoff Numeric. Accepted for interface compatibility and not used.
+#'   Defaults to 0.05.
+#' @param max_n_prebins Integer. Accepted for interface compatibility and not
+#'   used. Defaults to 100.
 #' @param convergence_threshold Numeric. The threshold for determining convergence
 #'   during the iterative monotonicity enforcement process. Defaults to 1e-6.
 #' @param max_iterations Integer. Safety limit for the maximum number of iterations
@@ -50,13 +49,13 @@
 #'
 #' \strong{Algorithm Pipeline:}
 #' \enumerate{
-#'   \item \strong{Data Preparation:} Removes NA values and sorts the data by feature value.
+#'   \item \strong{Data Preparation:} Sorts the non-missing rows by feature value.
 #'   \item \strong{MDLP Discretization (Fayyad & Irani, 1993):}
 #'   \itemize{
 #'     \item Recursively evaluates the binary splits of the sorted data. Only
 #'           boundary points (cuts that do not fall between two values holding
 #'           observations of a single, common class) are candidates: the
-#'           entropy-minimising cut is always one of them (Fayyad & Irani, 1992).
+#'           entropy-minimizing cut is always one of them (Fayyad & Irani, 1992).
 #'     \item For each candidate split, calculates the Information Gain (IG).
 #'     \item Applies the MDLP stopping criterion to the best split \eqn{T} of a
 #'           set \eqn{S} into \eqn{S_1} and \eqn{S_2}:
@@ -80,8 +79,7 @@
 #'           target is not used to place them: they are splits the MDL test
 #'           rejected). This completion is used only if, against the
 #'           completion that ignores the target altogether (all splits
-#'           spread evenly over the distinct values, as up to version
-#'           1.14.1), it shortens the class-label code length
+#'           spread evenly over the distinct values), it shortens the class-label code length
 #'           \eqn{N \cdot H(Y \mid \mathrm{bins})} by more than
 #'           \eqn{\log_2(N - 1)} bits per kept MDL split, the cost of
 #'           transmitting a cut position in the Fayyad-Irani two-part code;
@@ -147,6 +145,7 @@
 #'
 #' print(result_no_mono$woe) # May show non-monotonic patterns
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_fast_mdlp <- function(feature, target,
                                    min_bins = 2L, max_bins = 5L,
@@ -175,6 +174,11 @@ ob_numerical_fast_mdlp <- function(feature, target,
   }
   if (max_bins < min_bins) {
     stop("max_bins must be >= min_bins.")
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_fast_mdlp, environment(), "numerical"))
   }
 
   # .Call Interface

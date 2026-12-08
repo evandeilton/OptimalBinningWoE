@@ -28,9 +28,19 @@ coerced to numeric if provided in another type.}
 }
 This must match the convention used during binning.}
 
-\item{missing_values}{Numeric vector of values to be treated as missing
-(default: \code{c(-999)}). These values are assigned the WoE of the special
-missing bin if it exists in \code{obresults}, or \code{NA} otherwise.}
+\item{missing_values}{Numeric vector of codes treated as missing
+(default: \code{c(-999)}). \code{NA}/\code{NaN} inputs and inputs equal
+to a code are scored with the missing-value bin when \code{obresults}
+has one, or as \code{"Special"} with WoE \code{NA} otherwise. The
+\code{ob_numerical_*} functions fitted on data with missing values place
+that bin last, labeled \code{"NA"} and flagged by \code{is_na_bin}; it
+holds the \code{NA}/\code{NaN} training rows only, because the engine
+bins a code such as \code{-999} as an ordinary value, often in an
+interval of its own such as \code{(-Inf;-999]}. With the default, an
+input of \code{-999} therefore receives the WoE of the \code{"NA"} bin
+(or \code{NA} for a fit without that bin), not the WoE of its interval.
+Pass \code{missing_values = numeric(0)} to score every non-missing value
+by its interval and only \code{NA}/\code{NaN} with the \code{"NA"} bin.}
 }
 \value{
 A data frame with one row per element of \code{feature} and the
@@ -65,8 +75,8 @@ For \code{k} cutpoints \eqn{c_1 < c_2 < \cdots < c_k}, values are assigned as:
 \itemize{
   \item \code{obresults$woe} and \code{obresults$id} may carry
     \code{length(cutpoints) + 2} entries when the fit has a dedicated
-    missing-value bin (e.g. \code{\link{ob_numerical_udt}} on data with
-    \code{NA}): that bin is the one labelled \code{"NA"} or
+    missing-value bin (the \code{ob_numerical_*} functions on data with
+    \code{NA}): that bin is the one labeled \code{"NA"} or
     \code{"Missing"} in \code{obresults$bin} (the last one when no label
     says so), and missing values are scored with it.
   \item With no cut points at all (a single bin) every non-missing value

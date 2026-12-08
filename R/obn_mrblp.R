@@ -1,9 +1,9 @@
-#' @title Optimal Binning for Numerical Features using Monotonic Risk Binning with Likelihood Ratio Pre-binning
+#' @title Greedy IV Merging with Monotonicity for Numerical Features (named mrblp)
 #'
 #' @description
 #' Implements a greedy binning algorithm with monotonicity enforcement and
 #' \strong{majority-vote direction detection}. \emph{Important Note}: Despite the
-#' "Likelihood Ratio Pre-binning" designation in the name, the current implementation
+#' "Likelihood Ratio Pre-binning" designation in the name, the algorithm
 #' uses \strong{equal-frequency pre-binning} without likelihood ratio statistics.
 #' The algorithm is functionally a variant of Monotonic Optimal Binning (MOB) with
 #' minor differences in merge strategies.
@@ -12,11 +12,10 @@
 #' patterns, but users should be aware that it does not employ the statistical rigor
 #' implied by "Likelihood Ratio" in the name.
 #'
-#' @param feature Numeric vector of feature values to be binned. Missing values (NA/NaN) are
-#'   dropped silently: those rows are counted in no bin and the counts add up to the
-#'   number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
-#'   in the first and last bin and never become cutpoints. A feature whose values are all
-#'   missing is an error.
+#' @param feature A numeric vector representing the continuous predictor variable.
+#'   Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+#'   "Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+#'   bin and never become a cutpoint.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
 #'   Must have the same length as \code{feature}.
 #' @param min_bins Minimum number of bins to generate (default: 3). Must be at least 2.
@@ -29,7 +28,7 @@
 #' @param max_n_prebins Maximum number of pre-bins before optimization (default: 20).
 #'   Must be at least equal to \code{min_bins}.
 #' @param convergence_threshold Convergence threshold (default: 1e-6). Must be
-#'   positive; accepted for compatibility. Merging stops when the WoE is monotonic,
+#'   positive; accepted for compatibility and not used. Merging stops when the WoE is monotonic,
 #'   \code{min_bins} is reached or \code{max_iterations} is exhausted.
 #' @param max_iterations Maximum number of iterations for bin merging and monotonicity
 #'   enforcement (default: 1000). Prevents infinite loops.
@@ -95,13 +94,12 @@
 #'     \deqn{P_0 = (1 - r_0)^{n} \le 0.01}
 #'     (\eqn{r_0^{n}} for a bin without non-events), roughly
 #'     \eqn{n r_0 \ge 4.6}. Otherwise the least supported pure bin is merged with
-#'     the neighbour whose merge keeps the largest total IV, and the test is
+#'     the neighbor whose merge keeps the largest total IV, and the test is
 #'     repeated.
 #' }
 #' With rare events (a handful of training events) this keeps blocks that are
 #' empty of events only by chance from staying as separate bins; a perfect
-#' separator (\eqn{n r_0} large) is unaffected. Versions up to 1.14.1 had no such
-#' rule.
+#' separator (\eqn{n r_0} large) is unaffected.
 #'
 #' \strong{Phase 3: Initial WoE/IV Calculation}
 #'
@@ -117,8 +115,7 @@
 #'
 #' \deqn{\text{increasing} = \begin{cases} \text{TRUE} & \text{if } \#\{\text{WoE}_i > \text{WoE}_{i-1}\} \ge \#\{\text{WoE}_i < \text{WoE}_{i-1}\} \\ \text{FALSE} & \text{otherwise} \end{cases}}
 #'
-#' This is also the rule used by MOB (which in earlier versions used the first two bins only,
-#' \code{WoE[1] >= WoE[0]}). It differs from:
+#' This is also the rule used by MOB. It differs from:
 #' \itemize{
 #'   \item \strong{MBLP}: Uses Pearson correlation between bin indices and WoE
 #' }
@@ -138,9 +135,9 @@
 #'
 #' where the total is computed exactly as reported (\code{laplace_smoothing} per
 #' bin, all \eqn{k-1} bins renormalized), i.e. a greedy step on the reported
-#' objective. (Versions up to 1.14.1 merged the pair with the smallest
+#' objective. The pair is not chosen by the smallest
 #' \eqn{|\text{IV}_i - \text{IV}_{i+1}|}, which is 0 for two bins with opposite WoE
-#' and equal IV, the most distinct pair.) The same IV change chooses the neighbour
+#' and equal IV, the most distinct pair. The same IV change chooses the neighbor
 #' of a rare bin in Phase 2.
 #'
 #' \strong{Theoretical Foundations}
@@ -161,7 +158,7 @@
 #' \tabular{llll}{
 #'   \strong{Method} \tab \strong{Pre-binning} \tab \strong{Direction Detection} \tab \strong{Merge Criterion} \cr
 #'   MRBLP \tab Equal-frequency \tab Majority vote \tab Min IV loss \cr
-#'   MOB \tab Equal-frequency \tab First two bins \tab Min IV loss \cr
+#'   MOB \tab Equal-frequency \tab Majority vote \tab Min IV loss \cr
 #'   MBLP \tab Quantile-based \tab Pearson correlation \tab Min IV loss \cr
 #'   MDLP \tab Equal-frequency \tab N/A (optional) \tab MDL cost \cr
 #' }
@@ -176,7 +173,7 @@
 #'   \item \strong{Use MRBLP}: If you specifically need majority-vote direction detection.
 #'   \item \strong{Use MOB}: For simplicity and slightly faster direction detection.
 #'   \item \strong{Use MBLP}: For more robust direction detection via correlation.
-#'   \item \strong{Use MDLP}: For information-theoretic optimality without mandatory
+#'   \item \strong{Use MDLP}: For merging by an MDL cost without mandatory
 #'     monotonicity.
 #' }
 #'
@@ -187,7 +184,7 @@
 #'     Society A}, 231(694-706), 289-337. [Theoretical foundation for likelihood ratio,
 #'     not implemented in code]
 #'   \item Mironchyk, P., & Tchistiakov, V. (2017). "Monotone optimal binning algorithm
-#'     for credit risk modeling". \emph{Frontiers in Applied Mathematics and Statistics}, 3, 2.
+#'     for credit risk modeling". Working paper. \doi{10.13140/RG.2.2.31885.44003}
 #'   \item Zeng, G. (2014). "A Necessary Condition for a Good Binning Algorithm in
 #'     Credit Scoring". \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
 #'   \item Siddiqi, N. (2006). \emph{Credit Risk Scorecards: Developing and Implementing
@@ -253,6 +250,7 @@
 #' \code{\link{ob_numerical_mblp}} for correlation-based direction detection,
 #' \code{\link{ob_numerical_mdlp}} for information-theoretic binning.
 #'
+#' @template engine-na-num
 #' @export
 ob_numerical_mrblp <- function(feature,
                                target,
@@ -287,9 +285,7 @@ ob_numerical_mrblp <- function(feature,
     stop("Target must contain exactly two classes: 0 and 1.")
   }
 
-  # [D7] Uniformized to >= 2L, matching every sibling numerical wrapper
-  # (ldb, mblp, mob, oslp, ubsd, udt); this one and obn_mdlp.R were the
-  # only two that still accepted min_bins = 1.
+  # Same bound as every numerical wrapper: a binning needs at least two bins.
   if (min_bins < 2L) {
     stop("min_bins must be at least 2.")
   }
@@ -316,6 +312,11 @@ ob_numerical_mrblp <- function(feature,
 
   if (laplace_smoothing < 0) {
     stop("laplace_smoothing must be non-negative.")
+  }
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "numerical")) {
+    return(.ob_engine_na_bin(ob_numerical_mrblp, environment(), "numerical"))
   }
 
   result <- .Call(

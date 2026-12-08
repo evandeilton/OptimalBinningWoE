@@ -4,7 +4,19 @@
 \alias{.ob_points_sql}
 \title{Internal: Deployment SQL That Returns Points}
 \usage{
-.ob_points_sql(x, table, dialect, keep_columns = NULL)
+.ob_points_sql(
+  x,
+  table,
+  dialect,
+  keep_columns = NULL,
+  quote = "auto",
+  indent = "    ",
+  explicit_bounds = TRUE,
+  trim_categories = FALSE,
+  comment = TRUE,
+  style = "select",
+  view_name = "scorecard_points"
+)
 }
 \arguments{
 \item{x}{An \code{"obwoe_scorecard"} object.}
@@ -14,15 +26,30 @@
 \item{dialect}{SQL dialect.}
 
 \item{keep_columns}{Columns carried through unchanged.}
+
+\item{quote}{Identifier quoting mode: \code{"auto"}, \code{"always"} or
+\code{"never"}.}
+
+\item{indent}{String prefixed to each \code{WHEN} line.}
+
+\item{explicit_bounds, trim_categories}{As in \code{\link{obwoe_sql}}.}
+
+\item{comment}{Prepend the header comment?}
+
+\item{style}{\code{"select"}, \code{"cte"}, \code{"view"}, or \code{"case"}
+for the named per-variable points expressions.}
+
+\item{view_name}{Name of the view or CTE.}
 }
 \value{
-A character scalar holding the statement.
+A character scalar holding the statement, or for
+  \code{style = "case"} a named character vector with a \code{"header"}
+  attribute.
 }
 \description{
-Reuses the \code{\link{obwoe_sql}} machinery — the same interval convention,
-the same escaping, the same explicit \code{IS NULL} branch — but emits the
-integer points of each bin instead of its Weight of Evidence, and sums them
-into the score. This is what a deployment engineer actually runs: the card,
-not the model.
+Reuses the \code{\link{obwoe_sql}} machinery (the same interval convention,
+escaping and explicit \code{IS NULL} branch) but emits the integer points of
+each bin instead of its Weight of Evidence, and sums them into the score.
+The total equals \code{predict(x, type = "card")}.
 }
 \keyword{internal}

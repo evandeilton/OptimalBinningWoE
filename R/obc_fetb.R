@@ -7,8 +7,8 @@
 #' statistically rigorous approach to optimal binning.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable to be binned. Missing values are automatically
-#'   converted to the category \code{"NA"}.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector of binary outcomes (0/1) corresponding
 #'   to each observation in \code{feature}. Missing values are not permitted.
 #' @param min_bins Integer. Minimum number of bins to produce. Must be >= 2.
@@ -19,9 +19,9 @@
 #' @param bin_cutoff Numeric. Minimum proportion of total observations required
 #'   for a category to avoid being classified as rare. Rare categories are
 #'   pre-merged before the main algorithm. Must be in (0, 1). Defaults to 0.05.
-#' @param max_n_prebins Integer. Maximum number of initial bins before the
-#'   merging phase. Controls computational complexity for high-cardinality
-#'   features. Must be >= 2. Defaults to 20.
+#' @param max_n_prebins Integer. Accepted for interface compatibility and not
+#'   used: every category starts as its own bin (rare categories pooled by
+#'   \code{bin_cutoff}). Defaults to 20.
 #' @param convergence_threshold Numeric. Convergence tolerance based on
 #'   Information Value change between iterations. Algorithm stops when
 #'   \eqn{|\Delta IV| <} \code{convergence_threshold}. Must be > 0.
@@ -279,6 +279,7 @@
 #' }
 #' }
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_fetb <- function(feature, target,
                                 min_bins = 3,
@@ -292,8 +293,12 @@ ob_categorical_fetb <- function(feature, target,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_fetb, environment(), "categorical"))
+  }
 
   # Invoke C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_fetb",

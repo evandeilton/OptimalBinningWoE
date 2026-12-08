@@ -10,7 +10,8 @@ obwoe_gains(
   feature = NULL,
   use_column = c("auto", "bin", "woe", "direct"),
   sort_by = c("id", "woe", "event_rate", "bin"),
-  n_groups = NULL
+  n_groups = NULL,
+  woe_smoothing = 0.5
 )
 }
 \arguments{
@@ -38,22 +39,28 @@ For \code{data.frame} objects: can be any column name representing groups
 
 \item{sort_by}{Character string specifying sort order for bins:
 \describe{
-  \item{\code{"id"}}{The algorithm's own internal bin order - default.
-    For a \code{data.frame}, the groups' natural order: factor levels,
-    ascending value for a numeric column (earlier versions sorted numeric
-    values as text), alphabetical order otherwise.}
+  \item{\code{"id"}}{The bin order of the fit (default), with the
+    missing-value bin last. For a \code{data.frame}, the groups' natural
+    order: factor levels, ascending value for a numeric column,
+    alphabetical order otherwise.}
   \item{\code{"woe"}}{Descending WoE (highest risk first)}
   \item{\code{"event_rate"}}{Descending event rate}
   \item{\code{"bin"}}{The bins' natural (level) order if \code{obj} is a
     factor column, alphabetical order of the bin labels otherwise}
 }
-\strong{Note:} the default is \code{"id"}, not \code{"woe"} -- kept as-is
-in 1.13.1 to avoid changing existing callers' output; only this
-documentation was wrong before.}
+The order sets the rows of \code{table} and its cumulative columns; it
+does not affect \code{metrics}.}
 
 \item{n_groups}{Integer. For continuous variables (e.g., scores), the number
 of groups (deciles) to create. Default is \code{NULL} (use existing groups).
 Set to 10 for standard decile analysis.}
+
+\item{woe_smoothing}{Non-negative number. Smoothing constant of the WoE and
+IV computed for a \code{data.frame}; default \code{0.5}, the default of
+\code{\link{control.obwoe}}. \code{0} gives the unsmoothed values, with
+\code{NA} WoE and IV (and \code{NA} total IV and metrics) for a group
+without events or non-events. Ignored for an \code{"obwoe"} object,
+whose fitted values are used.}
 }
 \value{
 An S3 object of class \code{"obwoe_gains"} containing:
@@ -61,12 +68,21 @@ An S3 object of class \code{"obwoe_gains"} containing:
   \item{\code{table}}{Data frame with 18 statistics per bin (see Details)}
   \item{\code{metrics}}{Named list of global performance metrics:
     \describe{
-      \item{\code{ks}}{Kolmogorov-Smirnov statistic (\%)}
-      \item{\code{gini}}{Gini coefficient (\%)}
-      \item{\code{auc}}{Area Under ROC Curve}
+      \item{\code{ks}}{Kolmogorov-Smirnov statistic of the score
+        (percent)}
+      \item{\code{gini}}{Gini coefficient, \eqn{100 (2 AUC - 1)}
+        (percent)}
+      \item{\code{auc}}{AUC of the score, where a larger score indicates
+        a higher event rate (proportion); the score is the WoE for an
+        \code{"obwoe"} object (see Details for a \code{data.frame})}
       \item{\code{total_iv}}{Total Information Value}
-      \item{\code{ks_bin}}{Bin where maximum KS occurs}
+      \item{\code{ks_bin}}{Bin where the maximum KS occurs, bins sorted by
+        decreasing score}
     }
+    \code{auc}, \code{gini}, \code{ks} and \code{ks_bin} are \code{NA}
+    when the score of a non-empty bin is undefined (a WoE with
+    \code{woe_smoothing = 0} and a bin lacking events or non-events) or
+    the target has one class.
   }
   \item{\code{feature}}{Feature/variable name analyzed}
   \item{\code{n_bins}}{Number of bins/groups}
@@ -87,6 +103,26 @@ This function accepts three types of input:
   \item A \code{data.frame} from \code{\link{obwoe_apply}} (uses bin/WoE columns)
   \item Any \code{data.frame} with a grouping variable (e.g., score deciles)
 }
+
+For an \code{"obwoe"} object the counts, WoE, IV and total IV are the
+fitted values (see \code{\link{obwoe}}, section "Weight of evidence and
+information value"), so \code{metrics$total_iv} equals
+\code{summary(obj)} and \code{\link{obwoe_select}}. Objects whose results
+lack \code{is_na_bin} report their stored \code{woe}, \code{iv} and total
+IV.
+Only binary targets are supported: a feature fitted on a multinomial
+target is an error.
+
+For a \code{data.frame}, the table's WoE and IV (and the total IV) are
+computed from the event and non-event counts of the groups in \code{obj}
+by the same formula, with smoothing
+\code{woe_smoothing} (\eqn{a}) and \eqn{J} the number of groups:
+\eqn{p_j = (n_{j,1} + a) / (N_1 + a J)}, \eqn{q_j = (n_{j,0} + a) / (N_0 + a J)},
+\eqn{WoE_j = \ln(p_j / q_j)}, \eqn{IV_j = (p_j - q_j) WoE_j}. Grouping the
+training rows by the \code{<feature>_bin} column of
+\code{\link{obwoe_apply}} therefore reproduces the fitted WoE, IV and total
+IV when the model was fitted with the same smoothing; on other data they
+are that sample's own WoE and IV, not the fitted ones.
 }
 \details{
 \subsection{Gains Table Construction}{
@@ -111,14 +147,16 @@ model should show monotonically increasing event rates as risk score increases.
   \code{count_pct} \tab \eqn{n_i / N} \tab Proportion of total population \cr
   \code{pos_count} \tab \eqn{n_{i,1}} \tab Event count (Bad, target=1) \cr
   \code{neg_count} \tab \eqn{n_{i,0}} \tab Non-event count (Good, target=0) \cr
+  \code{is_na_bin} \tab - \tab \code{TRUE} for the missing-value bin \cr
+  \code{is_special_bin} \tab - \tab \code{TRUE} for a special-value bin \cr
   \code{pos_rate} \tab \eqn{n_{i,1} / n_i} \tab Event rate (Bad rate) in bin \cr
   \code{neg_rate} \tab \eqn{n_{i,0} / n_i} \tab Non-event rate (Good rate) \cr
   \code{pos_pct} \tab \eqn{n_{i,1} / N_1} \tab Distribution of events \cr
   \code{neg_pct} \tab \eqn{n_{i,0} / N_0} \tab Distribution of non-events \cr
   \code{odds} \tab \eqn{n_{i,1} / n_{i,0}} \tab Odds of event \cr
   \code{log_odds} \tab \eqn{\ln(\text{odds})} \tab Log-odds (logit) \cr
-  \code{woe} \tab \eqn{\ln(p_i / q_i)} \tab Weight of Evidence \cr
-  \code{iv} \tab \eqn{(p_i - q_i) \cdot WoE_i} \tab Information Value contribution \cr
+  \code{woe} \tab \eqn{\ln(p_i / q_i)} \tab Weight of Evidence (fitted value) \cr
+  \code{iv} \tab \eqn{(p_i - q_i) \cdot WoE_i} \tab Information Value contribution (fitted value) \cr
   \code{cum_pos_pct} \tab \eqn{\sum_{j \le i} p_j} \tab Cumulative events captured \cr
   \code{cum_neg_pct} \tab \eqn{\sum_{j \le i} q_j} \tab Cumulative non-events \cr
   \code{ks} \tab \eqn{|F_1(i) - F_0(i)|} \tab KS statistic at bin \cr
@@ -129,9 +167,37 @@ model should show monotonically increasing event rates as risk score increases.
 
 \subsection{Global Performance Metrics}{
 
+The metrics describe a score that is constant within each bin, with a
+larger score indicating a higher event rate. They are computed from the
+bins sorted by decreasing score, the missing-value bin included; bins with
+equal score are merged, so a tie between an event and a non-event counts
+one half. The score is:
+\itemize{
+  \item for an \code{"obwoe"} object, the fitted WoE;
+  \item for a \code{<feature>_bin} column, the deployed WoE of the bin,
+    read from the \code{<feature>_woe} column of the same
+    \code{\link{obwoe_apply}} output (an error if it is not constant
+    within a bin). Without that column, the WoE computed from the counts of
+    \code{obj}, which uses the sample's own labels: on data not used for
+    fitting it ranks the bins by their observed event rate and overstates
+    the AUC of the deployed score;
+  \item for a numeric column (a score, or a \code{<feature>_woe} column),
+    the value of the group;
+  \item for quantile groups (\code{n_groups}) and ordered factors, the
+    group order (\code{G01 < G02 < ...}, the order of the score);
+  \item for character columns and unordered factors, which have no order
+    of their own, the WoE of the group computed from its counts. This
+    ranks the groups by their observed event rate, the most favorable
+    order, so the AUC is an upper bound for any score on those groups.
+}
+A score where larger values mean a lower event rate, such as a credit
+score where higher is safer, has an AUC below 0.5 and a negative Gini;
+its discrimination is \eqn{1 - AUC}.
+
 \strong{Kolmogorov-Smirnov (KS) Statistic}:
 Maximum absolute difference between cumulative distributions of events
-and non-events. Measures the model's ability to separate populations.
+and non-events, accumulated by decreasing score. The \code{ks} column of
+\code{table} follows the display order instead.
 
 \deqn{KS = \max_i |F_1(i) - F_0(i)|}
 
@@ -144,19 +210,26 @@ and non-events. Measures the model's ability to separate populations.
   > 75\% \tab Excellent (verify for data leakage)
 }
 
-\strong{Gini Coefficient}:
-Measure of inequality between event and non-event distributions.
-Equivalent to 2*AUC - 1, representing the area between the Lorenz
-curve and the line of equality.
-
-\deqn{Gini = 2 \times AUC - 1}
-
 \strong{Area Under ROC Curve (AUC)}:
-Probability that a randomly chosen event is ranked higher than a
-randomly chosen non-event. Computed via the trapezoidal rule.
+AUC of the score, where a larger score indicates a higher event rate:
+the probability that a randomly chosen event has a larger score than a
+randomly chosen non-event, ties counted one half. For an \code{"obwoe"}
+object it is the AUC of the WoE score. It equals the trapezoidal area under
+the ROC curve of the bins sorted by decreasing score and the Mann-Whitney
+statistic of the binned score on the observations.
+
+\deqn{AUC = \frac{1}{N_1 N_0} \sum_{i} n_{i,1}
+  \left( \sum_{j : s_j < s_i} n_{j,0} + \tfrac{1}{2} n_{i,0} \right)}
+
+\strong{Gini Coefficient}:
+\deqn{Gini = 2 \times AUC - 1,}
+reported in percent; negative when the score ranks events below
+non-events.
 
 \strong{Total Information Value (IV)}:
-Sum of IV contributions across all bins. See \code{\link{obwoe}} for
+For an \code{"obwoe"} object, the fitted total IV (the sum of the
+\code{iv} column). For a \code{data.frame}, the sum of the \code{iv}
+column computed from the grouped counts. See \code{\link{obwoe}} for
 interpretation guidelines.
 }
 

@@ -26,19 +26,19 @@ using namespace OptimalBinning;
 
 
 // Constants for better readability and numerical stability
-// Constant removed (uses shared definition)
-// Bayesian smoothing parameter (adjustable prior strength)
-// Constant removed (uses shared definition)
+// EPSILON is defined in common/
+// Bayesian smoothing parameter: BAYESIAN_PRIOR_STRENGTH, defined in common/
 
 namespace {
-// Strength (pseudo-observations) of the empirical-Bayes beta prior, centred on
+// Strength (pseudo-observations) of the empirical-Bayes beta prior, centered on
 // the overall event rate, that orders the categories and defines the DP
-// objective (minimum evidence, audit Section 15.5); same value as OBC_MBA and
+// objective (minimum evidence); same value as OBC_MBA and
 // OBC_Sketch. The reported WoE/IV keep the estimator of bin_iv().
 constexpr double kEvidenceM = 20.0;
 } // namespace
 
-// Class for Optimal Binning using Simulated Annealing with enhanced algorithms
+// Exact dynamic programming over categories ordered by shrunk event rate
+// (named SAB); no annealing or random search is run.
 class OBC_SAB {
 private:
   // Input data
@@ -52,7 +52,7 @@ private:
   int max_n_prebins;
   std::string bin_separator;
   
-  // Simulated Annealing parameters
+  // Interface parameters, not used by the search
   double initial_temperature;
   double cooling_rate;
   int max_iterations;
@@ -61,9 +61,8 @@ private:
   
   // Category statistics
   std::vector<std::string> unique_categories;
-  // Observations and events per category, indexed like unique_categories.
-  // (Were two string-keyed hash maps queried with .at() for every category
-  // on every iteration of the search.)
+  // Observations and events per category, indexed like unique_categories,
+  // so the search does no string-keyed hash lookups.
   std::vector<int> cat_count_;
   std::vector<int> cat_pos_;
   int total_count;
@@ -91,9 +90,8 @@ private:
     }
 
     // Hash-set iteration order differs between standard libraries (and with
-    // the bucket count), and it decides which category every random move
-    // touches, so the same data and seed gave different binnings on
-    // different platforms. Sorting makes the order a function of the labels.
+    // the bucket count); sorting makes the category order a function of the
+    // labels, so results do not depend on the platform.
     unique_categories.clear();
     unique_categories.reserve(counts.size());
     for (const auto& kv : counts) {
@@ -129,7 +127,7 @@ private:
   }
   
   // IV of one bin with the Bayesian smoothing that get_results() reports
-  // (same expression, so the optimised value is the reported total IV).
+  // (same expression, so the optimized value is the reported total IV).
   double bin_iv(int count, int positives) const {
     const int negatives = count - positives;
     const double prior_weight = BAYESIAN_PRIOR_STRENGTH;
@@ -264,30 +262,23 @@ public:
     }
 
     // The annealing parameters (initial_temperature, cooling_rate,
-    // max_iterations, convergence_threshold, adaptive_cooling) are still
-    // validated so the interface is unchanged, but fit() is now an exact DP
-    // that uses no random numbers (audit C-02).
+    // max_iterations, convergence_threshold, adaptive_cooling) are kept for
+    // interface stability and not used; only the first two are range-checked.
+    // fit() is an exact DP that uses no random numbers.
     initialize();
   }
   
-  // Exact optimisation (audit C-02, C-03, C-04 / X-12), with minimum
-  // evidence (audit Section 15.5). For a binary target and an IV that is a
-  // sum of convex per-bin terms, the optimal grouping of categories into k
-  // bins is contiguous in event-rate order (Fisher 1958; Breiman et al. 1984,
-  // Thm 4.5), so a DP over the ordered categories finds it in O(k m^2). The
-  // simulated annealing it replaces stopped after ~200 iterations without
-  // improvement (it returned its random initial assignment on 150 categories,
-  // 11-17% below the optimum while reporting converged = TRUE), subtracted
-  // 500 from any solution whose arbitrary bin *labels* were not in rate
-  // order, and re-heated to T0/2 every 100 rejections.
+  // Exact optimization with minimum evidence. For a binary target and an IV
+  // that is a sum of convex per-bin terms, the optimal grouping of categories
+  // into k bins is contiguous in event-rate order (Fisher 1958; Breiman et al.
+  // 1984, Thm 4.5), so a DP over the ordered categories finds it in O(k m^2).
   //
-  // With the *raw* rate order and the reported IV as objective, the exact DP
-  // overfitted sparse high-cardinality features: with 200 categories of
-  // about 10 rows, the categories that had no event by chance sit together
-  // at the bottom of the raw order and the DP isolated them (winner's curse;
-  // hold-out log-loss +5% to +8% in 20/20 seeds). Therefore:
+  // With the *raw* rate order and the reported IV as objective, an exact DP
+  // overfits sparse high-cardinality features: categories without events by
+  // chance sit together at the bottom of the raw order and would be isolated
+  // (winner's curse). Therefore:
   //  - categories are ordered by their posterior-mean rate
-  //    (pos + m r0) / (n + m) under a beta prior centred on the overall rate
+  //    (pos + m r0) / (n + m) under a beta prior centered on the overall rate
   //    r0 with m = kEvidenceM pseudo-observations (Gelman et al., BDA ch. 5;
   //    the Bayesian form of the contiguity argument with estimated rates):
   //    large categories keep their raw-rate rank, a tiny one is ranked near
@@ -296,7 +287,7 @@ public:
   //    same prior (ob::eb_woe_iv), so a bin earns IV in proportion to its
   //    evidence;
   //  - among those k partitions the one with the largest *reported* IV is
-  //    kept (smallest k on ties), as before.
+  //    kept (smallest k on ties).
   // bin_cutoff is a hard constraint when feasible. No random numbers.
   void fit() {
     const int m = static_cast<int>(unique_categories.size());
@@ -315,10 +306,10 @@ public:
     });
     // Pre-bins: contiguous runs of the ordered categories. With more than
     // max_n_prebins categories, the smallest run is merged into the
-    // neighbour with the closer shrunk rate (the left one on ties) until
-    // max_n_prebins remain -- the pre-binning of OBC_MBA. It bounds the DP
-    // at O(k max_n_prebins^2): on all m categories it cost O(k^2 m^2) over
-    // the k range (15 s for 20 000 categories). A heap keyed by (size,
+    // neighbor with the closer shrunk rate (the left one on ties) until
+    // max_n_prebins remain -- the pre-binning of OBC_MBA. With g pre-bins the
+    // DP for k bins costs O(k g^2), and O(K^2 g^2) over k up to K, against
+    // O(k m^2) and O(K^2 m^2) on the m categories. A heap keyed by (size,
     // leftmost category) keeps the merge sequence identical to repeatedly
     // scanning for the smallest run, in O(m log m).
     const std::vector<int> start = prebin_runs(ord, r0);

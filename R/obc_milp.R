@@ -1,7 +1,7 @@
-#' Optimal Binning for Categorical Variables using Heuristic Algorithm
+#' Greedy IV-Loss Merging for Categorical Variables (named milp)
 #'
-#' This function performs optimal binning for categorical variables using a
-#' heuristic merging approach to maximize Information Value (IV) while
+#' This function performs binning for categorical variables by greedy
+#' merging to maximize Information Value (IV) while
 #' maintaining monotonic Weight of Evidence (WoE). Despite its name containing
 #' "MILP", it does NOT use Mixed Integer Linear Programming but rather a greedy
 #' optimization algorithm.
@@ -20,7 +20,7 @@
 #' Key features include:
 #' \itemize{
 #'   \item Bayesian smoothing to stabilize WoE estimates for sparse categories
-#'   \item Automatic handling of missing values (converted to "NA" category)
+#'   \item Missing values in a bin of their own (see "Missing values")
 #'   \item Monotonicity constraint enforcement
 #'   \item Configurable minimum and maximum bin counts
 #'   \item Rare category pooling based on relative frequency thresholds
@@ -42,8 +42,8 @@
 #' the platform.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable. Missing values (NA) will be converted to the string
-#'   "NA" and treated as a separate category.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector containing binary outcome values (0 or 1).
 #'   Must be the same length as \code{feature}. Cannot contain missing values.
 #' @param min_bins Integer. Minimum number of bins to create. Must be at least
@@ -59,11 +59,12 @@
 #'   high-cardinality categorical variables. Default is 20.
 #' @param bin_separator Character string used to separate category names when
 #'   multiple categories are merged into a single bin. Default is "\%;\%".
-#' @param convergence_threshold Numeric. Threshold for determining algorithm
-#'   convergence based on changes in total Information Value. Must be positive.
-#'   Default is 1e-6.
-#' @param max_iterations Integer. Maximum number of iterations for the
-#'   optimization process. Must be positive. Default is 1000.
+#' @param convergence_threshold Numeric. Must be positive; accepted for
+#'   interface compatibility and not used. Default is 1e-6.
+#' @param max_iterations Integer. Must be positive. It does not limit the
+#'   merges: merging always continues until \code{max_bins} is reached, and
+#'   \code{converged} is \code{FALSE} when that took more than
+#'   \code{max_iterations} merges. Default is 1000.
 #'
 #' @return A list containing the results of the optimal binning procedure:
 #' \describe{
@@ -119,6 +120,7 @@
 #' feature_with_na[sample(length(feature_with_na), 50)] <- NA
 #' result3 <- ob_categorical_milp(feature_with_na, target)
 #'
+#' @template engine-na-cat
 #' @export
 ob_categorical_milp <- function(feature,
                                 target,
@@ -134,9 +136,12 @@ ob_categorical_milp <- function(feature,
     feature <- as.character(feature)
   }
 
-  # Convert NA values to "NA" string
-  feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_milp, environment(), "categorical"))
+  }
 
   # Call the C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_milp",

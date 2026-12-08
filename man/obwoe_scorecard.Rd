@@ -18,15 +18,20 @@ obwoe_scorecard(
   engine_args = list(),
   control = control.obwoe_scorecard(),
   seed = NULL,
-  verbose = FALSE
+  verbose = FALSE,
+  event_level = c("second", "first")
 )
 }
 \arguments{
 \item{data}{A \code{data.frame} holding the development sample.}
 
-\item{target}{Character string naming the target column. Binary; a factor's
-\strong{second} level is the event, and which level that was is recorded in
-the result.}
+\item{target}{Character string naming the target column. Binary: numeric
+\code{0}/\code{1} (event \code{1}), or a factor, character or logical
+vector with two distinct values whose event is chosen by
+\code{event_level} (character values are ordered as
+\code{sort(unique(target))}, logical values as \code{FALSE},
+\code{TRUE}). The event label is recorded in the result, and announced in
+a message for a factor or character target. See \code{\link{obwoe}}.}
 
 \item{feature}{Character vector of candidate predictors. \code{NULL}
 (default) uses every column except the target, the split column and
@@ -55,11 +60,18 @@ computes everything and writes nothing; pass the result to
 \code{\link{obwoe_report}} later to produce the workbook.}
 
 \item{binning}{Named list of arguments for \code{\link{obwoe}} — typically
-\code{min_bins}, \code{max_bins}, \code{algorithm}, \code{control}.}
+\code{min_bins}, \code{max_bins}, \code{algorithm}, \code{control}
+(where \code{\link{control.obwoe}(monotonic_trend = )} requests a WoE
+shape) and \code{algorithm_args} (arguments of the engine function).}
 
 \item{screening}{Named list of arguments for \code{\link{obwoe_select}} —
 typically \code{iv_min}, \code{iv_max}, \code{require_monotonic},
-\code{min_bin_pct}, \code{top_n}.}
+\code{min_bin_pct}, \code{top_n}. The degenerate-bin rule
+(\code{allow_degenerate = FALSE}, a bin without events or without
+non-events) and the bin-size rule (\code{min_bin_pct}) check the
+engine's bins only: the missing-value and special-value bins are exempt,
+so a feature is not screened out because its few missing values are all
+of one class or few in number.}
 
 \item{engine}{Character string naming the model engine — \code{"glm"}
 (default), \code{"obwoe"} (the package's own C++ logistic regression) or
@@ -74,6 +86,11 @@ typically \code{iv_min}, \code{iv_max}, \code{require_monotonic},
 \item{seed}{Optional integer seed, for a reproducible split.}
 
 \item{verbose}{Logical. Report progress? Default \code{FALSE}.}
+
+\item{event_level}{Which of the two ordered values of a factor, character
+or logical target is the event: \code{"second"} (default) or
+\code{"first"}. Ignored for a numeric \code{0}/\code{1} target. Set it
+here, not in \code{binning}.}
 }
 \value{
 An object of class \code{"obwoe_scorecard"}: a list with
@@ -91,7 +108,7 @@ An object of class \code{"obwoe_scorecard"}: a list with
       transform) or \code{"screened_out"} (failed the IV or ordering rules)}
     \item{\code{correlation}}{the \code{\link{obwoe_prune}} result}
     \item{\code{control}}{the resolved \code{"obwoe_scorecard_control"} this
-      object was actually built with (as of 1.13.1) -- \code{predict()} and
+      object was built with -- \code{predict()} and
       \code{\link{obwoe_report}} read \code{na_woe} from here so every
       output agrees on the fallback for an unseen category or an
       unmodeled missing value}
@@ -150,7 +167,9 @@ everyone, because a bin whose value depended on who was being scored would
 not be a scorecard. Rounding \eqn{k} terms moves the total by at most
 \eqn{k/2} points against the unrounded model score; that drift is measured
 and reported rather than hidden, and the card — the sum of the integers — is
-the deployed definition.
+the deployed definition. \code{obwoe_sql(sc)} returns the SQL that
+computes it in a database: the points of each variable and their sum, equal
+to \code{predict(sc, type = "card")} row by row.
 }
 
 \subsection{Engines}{
@@ -212,6 +231,7 @@ Press}.
 \code{\link{obwoe_report}} to write the workbook,
 \code{\link{predict.obwoe_scorecard}} to score new data,
 \code{\link{obwoe_select}} for the screening rules,
-\code{\link{obwoe_sql}} for the deployment SQL,
+\code{\link{obwoe_sql}} for the deployment SQL (the points SQL of a
+scorecard, or the WoE transform of its binning),
 \code{\link{obwoe_scale}} and \code{\link{obwoe_psi}}.
 }

@@ -17,6 +17,7 @@ obwoe_sql(
   suffix_woe = "_woe",
   suffix_bin = "_bin",
   na_value = 0,
+  unseen_value = 0,
   null_to_na_bin = TRUE,
   na_categories = c("NA", "Missing", ""),
   explicit_bounds = TRUE,
@@ -32,8 +33,9 @@ obwoe_sql(
 }
 \arguments{
 \item{obj}{An object of class \code{"obwoe"} from \code{\link{obwoe}}, a
-prepped \code{\link{step_obwoe}} step, or a prepped \pkg{recipes} recipe
-containing one.}
+prepped \code{\link{step_obwoe}} step, a prepped \pkg{recipes} recipe
+containing one, or an \code{"obwoe_scorecard"} from
+\code{\link{obwoe_scorecard}} (see "Scorecards" in Details).}
 
 \item{table}{Character string naming the source table. May be qualified
 (\code{"schema.table"}); each part is quoted independently. Required for
@@ -59,8 +61,12 @@ the natural place to feed the output of \code{\link{obwoe_select}}, e.g.
     expressions, one per generated column, with no aliases.}
   \item{\code{"cte"}}{The \code{SELECT} wrapped in a
     \code{WITH ... AS (...)} common table expression.}
-  \item{\code{"view"}}{A \code{CREATE VIEW} statement built on the
-    \code{SELECT}.}
+  \item{\code{"view"}}{A statement that creates or replaces a view
+    built on the \code{SELECT}: \code{CREATE OR REPLACE VIEW};
+    \code{CREATE OR ALTER VIEW} on SQL Server (2016 SP1 and later);
+    \code{DROP VIEW IF EXISTS} followed by \code{CREATE VIEW} on SQLite
+    and Hive, which have no \code{OR REPLACE} form. The SQLite and Hive
+    text therefore holds two statements.}
 }}
 
 \item{dialect}{Character string naming the target SQL dialect. One of
@@ -70,7 +76,7 @@ the natural place to feed the output of \code{\link{obwoe_select}}, e.g.
 \code{"snowflake"}, \code{"redshift"}, \code{"duckdb"}, \code{"sqlite"}.}
 
 \item{view_name}{Character string naming the view or CTE. Defaults to
-\code{"woe_transform"}.}
+\code{"woe_transform"}, or \code{"scorecard_points"} for a scorecard.}
 
 \item{keep_columns}{Character vector of extra columns to carry through
 unchanged (identifiers, the target, partition keys). Default \code{NULL}.}
@@ -79,17 +85,24 @@ unchanged (identifiers, the target, partition keys). Default \code{NULL}.}
 to build the output column aliases. Defaults \code{"_woe"} and
 \code{"_bin"}.}
 
-\item{na_value}{Numeric value returned for \code{NULL} inputs and for
-categories unseen during training. Default \code{0}, matching the
-\code{na_woe} default of \code{\link{obwoe_apply}}.}
+\item{na_value}{Numeric value returned for \code{NULL} inputs of a feature
+without a missing-value bin. Default \code{0}, matching the
+\code{na_woe} default of \code{\link{obwoe_apply}}. For a fitted object
+without the \code{is_na_bin} column it is also returned for categories
+unseen during training.}
 
-\item{null_to_na_bin}{Logical. When \code{TRUE} (default) and the training
-data contained missing values that the binner folded into a bin under one
-of \code{na_categories}, \code{NULL} inputs are routed to that bin's value
-instead of \code{na_value}. \code{\link{obwoe_apply}} applies the same
-rule to \code{NA} for categorical features as of 1.13.1, so the two stay
-in agreement; keep this \code{TRUE} unless you have a specific reason to
-diverge from the R-side behavior.}
+\item{unseen_value}{Numeric value returned for a category in no fitted
+bin when the feature has no bin holding the pooled rare levels (see
+\code{min_level_count} in \code{\link{control.obwoe}}); when that bin
+exists, such categories get its value. Default \code{0}, matching the
+\code{unseen_woe} default of \code{\link{obwoe_apply}}.}
+
+\item{null_to_na_bin}{Logical. When \code{TRUE} (default), \code{NULL}
+inputs of a feature with a missing-value bin are routed to that bin's
+value instead of \code{na_value}, as \code{\link{obwoe_apply}} does.
+For a fitted object without the \code{is_na_bin} column, the
+missing-value bin of a categorical feature is the first bin holding one
+of \code{na_categories}.}
 
 \item{na_categories}{Character vector of tokens the binner uses to
 represent missing categories. Default \code{c("NA", "Missing", "")},
@@ -112,10 +125,10 @@ boundaries.}
 only identifiers that need it, \code{"always"} quotes everything,
 \code{"never"} emits bare names.}
 
-\item{indent}{Integer giving the number of spaces prefixed to each
-\code{WHEN} line. Default \code{4}.}
+\item{indent}{Whole number between 0 and 1000 giving the number of spaces
+prefixed to each \code{WHEN} line. Default \code{4}.}
 
-\item{comment}{Logical. Prepend an audit header with the package version,
+\item{comment}{Logical. Prepend a provenance header with the package version,
 the algorithm and the per-variable Information Value? Default \code{TRUE}.}
 
 \item{class_index}{Integer or \code{NULL} (default). For multinomial models
@@ -149,11 +162,44 @@ An object of class \code{"obwoe_sql"}, which is a character vector
 \description{
 Translates a fitted binning into executable SQL so the Weight of Evidence
 transformation can be applied directly inside a database, with no round
-trip through R. Every optimised bin becomes one \code{WHEN} branch of a
+trip through R. Every optimized bin becomes one \code{WHEN} branch of a
 \code{CASE} expression, reproducing the interval and category assignments
-of \code{\link{obwoe_apply}} exactly.
+of \code{\link{obwoe_apply}} exactly. The package tests run the generated
+SQL in SQLite and DuckDB, and through a \code{CASE} interpreter written in
+R, and compare the result with \code{\link{obwoe_apply}}; the other
+dialects are checked on the emitted text. For a scorecard from
+\code{\link{obwoe_scorecard}} it returns the scoring SQL instead: the
+integer points of every model variable and their sum, the score.
 }
 \details{
+\subsection{Scorecards}{
+
+For an \code{"obwoe_scorecard"} the statement selects one column
+\code{<variable>_points} per model variable, holding the integer points of
+the row's bin from \code{obj$points}, and their sum in the column
+\code{score}, computed in an outer \code{SELECT} over a subquery aliased
+\code{t}. The score equals \code{predict(obj, type = "card")} row by row;
+it differs from the unrounded \code{predict(obj, type = "score")} by at
+most half a point per variable. Bins, cut points, special codes and the
+missing-value and \code{"(other)"} bins follow the rules described below
+for the WoE transform; a value in no fitted bin scores the variable's
+\code{attr(obj$points, "points_na")}, the points of the scorecard's
+\code{na_woe}, as \code{predict()} does. The text is the one
+\code{\link{obwoe_report}} writes to its \code{11_SQL_Points} sheet.
+
+\code{table}, \code{style}, \code{dialect}, \code{view_name},
+\code{keep_columns}, \code{explicit_bounds}, \code{quote_identifiers},
+\code{indent}, \code{comment}, \code{trim_categories} and \code{file}
+apply as for a binning; \code{style = "case"} returns the per-variable
+points expressions, whose sum is the score. The other arguments
+(\code{features}, \code{output}, \code{suffix_woe}, \code{suffix_bin},
+\code{na_value}, \code{unseen_value}, \code{null_to_na_bin},
+\code{na_categories}, \code{digits}, \code{class_index},
+\code{bin_separator}) do not apply and are an error when supplied: the
+score uses every model variable, the points are integers, and the
+fallbacks and separator are read from the scorecard.
+}
+
 \subsection{Interval semantics}{
 
 Numerical bins are half-open on the right, the convention used throughout
@@ -173,7 +219,7 @@ Cut points are read from the fitted \code{cutpoints} vector, never parsed
 back from bin labels: label formatting varies between algorithms whereas
 \code{cutpoints} is the authoritative numeric boundary. Duplicated cut
 points are removed exactly as \code{\link{obwoe_apply}} removes them, and a
-variable whose de-duplicated cut points no longer match its bin count is
+variable whose de-duplicated cut points do not match its bin count is
 skipped with a warning rather than exported with a wrong mapping.
 }
 
@@ -184,7 +230,12 @@ significant digits that identify an IEEE 754 double uniquely, trailing zeros
 removed, so a value that is exact in binary still reads short. Rounding a
 boundary such as \code{4049.5} to fewer digits would silently move
 observations between bins, so exactness is the default; scientific notation
-is avoided because dialects differ on how they type such literals.
+is avoided because dialects differ on how they type such literals. The
+exception is DuckDB, which reads a plain decimal literal as DECIMAL and
+converts it to DOUBLE without correct rounding, enough to move a value
+equal to a cut point into the next bin: for \code{dialect = "duckdb"}
+every cut point and WoE literal carries the suffix \code{e0}
+(\code{0.225e0}), which DuckDB reads as the identical DOUBLE.
 }
 
 \subsection{NULL handling}{
@@ -192,12 +243,41 @@ is avoided because dialects differ on how they type such literals.
 In SQL, \code{NULL <= 5} evaluates to \code{NULL}, not to \code{FALSE}, so
 a missing value matches no comparison branch and would silently fall
 through to \code{ELSE}. Every generated expression therefore opens with an
-explicit \code{WHEN <col> IS NULL} branch. Categorical binners represent
-training missings as the literal category \code{"NA"}; when
-\code{null_to_na_bin = TRUE} the \code{IS NULL} branch returns that bin's
-value, so database \code{NULL}s are scored the way missings were scored
-during fitting. The \code{ELSE} branch catches categories never seen in
-training and returns \code{na_value}.
+explicit \code{WHEN <col> IS NULL} branch. A feature fitted with missing
+values has a bin labeled \code{"NA"}; with \code{null_to_na_bin = TRUE}
+the \code{IS NULL} branch returns that bin's value, so database
+\code{NULL}s are scored the way missing values were scored during fitting.
+Only \code{NULL} is missing in the generated SQL. A floating-point
+\code{NaN} is missing for \code{\link{obwoe_apply}}, but in most databases
+it is a value rather than \code{NULL}, so the comparison branches assign it
+to an interval bin or to \code{ELSE}; it reaches the missing-value bin only
+where the database stores it as \code{NULL} (SQLite does). Convert
+\code{NaN} to \code{NULL} before scoring. For a categorical feature the
+string \code{'NA'} shares the \code{IS NULL} value; the column is cast to
+the dialect's string type for that comparison (\code{VARCHAR}; \code{CHAR}
+on MySQL and MariaDB; \code{STRING} on Spark, Hive, Databricks and
+BigQuery; \code{NVARCHAR(MAX)} on SQL Server; \code{VARCHAR2(4000)} on
+Oracle, inside \code{RTRIM()} so that a blank-padded \code{CHAR(n)} value
+matches; \code{VARCHAR(MAX)} on Redshift; \code{TEXT} on SQLite), so a
+numeric column holding category codes does not convert \code{'NA'} to a
+number. BigQuery does not compare an \code{INT64} column with a string
+literal at all, so there every category comparison casts the column to
+\code{STRING}. The
+\code{ELSE} branch of a categorical feature catches categories in no bin
+and returns the value of the bin holding the pooled rare levels, or
+\code{unseen_value} when there is none.
+}
+
+\subsection{Special values}{
+
+A numerical feature fitted with \code{control.obwoe(special_values = )}
+has one bin per special code present in the training data. Each becomes a
+\code{WHEN <col> = <value>} branch placed after the \code{IS NULL} branch
+and before the interval branches, so a row equal to a code is scored with
+its bin even when the code lies inside an interval or equals a cut point,
+as \code{\link{obwoe_apply}} scores it. The code is written as a numeric
+literal that reads back as the identical double (with the suffix
+\code{e0} for DuckDB, see "Numeric literals"), whatever \code{digits}.
 }
 
 \subsection{Escaping}{
@@ -248,6 +328,13 @@ obwoe_sql(model,
 
 # Bare CASE expressions for embedding in an existing query
 obwoe_sql(model, style = "case")
+
+# Scoring SQL of a scorecard: points per variable and the total score
+sc <- obwoe_scorecard(df,
+  target = "target", seed = 1,
+  screening = list(iv_min = 0, require_monotonic = "none")
+)
+obwoe_sql(sc, table = "credit.applications", keep_columns = "target")
 }
 
 }

@@ -10,12 +10,18 @@
 \item{dialect}{Character string naming the dialect.}
 }
 \value{
-A list with \code{open}, \code{close}, \code{escape_backslash} and
-  \code{create_view}.
+A list with \code{open}, \code{close}, \code{escape_backslash},
+  \code{create_view}, \code{drop_view} (the view is dropped with
+  \code{DROP VIEW IF EXISTS} before \code{CREATE VIEW}, for dialects
+  without \code{CREATE OR REPLACE VIEW}), \code{string_type} (the type a column is cast
+  to for a comparison with a string literal), \code{double_exponent}
+  (numeric literals carry an exponent so they are read as DOUBLE),
+  \code{cast_levels} (categorical levels are compared as text) and
+  \code{trim_na} (the \code{'NA'} test ignores trailing blanks).
 }
 \description{
 Per-dialect syntax facts needed to emit portable, exact SQL: the identifier
 quoting characters, whether backslashes act as escapes inside string
-literals, and the statement used to (re)create a view.
+literals, and the statement that (re)creates a view.
 }
 \keyword{internal}

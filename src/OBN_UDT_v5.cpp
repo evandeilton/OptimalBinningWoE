@@ -326,10 +326,10 @@ private:
   // Splits feature/target into feature_clean/target_clean (non-NaN values)
   // and the counts of missing_bin (NaN).
   //
-  // +-Inf used to be counted in the missing-value bin as well. They are valid
-  // extremes: they now belong to the first (-Inf) or last (+Inf) bin, which is
-  // also where obwoe_apply() and obwoe_sql() route them. They never produce a
-  // cut point (see split_point candidates below).
+  // +-Inf are valid extremes, not missing values: they belong to the first
+  // (-Inf) or last (+Inf) bin, which is also where obwoe_apply() and
+  // obwoe_sql() route them. They never produce a cut point (see split_point
+  // candidates below).
   void handle_missing_values() {
     missing_bin.count = 0;
     missing_bin.count_pos = 0;
@@ -358,11 +358,10 @@ private:
       return 0.0;
     }
     
-    // Only the sign is used (auto monotonicity). Centred two-pass sums: the
+    // Only the sign is used (auto monotonicity). Centered two-pass sums: the
     // one-pass n*sum_x2 - sum_x^2 cancels catastrophically for features with a
-    // large offset (e.g. 1e9 + noise) and could return a wrong sign or 0, and
-    // its absolute 1e-10 threshold on the denominator made the direction
-    // depend on the feature's unit.
+    // large offset (e.g. 1e9 + noise), and no absolute threshold is applied to
+    // the denominator, so the direction does not depend on the feature's unit.
     // +-Inf observations carry no usable magnitude and are skipped.
     const size_t n = x.size();
     size_t m = 0;
@@ -470,13 +469,9 @@ private:
       return unique_values;
     }
     
-    // Audit X-13 / C-01: the pre-bins used to be the max_cuts candidates with
-    // the largest information gain computed ONCE at the root. Candidates next
-    // to the best root split have almost the same gain, so all cuts piled up
-    // around one change point (20 cuts in [0.697, 0.701] for a 3-level step
-    // function), the other change points were lost and slivers of a few
-    // observations survived as bins. Pre-binning is now a best-first
-    // recursive tree (CART / C4.5 style): the gain of a split is recomputed
+    // Pre-binning is a best-first recursive tree (CART / C4.5 style), not the
+    // max_cuts candidates with the largest gain at the root, which pile up
+    // around one change point. The gain of a split is recomputed
     // inside each current leaf, the leaf whose best split has the largest
     // size-weighted gain (n_node * gain, the absolute entropy reduction) is
     // split next, and both children must hold at least min_leaf
@@ -486,9 +481,8 @@ private:
     //
     // min_leaf = max(ceil(bin_cutoff * n), min(7, n / min_bins)). The
     // bin_cutoff share alone is 2-3 rows when n = 28-42, and a tree that may
-    // cut off 2-3 rows isolates pure slivers (3/0, 0/3, 7/0) by chance: the
-    // 20-seed hold-out gate found the n = 40 / 60 samples significantly worse
-    // than 1.14.1 (audit Section 15.4). 7 is the minimum leaf size of CART
+    // cut off 2-3 rows isolates pure slivers (3/0, 0/3, 7/0) by chance.
+    // 7 is the minimum leaf size of CART
     // implementations (rpart: minbucket = minsplit / 3 = 7); n / min_bins
     // keeps min_bins leaves reachable on very small samples. It only binds
     // when n < 140 at the default bin_cutoff = 0.05.
@@ -731,7 +725,7 @@ private:
       while (static_cast<int>(bins.size()) > max_bins) {
         merge_optimal_bins();
       }
-      // Number of bins by minimum evidence (audit Section 15.5): from the
+      // Number of bins by minimum evidence: from the
       // max_bins partition, the greedy minimum-IV-loss merges are continued
       // down to min_bins and the partition with the largest Schwarz (1978)
       // BIC, ob::bic_score() = binomial log-likelihood - (K - 1) / 2 * log(n),
@@ -768,10 +762,9 @@ private:
       }
       
       // Ensure minimum number of bins
-      // split_optimal_bin() reports whether it split anything. It used to
-      // return silently, and this loop then spun forever whenever no bin could
-      // be split -- e.g. every feature with 3 <= #distinct < min_bins, where
-      // each pre-bin holds a single value.
+      // split_optimal_bin() reports whether it split anything, so the loop
+      // stops when no bin can be split -- e.g. a feature with
+      // 3 <= #distinct < min_bins, where each pre-bin holds a single value.
       while (static_cast<int>(bins.size()) < min_bins && bins.size() > 1) {
         if (!split_optimal_bin()) break;
       }
@@ -800,11 +793,8 @@ private:
     double min_iv_loss = std::numeric_limits<double>::max();
 
     // IV of the merged bin must be evaluated against the same class totals and
-    // smoothing denominators as the bins it replaces. It used to be computed
-    // by calling calculate_woe_iv() on a one-bin vector, where the merged bin
-    // is its own total: both distributions are 1, WoE = 0 and IV = 0 for every
-    // candidate, so "minimum IV loss" degenerated into "merge the pair with the
-    // smallest IV", which is not the documented criterion.
+    // smoothing denominators as the bins it replaces; on its own (a one-bin
+    // vector) the merged bin would get WoE = 0 and IV = 0 for every candidate.
     int total_pos = 0, total_neg = 0;
     for (const auto &bin : bins) {
       total_pos += bin.count_pos;
@@ -869,11 +859,10 @@ private:
   // Splits the bin whose best cut (on the finite observations) has the largest
   // information gain. Returns false when no bin can be split.
   //
-  // Fixed here: observations were read from the raw feature vector (NaN/Inf
-  // included, so -Inf values already counted in the missing bin were counted
-  // again) and assigned to [lower, upper) intervals while every bin is labelled
-  // and applied as (lower, upper]; the gain of each candidate was recomputed
-  // by rescanning the bin (O(n^2) per bin).
+  // Observations come from feature_clean (no NaN) and are assigned to
+  // right-closed (lower, upper] intervals, as every bin is labeled and
+  // applied; the gain of each candidate comes from running sums over the
+  // sorted bin.
   // Membership in a right-closed bin (lower, upper]; the first bin also holds
   // -Inf (its lower bound).
   static bool in_bin(double v, const NumericalBin &b) {
@@ -1016,8 +1005,7 @@ private:
     }
     
     // The sum above is the AUC of the binned score (bins by ascending WoE);
-    // Gini = 2 * AUC - 1 as documented. The "- 1" was missing, so the value
-    // reported was the Gini plus one (e.g. 1.60 for a binned AUC of 0.80).
+    // Gini = 2 * AUC - 1 as documented.
     return 2.0 * gini - 1.0;
   }
   
@@ -1089,9 +1077,7 @@ Rcpp::List handle_few_unique_values(
 
   if (unique_size == 0 && n_inf == 0) {
     // All values are NaN: every observation belongs to the missing-value bin
-    // built below, and there is no regular bin. (A regular "(nan;nan]" bin
-    // holding all n observations used to be emitted as well, so the counts
-    // summed to 2n.)
+    // built below, and there is no regular bin, so the counts sum to n.
   } else if (unique_size <= 1) {
     // Only one unique value, single bin
     // (value extracted from unique_values_set.begin() above)
@@ -1202,7 +1188,7 @@ Rcpp::List handle_few_unique_values(
       (total_neg_d + laplace_smoothing * n_all_bins);
     
     // Same EPSILON floor as OBN_UDT::calculate_woe_iv: with
-    // laplace_smoothing = 0 a single-class bin gave WoE = +-Inf, IV = Inf.
+    // laplace_smoothing = 0 a single-class bin would give WoE = +-Inf.
     dist_pos = std::max(dist_pos, EPSILON);
     dist_neg = std::max(dist_neg, EPSILON);
     bin.woe = std::log(dist_pos / dist_neg);
@@ -1353,11 +1339,9 @@ Rcpp::List handle_few_unique_values(
 } // namespace
 
 
-// Audit X-11 (B-05, C-09, E-14): honest monotonicity flag. The merge loops
-// that enforce monotonicity stop at min_bins and used to return a WoE that is
-// not monotonic with no signal at all (converged = TRUE, a direction label
-// that only states the intended direction). The final WoE of the regular bins
-// (a missing-value bin labelled "NA" is excluded) is now verified and
+// Monotonicity flag. The merge loops that enforce monotonicity stop at
+// min_bins, so the requested order may not be reached. The final WoE of the
+// regular bins (a missing-value bin labeled "NA" is excluded) is checked and
 // reported as `monotonic`: non-decreasing for dir > 0, non-increasing for
 // dir < 0, either for dir == 0 (tolerance 1e-9). The same order is required
 // of the reference WoE, log((pos + 0.5) / (neg + 0.5)) up to a constant (the

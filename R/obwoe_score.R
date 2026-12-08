@@ -198,15 +198,12 @@ obwoe_score <- function(link, scaling, round = FALSE) {
     lower <- rep(NA_real_, length(woe))
     upper <- rep(NA_real_, length(woe))
     if (identical(res$type, "numerical") && !is.null(cp) && length(cp) > 0L) {
-      na_bin <- .ob_numeric_na_bin(res$bin, cp)
+      # The missing-value and special-value bins have no interval.
+      iv_bins <- .ob_numeric_layout(res)$interval
       cp <- sort(unique(as.numeric(cp)))
-      if (length(cp) + 1L == length(woe)) {
-        lower <- c(-Inf, cp)
-        upper <- c(cp, Inf)
-      } else if (!is.na(na_bin)) {
-        # a trailing missing-value bin has no interval
-        lower <- c(-Inf, cp, NA_real_)
-        upper <- c(cp, Inf, NA_real_)
+      if (length(cp) + 1L == length(iv_bins)) {
+        lower[iv_bins] <- c(-Inf, cp)
+        upper[iv_bins] <- c(cp, Inf)
       }
     }
 
@@ -297,7 +294,7 @@ obwoe_score <- function(link, scaling, round = FALSE) {
 #' The pass is iterative on purpose. Evaluating every pair independently
 #' removes both \eqn{B} and \eqn{C} from a chain \eqn{A \sim B \sim C} even
 #' when \eqn{B} and \eqn{C} are unrelated to each other: once \eqn{B} is gone,
-#' the pair \eqn{(B, C)} no longer exists. Each iteration therefore drops one
+#' the pair \eqn{(B, C)} is gone too. Each iteration therefore drops one
 #' variable — the worst-ranked member of the strongest surviving pair — and
 #' recomputes what is left.
 #'
@@ -418,7 +415,7 @@ obwoe_prune <- function(x, ranking, cutoff = 0.70, method = "pearson") {
 #' @details
 #' \deqn{\mathrm{PSI} = \sum_i (p_i - q_i)\,\ln\frac{p_i}{q_i}}
 #'
-#' which is the same symmetrised Kullback-Leibler divergence that defines
+#' which is the same symmetrized Kullback-Leibler divergence that defines
 #' Information Value, applied to two vintages of one variable instead of to two
 #' classes of one sample. The conventional reading is \eqn{<0.10} stable,
 #' \eqn{0.10}–\eqn{0.25} worth watching, \eqn{>0.25} act.
@@ -475,8 +472,8 @@ obwoe_psi <- function(base, compare, levels = NULL, breaks = NULL,
     if (is.null(levels)) {
       lev <- sort(unique(c(b, c_)))
     } else {
-      # A missing value is not a band, and a band listed twice is one band.
-      # Either used to abort with an unrelated data.frame() or factor() error.
+      # A missing value is not a band, and a band listed twice is one band;
+      # either would otherwise abort with an unrelated data.frame() or factor() error.
       lev <- unique(as.character(levels))
       lev <- lev[!is.na(lev)]
       if (length(lev) == 0L) {

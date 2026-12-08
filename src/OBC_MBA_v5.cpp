@@ -28,11 +28,11 @@ static bool woe_then_count(const CategoricalBin &a, const CategoricalBin &b) {
 }
 
 namespace {
-// Strength (pseudo-observations) of the empirical-Bayes beta prior, centred on
+// Strength (pseudo-observations) of the empirical-Bayes beta prior, centered on
 // the overall event rate, that orders the categories and drives the merge
-// decisions (audit E-03 follow-up, Section 15.5): a group of m = 20 rows
-// moves its rate half-way from the prior to the data. The hold-out log-loss
-// of the harness corpus was stable for m in [5, 20].
+// decisions (minimum evidence): a group of m = 20 rows moves its rate
+// half-way from the prior to the data. Hold-out log-loss on benchmark data is
+// stable for m in [5, 20].
 constexpr double kEvidenceM = 20.0;
 } // namespace
 
@@ -99,7 +99,7 @@ private:
       else
         throw std::invalid_argument("Target must contain only 0 and 1.");
       // No early exit: every value must be checked, otherwise a 2 or -1
-      // after the first 0 and 1 was silently counted as a positive.
+      // after the first 0 and 1 would be counted as a positive.
     }
 
     if (!has_zero || !has_one) {
@@ -148,7 +148,7 @@ private:
   }
 
   // Empirical-Bayes (posterior mean) event rate of a bin under a beta prior
-  // centred on the overall rate with kEvidenceM pseudo-observations.
+  // centered on the overall rate with kEvidenceM pseudo-observations.
   double shrunk_rate(const CategoricalBin &bin) const {
     const double r0 = static_cast<double>(total_bad) /
                       static_cast<double>(total_bad + total_good);
@@ -166,7 +166,7 @@ private:
   }
 
   // Merge bins[i] into the adjacent bin (in shrunk-rate order) whose shrunk
-  // rate is closer; the left one on ties. Merging neighbours keeps every bin
+  // rate is closer; the left one on ties. Merging neighbors keeps every bin
   // a contiguous run of categories in that order.
   void merge_into_neighbour(size_t i) {
     const size_t K = bins.size();
@@ -188,13 +188,10 @@ private:
   }
 
   // Pre-binning: one bin per category, in shrunk-rate order; then the
-  // smallest bin is merged into its closer neighbour until max_n_prebins is
-  // met. The baseline merged each small category into the bin with the
-  // closest *raw* event rate. With many sparse categories (200 categories of
-  // about 10 rows) the raw rates of tiny categories are mostly 0 or 1, so the
-  // categories that had no event by chance were pooled into a bin whose
-  // training rate (0.3%) was far below its hold-out rate (10%): the winner's
-  // curse. The posterior mean (pos + m r0) / (n + m) ranks a small category
+  // smallest bin is merged into its closer neighbor until max_n_prebins is
+  // met. Raw event rates of tiny categories are mostly 0 or 1, so ranking by
+  // them pools the categories without events by chance into a bin whose
+  // training rate is far below its hold-out rate (winner's curse). The posterior mean (pos + m r0) / (n + m) ranks a small category
   // near the overall rate unless its data say otherwise (Gelman et al.,
   // Bayesian Data Analysis, ch. 5); for large categories it is the raw rate.
   void prebinning() {
@@ -231,14 +228,10 @@ private:
   }
 
   // bin_cutoff is a share of *observations* (documented contract; Siddiqi
-  // 2006). The baseline also required count_pos >= bin_cutoff * total_bad,
-  // which merged large low-risk bins (few events, strongly negative WoE) and
-  // every pure non-event bin (audit E-03 / X-15). That undocumented rule also
-  // acted as an accidental regulariser on sparse high-cardinality features;
-  // its role is now played, explicitly, by the shrunk-rate order above and
-  // the empirical-Bayes merge criterion of optimize_bins(). The smallest bin
-  // below the cutoff is merged into its closer neighbour until none is left
-  // (or min_bins is reached).
+  // 2006), not of events. Sparse high-cardinality features are regularized
+  // by the shrunk-rate order above and the empirical-Bayes merge criterion of
+  // optimize_bins(). The smallest bin below the cutoff is merged into its
+  // closer neighbor until none is left (or min_bins is reached).
   void enforce_bin_cutoff() {
     const int min_count = static_cast<int>(
         std::ceil(bin_cutoff * static_cast<double>(feature.size())));
@@ -249,7 +242,7 @@ private:
     }
   }
 
-  // Helper to calculate metrics for a single bin (local logic for now)
+  // Helper to calculate metrics for a single bin (local logic)
   void calculate_bin_metrics(CategoricalBin &bin) {
     // Calculate Bayesian prior based on overall prevalence
     double prior_weight = BAYESIAN_PRIOR_STRENGTH;
@@ -408,13 +401,10 @@ private:
       // copying the category-name vector for every candidate.
       // Merge criterion: the IV lost by the merge under the empirical-Bayes
       // prior (ob::eb_woe_iv, kEvidenceM pseudo-observations per bin, shares
-      // normalized over the current K bins). The baseline compared the
-      // reported IV of the pair with that of the merged bin; a small bin with
-      // an extreme observed rate (a pure category) then looked too valuable
-      // to merge, and two large, genuinely different bins were merged
-      // instead. Shrinkage makes a bin's IV proportional to the evidence it
-      // carries. Only the decision changes: WoE/IV are still reported with
-      // the estimator of calculate_bin_metrics().
+      // normalized over the current K bins). Shrinkage makes a bin's IV
+      // proportional to the evidence it carries, so a small pure category does
+      // not look too valuable to merge. Only the decision uses it: WoE/IV are
+      // reported with the estimator of calculate_bin_metrics().
       const int K = static_cast<int>(bins.size());
       const double Tp = static_cast<double>(total_bad);
       const double Tn = static_cast<double>(total_good);
@@ -451,11 +441,9 @@ private:
       }
 
       // No IV-convergence exit here: the loop runs only while there are
-      // more than max_bins bins, and stopping it early because one merge
-      // happened to cost less than convergence_threshold (two bins with the
-      // same event rate) left the result above max_bins, raised the warning
-      // below and made fit() call this function again -- one warning per
-      // such merge.
+      // more than max_bins bins, and stopping it because one merge costs less
+      // than convergence_threshold (two bins with the same event rate) would
+      // leave the result above max_bins.
       iterations++;
     }
 

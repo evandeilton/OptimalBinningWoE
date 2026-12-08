@@ -36,7 +36,7 @@
 #'     \item \code{"alternative"}: Compute alternative correlations (hoeffding and distance).
 #'   }
 #' @param threads An integer specifying the number of threads to use for parallel
-#'   computation. If 0 (the default), at most 2 threads are used, honouring any
+#'   computation. If 0 (the default), at most 2 threads are used, honoring any
 #'   lower limit already set via \code{OMP_NUM_THREADS}; this follows CRAN
 #'   policy, which requires packages not to use more than two cores by default.
 #'   Pass a positive value to request more explicitly. The number of threads

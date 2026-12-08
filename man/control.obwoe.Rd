@@ -11,15 +11,23 @@ control.obwoe(
   max_iterations = 1000,
   bin_separator = "\%;\%",
   verbose = FALSE,
+  monotonic_trend = "engine",
+  woe_smoothing = 0.5,
+  min_level_count = 20L,
+  enforce_constraints = FALSE,
+  special_values = NULL,
   ...
 )
 }
 \arguments{
 \item{bin_cutoff}{Numeric value in \eqn{(0, 1)} specifying the minimum
-proportion of total observations that a bin must contain. Bins with
-fewer observations are merged with adjacent bins. Serves as a regularization
-mechanism to prevent overfitting and ensure statistical stability of
-WoE estimates. Recommended range: 0.02 to 0.10 for numerical features. For
+proportion of the observations the engine bins (neither missing nor
+special) that a bin should contain.
+Engines aim for it in their own ways and some return smaller bins;
+\code{\link{obwoe}} reports such bins (see "Binning constraints" there)
+and merges them when \code{enforce_constraints = TRUE}. Serves as a
+regularization mechanism to prevent overfitting and ensure statistical
+stability of WoE estimates. Recommended range: 0.02 to 0.10 for numerical features. For
 categorical features with many levels the default can cost predictive
 power: compare lower values on held-out data (see Details).
 Default is 0.05 (5\%).}
@@ -50,8 +58,80 @@ unlikely to appear in actual category names. Default is \code{"\%;\%"}.}
 feature processing. Useful for debugging or monitoring long-running jobs.
 Default is \code{FALSE}.}
 
-\item{...}{Additional named parameters reserved for algorithm-specific
-extensions. Currently unused but included for forward compatibility.}
+\item{monotonic_trend}{Character string. Shape requested for the WoE
+across bins, translated into each engine's own argument:
+\describe{
+  \item{\code{"engine"}}{(default) passes nothing, so every engine runs
+    with its own default.}
+  \item{\code{"auto"}}{monotone, in the direction the engine chooses
+    from the data.}
+  \item{\code{"ascending"}, \code{"descending"}}{monotone in the given
+    direction (WoE increasing or decreasing along the bins).}
+  \item{\code{"none"}}{no shape constraint.}
+  \item{\code{"peak"}, \code{"valley"}}{increasing then decreasing, or
+    decreasing then increasing.}
+}
+A value other than \code{"engine"} that the chosen engine cannot honor
+is an error; it is never replaced by a different request. The table of
+engines and the values they honor is in the "Monotonic trend" section of
+\code{\link{obwoe}}.}
+
+\item{woe_smoothing}{Single finite number \eqn{a \ge 0}. Smoothing
+constant of the reported WoE and IV. With \eqn{b_j} events and
+\eqn{g_j} non-events in bin \eqn{j} of \eqn{J} (the special-value and
+missing-value bins included), \eqn{B = \sum b_j} and \eqn{G = \sum g_j},
+\eqn{p_j = (b_j + a)/(B + aJ)}, \eqn{q_j = (g_j + a)/(G + aJ)},
+\eqn{WoE_j = \ln(p_j/q_j)} and \eqn{IV_j = (p_j - q_j) WoE_j}. The
+value 0 gives the unsmoothed definition: a bin without events or
+without non-events then has \code{NA} WoE and IV, the feature has
+\code{NA} total IV, and a warning names it. Negative values are an
+error. Default is 0.5.}
+
+\item{min_level_count}{Single non-negative integer. Levels of a
+categorical feature with fewer non-missing rows than this are pooled
+into one level labeled \code{"(other)"} before the engine runs (a suffix
+is added if a real level already has that label); the pooled level takes
+part in the search as a normal level. \code{\link{obwoe_apply}},
+\code{bake()} and \code{\link{obwoe_sql}} map the pooled levels and
+levels unseen at fit time to the bin that holds \code{"(other)"}.
+\code{0} disables pooling. Numerical features are not affected, and
+missing values are never pooled: they keep a bin of their own.
+Default is 20.}
+
+\item{enforce_constraints}{Single logical. If \code{TRUE}, after the
+engine returns, the smallest engine bin holding less than
+\code{bin_cutoff} of the rows the engine binned (the first one on ties)
+is merged into the bin with the closest event rate: one of its two neighbors for a
+numerical feature, any other bin for a categorical one. Ties go to the
+smaller bin, then to the earlier one; for a multinomial target the
+distance is the total variation distance between the class shares. This
+repeats until no bin is below the cutoff or \code{min_bins} bins remain.
+The special-value and missing-value bins are never merged. A merge
+drops the cut point
+between the two bins (numerical) or joins their level sets
+(categorical); labels, counts, WoE and IV are then recomputed, the
+engine's per-bin values (\code{woe_engine}, \code{iv_engine} and the
+other engine fields) are \code{NA} for merged bins, \code{total_iv_engine}
+keeps the engine's total, and the number of merges is reported as
+\code{n_post_merges}. \code{FALSE} (default) keeps the engine's
+partition.}
+
+\item{special_values}{Special codes of numerical features, such as
+\code{-1} for "not applicable" or \code{999999} for "not informed".
+\code{NULL} (default) declares none; a numeric vector declares the same
+codes for every numerical feature; a named list of numeric vectors
+declares codes per feature (features not named get none); a named
+vector is an error. Codes must be finite, not missing and distinct; the names of a list must be features
+of the \code{obwoe()} call, and naming a categorical feature is an
+error (a numeric vector is not applied to categorical features). Rows
+whose value equals a code (exact equality of doubles) are set aside
+before the engine runs, like missing values, and each code present in
+the data gets a bin of its own, labeled \code{"special:<value>"}, that
+is never merged. See "Missing and special values" in
+\code{\link{obwoe}}.}
+
+\item{...}{Not used. Any argument not listed above is an error; arguments
+of a specific engine go through \code{obwoe(algorithm_args = list(...))}.}
 }
 \value{
 An S3 object of class \code{"obwoe_control"} containing all specified
@@ -70,8 +150,13 @@ and optimization limits.
 \strong{bin_cutoff}: Lower values allow smaller bins, which may capture
 subtle patterns but risk unstable WoE estimates. The variance of WoE
 estimates increases as \eqn{1/n_i} where \eqn{n_i} is the bin size.
-For bins with fewer than ~30 observations, consider using Laplace or
-Bayesian smoothing (applied automatically by most algorithms).
+\code{obwoe()} reports every WoE with the Laplace smoothing set by
+\code{woe_smoothing}, which keeps small bins finite. A larger
+\code{woe_smoothing} pulls the event and non-event shares of every bin toward
+\eqn{1/J}, so all WoE values tend to 0 as it grows, although a single bin's
+WoE need not move toward 0 at every step. The smoothing each
+engine applies internally affects only \code{woe_engine} and
+\code{iv_engine}.
 
 \strong{bin_cutoff and high-cardinality categorical features}: the default of
 0.05 is not neutral for a categorical feature with many levels. In
@@ -83,25 +168,26 @@ merging a rare level with the level of closest event rate. The pooled bin can
 be very heterogeneous, and it costs IV, in-sample as well as on new data.
 
 In a census-income case study (UCI Census-Income (KDD) data,
-\doi{10.24432/C5N30T}; target income above 50,000, 143,531 adults used to
-fit, IV measured on the held-out file, \code{jedi} with \code{min_bins = 2}
+\doi{10.24432/C5N30T}; target income above 50,000, 143,531 adults in the
+fitting sample, IV measured on the held-out file, \code{jedi} with \code{min_bins = 2}
 and \code{max_bins = 6}), 11 of the 16 education levels were pooled into one
 bin, putting "Less than 1st grade" (0.1\% events) together with "Doctorate
 degree" (52\%). Held-out IV for education was 0.67 at \code{bin_cutoff = 0.05}
 and 1.27 at 0.005; for the 47-level detailed occupation it was 0.97 and 1.64.
 
-The default is unchanged because another cutoff moves fitted cut points. For
-a categorical feature with many levels, fit at a few cutoffs (for example 0.05,
-0.02 and 0.005) and compare the IV on held-out data. In-sample IV cannot warn
+Any other default would move the fitted cut points of every feature, so the
+cutoff is a per-feature choice: for a categorical feature with many levels,
+fit at a few cutoffs (for example 0.05, 0.02 and 0.005) and compare the IV on
+held-out data. In-sample IV cannot warn
 you off a cutoff that is too low, because smaller bins never lower it. Stop
-lowering the cutoff once the held-out IV no longer improves: bins of fewer
+lowering the cutoff once the held-out IV stops improving: bins of fewer
 than ~30 observations give unstable WoE estimates.
 
 \strong{max_n_prebins}: Critical for categorical features with many levels.
 If a feature has 100 categories, setting \code{max_n_prebins = 20} will
 pre-merge similar categories into 20 groups before optimization.
 
-For \emph{numerical} features this parameter is a modelling decision, not an
+For \emph{numerical} features this parameter is a modeling decision, not an
 implementation detail, and the default of 20 is not neutral. Pre-binning runs
 before any algorithm sees the data, so a heavy-tailed variable whose signal
 sits in the upper tail can have that tail smeared across a single quantile
@@ -116,8 +202,8 @@ held-out IV of heavy-tailed numerical predictors by \strong{+129\%} and
 predictors untouched. The bin count barely moved, so this is the placement
 of cut points changing, not extra splits.
 
-It moves results in \strong{both} directions, which is why the default is
-left alone. On one of the two benchmarks, raising it improved the portfolio
+It moves results in \strong{both} directions, so no larger default is
+better for every predictor. On one of the two benchmarks, raising it improved the portfolio
 but cost 15\% of held-out IV on the twenty-five strongest predictors --
 exactly the ones a scorecard would keep -- while inflating IV on weak
 predictors no model would select. No cheap rule separated the two cases:
@@ -127,7 +213,7 @@ nothing on the other, and for roughly half of all predictors the default of
 
 The practical advice is therefore per-variable rather than global: leave the
 default, and tune it against \emph{held-out} data for continuous predictors
-with a long tail. Tuning on in-sample IV will always favour more resolution
+with a long tail. Tuning on in-sample IV will always favor more resolution
 and is not evidence of anything.
 
 \strong{convergence_threshold}: Trade-off between precision and speed.

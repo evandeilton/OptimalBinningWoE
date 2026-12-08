@@ -15,21 +15,26 @@ Options: \code{"iv"} (default), \code{"n_bins"}, \code{"feature"}.}
 \item{decreasing}{Logical. Sort in decreasing order? Default is \code{TRUE}
 for IV, \code{FALSE} for feature names.}
 
-\item{...}{Additional arguments (currently ignored).}
+\item{...}{Ignored.}
 }
 \value{
 An S3 object of class \code{"summary.obwoe"} containing:
 \describe{
   \item{\code{feature_summary}}{Data frame with per-feature statistics including
-    IV classification (Unpredictive/Weak/Medium/Strong/Suspicious)}
+    IV classification (Unpredictive/Weak/Medium/Strong/Suspicious;
+    Undefined for a missing IV of a successful feature, Error for a
+    failed feature)}
   \item{\code{aggregate}}{Named list of aggregate statistics:
     \describe{
       \item{\code{n_features}}{Total features processed}
       \item{\code{n_successful}}{Features without errors}
       \item{\code{n_errors}}{Features with errors}
-      \item{\code{total_iv_sum}}{Sum of all feature IVs}
-      \item{\code{mean_iv}}{Mean IV across features}
-      \item{\code{median_iv}}{Median IV across features}
+      \item{\code{n_undefined_iv}}{Successful features whose IV is
+        undefined (\code{woe_smoothing = 0} with a bin lacking events or
+        non-events)}
+      \item{\code{total_iv_sum}}{Sum of the defined feature IVs}
+      \item{\code{mean_iv}}{Mean of the defined feature IVs}
+      \item{\code{median_iv}}{Median of the defined feature IVs}
       \item{\code{mean_bins}}{Mean number of bins}
       \item{\code{iv_range}}{Min and max IV values}
     }

@@ -20,7 +20,7 @@ using namespace Rcpp;
 using namespace OptimalBinning;
 
 static constexpr double LAPLACE_ALPHA = 0.5;  // Laplace smoothing parameter
-// [D8] Standardized to "NA", matching every other categorical algorithm.
+// Missing-value token "NA", the same in every categorical algorithm.
 // The R wrapper (R/obc_jedi_mwoe.R) already converts NA to this token before
 // the vector reaches here; kept for callers of the .Call() target itself.
 static constexpr const char* MISSING_VALUE = "NA";
@@ -78,8 +78,8 @@ inline void mwoe_iv(int class_count, int total_class_count, int other_total,
 }
 
 // Jensen-Shannon divergence between the Laplace-smoothed class distributions
-// of two bins. Same expressions, in the same order, as the allocation-based
-// version it replaces, so the value is bit-identical.
+// of two bins, computed without allocating; the expressions and their order
+// keep the value bit-identical to a direct evaluation.
 inline double calculate_divergence(const std::vector<int>& bin1_counts,
                                    const std::vector<int>& bin2_counts) {
   const size_t k = bin1_counts.size();
@@ -298,10 +298,9 @@ private:
     MultiCatBinInfo rare_bin(n_classes_);
     bool has_rare = false;
 
-    // Up to min_bins rare categories stay separate (as they always have); the
-    // rest are pooled. They are now the most frequent of the rare ones (the
-    // last of the rare prefix of the ascending order); the previous test kept
-    // the min_bins rarest instead.
+    // Up to min_bins rare categories stay separate; the rest are pooled. The
+    // ones kept are the most frequent of the rare ones (the last of the rare
+    // prefix of the ascending order).
     size_t n_rare = 0;
     for (const auto& bin : bins_) {
       if (bin.total_count < cutoff_count) ++n_rare;
@@ -464,7 +463,7 @@ private:
   }
 
   // Weighted pair score used by merge_most_similar_bins(): the divergence,
-  // with a 5% discount for neighbouring bins.
+  // with a 5% discount for neighboring bins.
   double pair_score(size_t i, size_t j, bool adjacent) const {
     double div = utils::calculate_divergence(bins_[i].class_counts, bins_[j].class_counts);
     if (adjacent) {
@@ -500,7 +499,7 @@ private:
   // categories. Divergences depend only on the two bins, so each bin keeps
   // its best partner among the bins after it; after a merge only the rows
   // that referenced the merged or removed bin, the merged bin's own row and
-  // the row whose neighbour changed are rescanned. Bins keep their relative
+  // the row whose neighbor changed are rescanned. Bins keep their relative
   // order (a merge keeps the lower slot), so comparing slots is comparing
   // positions and the first minimal pair in index order is the one chosen.
   void reduce_prebins_by_divergence(size_t target) {
@@ -584,8 +583,8 @@ private:
 
   // Optimized merging of adjacent bins based on IV loss
   void merge_adjacent_bins() {
-    // `<= 2` made this a no-op on exactly two bins, so with max_bins = 1 the
-    // final `while (bins_.size() > max_bins_)` loop never terminated.
+    // Two bins can still be merged, so the final
+    // `while (bins_.size() > max_bins_)` loop terminates with max_bins = 1.
     if (bins_.size() < 2) return;
 
     double min_total_iv_loss = std::numeric_limits<double>::max();

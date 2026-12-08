@@ -2,7 +2,7 @@
 % Please edit documentation in R/obn_mblp.R
 \name{ob_numerical_mblp}
 \alias{ob_numerical_mblp}
-\title{Optimal Binning for Numerical Features Using Monotonic Binning via Linear Programming}
+\title{Greedy IV Merging with Monotonicity for Numerical Features (named mblp)}
 \usage{
 ob_numerical_mblp(
   feature,
@@ -17,11 +17,10 @@ ob_numerical_mblp(
 )
 }
 \arguments{
-\item{feature}{Numeric vector of feature values to be binned. Missing values (NA)
-Missing values (\code{NA}/\code{NaN}) are excluded from the fit
-silently, so the bin counts sum to the number of non-missing rows. Infinite
-values are legitimate extremes: they never become cutpoints and are counted
-in the first (\code{-Inf}) or last (\code{+Inf}) bin.}
+\item{feature}{A numeric vector representing the continuous predictor variable.
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.}
 
 \item{target}{Integer vector of binary target values (must contain only 0 and 1).
 Must have the same length as \code{feature}. Missing values are not permitted (an error is raised).}
@@ -48,10 +47,10 @@ direction (default: 0). Valid values:
 }}
 
 \item{convergence_threshold}{Convergence threshold for iterative optimization
-(default: 1e-6). Validated for compatibility but no longer used as a stopping
-rule: stopping on a small change in total IV ended the loop before
-monotonicity was enforced. The loop now stops when WoE is monotone or when
-no merge is possible without going below \code{min_bins}.}
+(default: 1e-6). Validated but not used as a stopping rule: stopping on a
+small change in total IV would end the loop before monotonicity is enforced.
+The loop stops when WoE is monotone or when no merge is possible without
+going below \code{min_bins}.}
 
 \item{max_iterations}{Maximum number of iterations for the optimization loop
 (default: 1000). Prevents infinite loops in pathological cases.}
@@ -74,8 +73,8 @@ A list containing:
   \item{monotonic}{Logical. TRUE when the final WoE of the regular bins is monotone
     (in the reported direction when one is fixed), checked on the reported WoE and on
     the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}. When
-    monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}), a
-    warning is raised. Up to version 1.14.1 nothing signalled it.}
+    monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}),
+    a warning is raised.}
   \item{iterations}{Integer count of iterations performed during optimization.}
   \item{total_iv}{Numeric scalar representing the total Information Value
     (sum of all bin IVs).}
@@ -185,12 +184,12 @@ and \eqn{k} is the current number of bins. The Information Value contribution is
 \strong{Theoretical Foundations}
 
 \itemize{
-  \item \strong{Monotonicity Requirement}: Zeng (2014) proves that monotonic WoE
-    is a necessary condition for stable scorecards under data drift. Non-monotonic
+  \item \strong{Monotonicity Requirement}: Zeng (2014) gives a necessary
+    condition for a good binning algorithm in credit scoring. Non-monotonic
     patterns often indicate overfitting to noise.
-  \item \strong{Greedy Optimization}: Unlike global optimizers (MILP), greedy
-    heuristics provide no optimality guarantees but achieve O(k²) complexity
-    per iteration versus exponential for exact methods.
+  \item \strong{Greedy Optimization}: Unlike an exact mixed-integer
+    formulation solved by a MILP solver, greedy merging provides no
+    optimality guarantee; it costs O(k²) per iteration.
   \item \strong{Quantile Binning}: Ensures initial bins have approximately equal
     sample sizes, reducing variance in WoE estimates (especially critical for
     minority classes).
@@ -225,6 +224,29 @@ For typical credit scoring datasets (\eqn{N \sim 10^5}, \eqn{k \sim 5}),
 runtime is dominated by sorting. Pathological cases (highly non-monotonic data)
 may require many iterations to enforce monotonicity.
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. The engines that report no \code{total_iv}
+(\code{ob_numerical_fast_mdlp}, \code{ob_numerical_fetb},
+\code{ob_numerical_jedi} and \code{ob_numerical_jedi_mwoe}) gain one, and
+their \code{total_iv_engine} is the sum of \code{iv_engine}. The engine's
+scalar summaries, such as \code{gini}, \code{ks}, \code{monotonic},
+\code{total_divergence} and \code{total_iv_corrected}, describe the
+non-missing rows only, while \code{total_iv} covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.
+}
+
 \examples{
 \donttest{
 # Simulate non-monotonic credit scoring data
@@ -298,8 +320,8 @@ par(oldpar)
   \item Zeng, G. (2014). "A Necessary Condition for a Good Binning Algorithm in
     Credit Scoring". \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
   \item Mironchyk, P., & Tchistiakov, V. (2017). "Monotone optimal binning
-    algorithm for credit risk modeling". \emph{Frontiers in Applied Mathematics
-    and Statistics}, 3, 2.
+    algorithm for credit risk modeling". Working paper.
+    \doi{10.13140/RG.2.2.31885.44003}
   \item Belotti, P., Bonami, P., Fischetti, M., Lodi, A., Monaci, M.,
     Nogales-Gómez, A., & Salvagnin, D. (2016). "On handling indicator constraints
     in mixed integer programming". \emph{Computational Optimization and Applications},

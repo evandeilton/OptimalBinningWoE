@@ -23,9 +23,8 @@ using namespace OptimalBinning;
 
 
 // Constants for better readability and consistency
-// Constant removed (uses shared definition)
-// Bayesian smoothing parameter (adjustable prior strength)
-// Constant removed (uses shared definition)
+// EPSILON is defined in common/
+// Bayesian smoothing parameter: BAYESIAN_PRIOR_STRENGTH, defined in common/
 
 /**
  * @brief Optimal Binning for Categorical Variables using Greedy Merging
@@ -46,7 +45,7 @@ using namespace OptimalBinning;
  */
 class OBC_MILP {
 private:
-  // Local CategoricalBin definition removed
+  // CategoricalBin is defined in common/bin_structures.h
 
   
   std::vector<int> target;
@@ -153,8 +152,7 @@ void OBC_MILP::validate_input() {
     if (val == 0) has_zero = true;
     else if (val == 1) has_one = true;
     else throw std::invalid_argument("Target must contain only 0 and 1.");
-    // No early exit: a 2 after the first 0 and 1 used to be counted as
-    // count_pos += 2, count_neg += -1.
+    // No early exit: every value is checked, so a stray 2 is never counted.
   }
   
   if (!has_zero || !has_one) {
@@ -184,9 +182,8 @@ void OBC_MILP::initialize_bins() {
     const std::string& cat = feature[i];
     int tar = target[i];
     
-    // One lookup per row, and the category name is stored once per bin: it
-    // used to be appended for every observation (n strings in total, all
-    // copied again on every merge and only de-duplicated when printing).
+    // One lookup per row, and the category name is stored once per bin (not
+    // once per observation).
     auto it = bin_map.find(cat);
     if (it == bin_map.end()) {
       it = bin_map.emplace(cat, CategoricalBin()).first;
@@ -289,8 +286,8 @@ void OBC_MILP::merge_rare_categories() {
   double min_count = bin_cutoff * total_count;
 
   // Passes are repeated until no bin is below the cutoff (or min_bins is
-  // reached). A single pass could leave one: two rare bins merged into a bin
-  // that was still rare, at a position whose entry had already been handled.
+  // reached): one pass can merge two rare bins into a bin that is still rare,
+  // at a position whose entry has already been handled.
   bool merged_any = true;
   while (merged_any) {
     merged_any = false;
@@ -338,8 +335,7 @@ void OBC_MILP::merge_rare_categories() {
         merged_any = true;
 
         // Adjust indices for remaining bins. The merged bin itself moves
-        // down by one when it sat after the erased position (the previous
-        // remapping pointed such entries one past it).
+        // down by one when it sits after the erased position.
         const size_t merged_pos = replace_idx > remove_idx ? replace_idx - 1 : replace_idx;
         for (auto& remaining_idx : low_freq_bins) {
           if (remaining_idx == remove_idx || remaining_idx == replace_idx) {
@@ -372,15 +368,9 @@ void OBC_MILP::merge_bins() {
   merge_rare_categories();
 
   // A categorical feature has no natural order, so the monotone arrangement
-  // of its bins is simply their WoE order. The previous code checked
-  // monotonicity -- and merged "violating" neighbours -- in whatever order
-  // the bins happened to be in: hash-map order after pre-binning, and
-  // |IV| order inside the main loop, where a strongly negative and a
-  // strongly positive WoE bin are neighbours. It therefore merged the two
-  // extremes of the feature into one bin, collapsed almost everything down
-  // to min_bins (IV 0.007 instead of 0.99 on eight well-separated
-  // categories), and its IV-convergence exit could stop with more than
-  // max_bins bins.
+  // of its bins is simply their WoE order. Checking monotonicity in any other
+  // order (hash-map or |IV| order) would merge the two extremes of the
+  // feature into one bin.
   sort_bins_by_woe();
 
   // Greedy reduction to max_bins: merge the WoE-adjacent pair that loses the
@@ -417,8 +407,8 @@ void OBC_MILP::merge_bins() {
 
 // Repeatedly merge the pair (i < j) with the most similar event rates -- the
 // first such pair in index order -- until `target` bins remain. Rescanning all
-// pairs after every merge was O(B^2) per merge, O(B^3) overall (7 s for 2000
-// categories). The similarity of a pair depends only on its two bins, so each
+// pairs after every merge would cost O(B^2) per merge, O(B^3) overall. The
+// similarity of a pair depends only on its two bins, so each
 // bin keeps its best partner among the bins after it and, after a merge, only
 // the merged bin's row and the rows that pointed at the merged or removed bin
 // are rescanned. Bins keep their relative order (a merge keeps the lower
@@ -548,8 +538,8 @@ Rcpp::List OBC_MILP::fit() {
     
     // If number of unique categories <= max_bins, no need for optimization
     if (bins.size() <= static_cast<size_t>(max_bins)) {
-      // Already within max_bins: report the bins in WoE order (they were
-      // returned in hash-map order, i.e. not monotone and platform-dependent).
+      // Already within max_bins: report the bins in WoE order, not in the
+      // platform-dependent hash-map order.
       sort_bins_by_woe();
       converged = true;
       iterations_run = 0;

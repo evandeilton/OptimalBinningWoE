@@ -9,9 +9,24 @@
 # assignment, not as a string diff.
 # ===========================================================================#
 
+# The fits below are not about bin sizes: obwoe() runs without the
+# binning-constraints warning, every other warning stays visible.
+obwoe <- function(...) quiet_constraints(OptimalBinningWoE::obwoe(...))
+
+# German Credit with missing values in two numerical and two categorical
+# features, so the fitted bins include missing-value bins.
+german_with_na <- function() {
+  df <- german_credit()
+  set.seed(31)
+  for (f in c("duration", "amount", "purpose", "savings")) {
+    df[[f]][sample(nrow(df), 25)] <- NA
+  }
+  df
+}
+
 test_that("generated SQL reproduces the fitted bins on German Credit", {
   skip_if_no_german()
-  df <- german_credit()
+  df <- german_with_na()
   feats <- setdiff(names(df), "target")
 
   numeric_feats <- feats[vapply(feats, function(f) is.numeric(df[[f]]), logical(1))]
@@ -67,7 +82,7 @@ test_that("cascading and fully-bounded predicates agree exactly", {
 
 test_that("the WoE emitted by SQL equals the WoE applied in R", {
   skip_if_no_german()
-  df <- german_credit()
+  df <- german_with_na()
   feats <- setdiff(names(df), "target")
   model <- obwoe(df, target = "target", feature = feats, max_bins = 6)
 
@@ -170,9 +185,8 @@ test_that("cut points survive the decimal round trip exactly", {
   expect_false(any(grepl("e", lit, ignore.case = TRUE)))
 
   # A cut point that loses a single bit moves observations across a boundary,
-  # so the round trip is checked in bulk rather than on hand-picked values.
-  # Writing the literal through format() used to fail here on platforms whose
-  # long double is no wider than a double.
+  # so the round trip is checked in bulk rather than on hand-picked values,
+  # including platforms whose long double is no wider than a double.
   set.seed(4049)
   bulk <- c(
     rnorm(2000), rnorm(500) / 1e6, runif(500, -1e6, 1e6),
@@ -296,14 +310,15 @@ test_that("awkward category names are matched exactly", {
 test_that("NULL never leaks into a comparison branch", {
   skip_if_no_german()
   df <- german_credit()
+  # Pooling off: no bin holds the pooled rare levels, so ELSE is unseen_value.
   model <- obwoe(df,
     target = "target", feature = c("duration", "purpose"),
-    max_bins = 5
+    max_bins = 5, control = control.obwoe(min_level_count = 0)
   )
 
   cases <- obwoe_sql(model,
     output = "woe", style = "case", comment = FALSE,
-    quote_identifiers = "never", na_value = -99
+    quote_identifiers = "never", na_value = -99, unseen_value = -99
   )
 
   # The IS NULL branch must be the first WHEN of every expression
@@ -317,7 +332,7 @@ test_that("NULL never leaks into a comparison branch", {
   expect_equal(sql_eval_case_num(cases[["duration_woe"]], NA_real_, "duration"), -99)
   expect_equal(sql_eval_case_num(cases[["purpose_woe"]], NA_character_, "purpose"), -99)
 
-  # Unseen categories fall through to ELSE, not to a neighbouring bin
+  # Unseen categories fall through to ELSE, not to a neighboring bin
   expect_equal(
     sql_eval_case_num(cases[["purpose_woe"]], "never-seen", "purpose"), -99
   )
@@ -431,18 +446,20 @@ test_that("assembly styles produce the expected statement shapes", {
   vw <- obwoe_sql(model, table = "t", style = "view", view_name = "v", comment = FALSE)
   expect_match(as.character(vw), "^CREATE OR REPLACE VIEW v AS")
 
-  # SQL Server has no CREATE OR REPLACE VIEW
+  # SQL Server has no CREATE OR REPLACE VIEW; it has CREATE OR ALTER VIEW.
   vsrv <- obwoe_sql(model,
     table = "t", style = "view", view_name = "v",
     dialect = "sqlserver", comment = FALSE
   )
-  expect_match(as.character(vsrv), "^CREATE VIEW v AS")
+  expect_match(as.character(vsrv), "^CREATE OR ALTER VIEW v AS")
   expect_false(grepl("OR REPLACE", as.character(vsrv)))
 
   cs <- obwoe_sql(model, style = "case", comment = FALSE)
   expect_length(cs, 2L)
   expect_setequal(names(cs), c("duration_woe", "purpose_woe"))
-  expect_false(any(grepl(" AS ", cs)))
+  # No column alias; the only AS left is the cast of the "NA" level.
+  expect_false(any(grepl("END AS ", cs)))
+  expect_identical(lengths(regmatches(cs, gregexpr(" AS ", cs))), c(duration_woe = 0L, purpose_woe = 1L))
   expect_false(any(grepl("SELECT", cs)))
 })
 
@@ -513,7 +530,7 @@ test_that("digits rounds the emitted literals", {
 })
 
 
-test_that("the audit header records the provenance of the code", {
+test_that("the header comment records the provenance of the code", {
   skip_if_no_german()
   df <- german_credit()
   model <- obwoe(df, target = "target", feature = "age", algorithm = "mob")
@@ -723,16 +740,12 @@ test_that("all dialects emit syntactically consistent code", {
 })
 
 # ---------------------------------------------------------------------------
-# [C1/C-03] obwoe_apply() now agrees with obwoe_sql() on missing categoricals
+# obwoe_apply() agrees with obwoe_sql() on missing categoricals
 #
-# obwoe_sql()'s default null_to_na_bin = TRUE routes a NULL categorical input
-# to the fitted "missing" bin's WoE, when the binner built one (categorical
-# wrappers map NA -> the token "NA" before fitting). obwoe_apply() used to
-# ignore that bin entirely and always return na_woe for NA -- so R and the
-# generated SQL scored the exact same missing value differently. This test
-# fits a model on a categorical feature with real NAs in training and checks
-# that obwoe_apply()'s WoE for a missing value is bit-for-bit what the
-# generated SQL's `IS NULL` branch evaluates to.
+# With null_to_na_bin = TRUE (the default), obwoe_sql() routes a NULL
+# categorical input to the fitted missing-value bin, and obwoe_apply() uses
+# the same bin for NA. The WoE of a missing value must be bit-for-bit what
+# the generated SQL's `IS NULL` branch evaluates to.
 # ---------------------------------------------------------------------------
 test_that("obwoe_apply() reproduces obwoe_sql()'s IS NULL WoE for a real missing-value bin", {
   set.seed(42)
@@ -772,9 +785,149 @@ test_that("obwoe_apply() reproduces obwoe_sql()'s IS NULL WoE for a real missing
   model2 <- obwoe(df2, target = "target", feature = "region", algorithm = "jedi")
   expect_false("NA" %in% model2$results$region$bin)
 
-  r_woe2 <- obwoe_apply(
-    data.frame(region = NA_character_, stringsAsFactors = FALSE),
-    model2, na_woe = -1.25
-  )$region_woe
+  expect_warning(
+    r_woe2 <- obwoe_apply(
+      data.frame(region = NA_character_, stringsAsFactors = FALSE),
+      model2, na_woe = -1.25
+    )$region_woe,
+    "scored at na_woe = -1.25: region \\(1 rows\\)"
+  )
   expect_equal(unname(r_woe2), -1.25)
+})
+
+test_that("DuckDB reads every cut point and WoE literal as the fitted double", {
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  set.seed(14)
+  x <- runif(1500)
+  y <- rbinom(1500, 1, plogis(-1 + 2 * x))
+  m <- obwoe(data.frame(x = x, y = y), "y", "x", algorithm = "jedi")
+  cp <- m$results$x$cutpoints
+  # A training value equal to a cut point whose 17-digit decimal DuckDB would
+  # read as DECIMAL and round to the next double.
+  # Matched on the printed digits: parsing the constant is inexact on some platforms.
+  hit <- which(sprintf("%.17g", cp) == "0.22500109602697194")
+  expect_length(hit, 1L)
+  expect_true(cp[hit] %in% x)
+  nd <- data.frame(x = c(cp, x))
+  ap <- obwoe_apply(nd, m)
+  expect_identical(ap$x_bin[hit], m$results$x$bin[hit])
+
+  con <- duck_connect()
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  DBI::dbWriteTable(con, "t", nd)
+  sql <- as.character(obwoe_sql(m, table = "t", dialect = "duckdb", output = "both"))
+  expect_match(sql, "x <= 0.22500109602697194e0", fixed = TRUE)
+  got <- DBI::dbGetQuery(con, sql)
+  expect_identical(got$x_bin, ap$x_bin)
+  expect_identical(got$x_woe, ap$x_woe)
+  for (eb in c(TRUE, FALSE)) {
+    got <- DBI::dbGetQuery(con, as.character(obwoe_sql(m,
+      table = "t", dialect = "duckdb", output = "woe", explicit_bounds = eb
+    )))
+    expect_identical(got$x_woe, ap$x_woe)
+  }
+
+  # German credit, numerical and categorical features with missing values.
+  skip_if_no_german()
+  df <- german_with_na()
+  fit <- obwoe(df, "target", c("duration", "amount", "age", "purpose", "savings"))
+  ref <- obwoe_apply(df, fit)
+  DBI::dbWriteTable(con, "g", df)
+  got <- DBI::dbGetQuery(con, as.character(obwoe_sql(fit,
+    table = "g", dialect = "duckdb", output = "both"
+  )))
+  for (f in c("duration", "amount", "age", "purpose", "savings")) {
+    expect_identical(got[[paste0(f, "_bin")]], ref[[paste0(f, "_bin")]], info = f)
+    expect_identical(got[[paste0(f, "_woe")]], ref[[paste0(f, "_woe")]], info = f)
+  }
+})
+
+test_that("numeric literals of every dialect read back as the identical double", {
+  set.seed(77)
+  bits <- as.raw(sample(0:255, 8 * 3000, TRUE))
+  v <- readBin(bits, "double", n = 3000, size = 8)
+  v <- c(
+    v[is.finite(v)], runif(500), rnorm(500) * 1e4, (1:50) / 8, 1:50, -(1:50),
+    0, -0, 2^53, 2^53 + 2, 1e22, .Machine$double.xmax, -.Machine$double.xmax,
+    .Machine$double.xmin, 5e-324, -5e-324, 2.2250738585072009e-308,
+    0.22500109602697194
+  )
+  normal <- abs(v) >= .Machine$double.xmin
+  dialects <- eval(formals(obwoe_sql)$dialect)
+  for (dl in dialects) {
+    lit <- OptimalBinningWoE:::.ob_sql_num(v, d = OptimalBinningWoE:::.ob_sql_dialect(dl))
+    # An inexact parser may overflow or underflow at the extremes; the exact
+    # decoder below covers the full range.
+    tol <- sql_read_tolerance()
+    mid <- if (tol > 0) v == 0 | (abs(v) > 1e-290 & abs(v) < 1e290) else rep(TRUE, length(v))
+    expect_equal(as.numeric(lit[mid]), v[mid], tolerance = tol, info = dl)
+    expect_identical(sql_read_number(lit[normal]), v[normal], info = dl)
+    # Only DuckDB literals carry an exponent.
+    expect_identical(all(endsWith(lit, "e0")), dl == "duckdb", info = dl)
+    expect_identical(any(grepl("e", lit, fixed = TRUE)), dl == "duckdb", info = dl)
+  }
+  expect_identical(
+    OptimalBinningWoE:::.ob_sql_num(c(NA, -Inf, Inf, -0, 3, 2.3),
+      d = OptimalBinningWoE:::.ob_sql_dialect("duckdb")
+    ),
+    c("NULL", "-1e308", "1e308", "0e0", "3e0", "2.3e0")
+  )
+  expect_identical(
+    OptimalBinningWoE:::.ob_sql_num(c(pi, -0.0001), digits = 3,
+      d = OptimalBinningWoE:::.ob_sql_dialect("duckdb")
+    ),
+    c("3.142e0", "0e0")
+  )
+
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  con <- duck_connect()
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  lit <- OptimalBinningWoE:::.ob_sql_num(v, d = OptimalBinningWoE:::.ob_sql_dialect("duckdb"))
+  got <- unlist(lapply(split(lit, ceiling(seq_along(lit) / 500)), function(l) {
+    q <- paste(sprintf("SELECT %d AS i, %s AS v", seq_along(l), l), collapse = " UNION ALL ")
+    r <- DBI::dbGetQuery(con, paste0("SELECT v, typeof(v) AS ty FROM (", q, ") ORDER BY i"))
+    expect_true(all(r$ty == "DOUBLE"))
+    r$v
+  }), use.names = FALSE)
+  expect_identical(got, v)
+})
+
+test_that("BigQuery compares categorical levels as strings", {
+  set.seed(2)
+  d <- data.frame(y = rbinom(800, 1, 0.3), code = sample(0:3, 800, TRUE))
+  d$y[d$code == 3] <- rbinom(sum(d$code == 3), 1, 0.7)
+  m <- obwoe(transform(d, code = factor(code)), "y", "code", algorithm = "jedi")
+  sql <- as.character(obwoe_sql(m, style = "case", comment = FALSE, dialect = "bigquery"))
+  lines <- trimws(strsplit(sql, "\n", fixed = TRUE)[[1]])
+  expect_match(lines[2], "^WHEN code IS NULL THEN ")
+  expect_match(lines[3], "^WHEN CAST\\(code AS STRING\\) = 'NA' THEN ")
+  cmp <- grep("^WHEN CAST", lines[-(1:3)], value = TRUE)
+  expect_length(cmp, length(m$results$code$bin))
+  expect_true(all(grepl("^WHEN CAST\\(code AS STRING\\) (= '[0-3]'|IN \\(('[0-3]'(, )?)+\\)) THEN ", cmp)))
+  # Other dialects compare the column as it is.
+  ansi <- as.character(obwoe_sql(m, style = "case", comment = FALSE, dialect = "ansi"))
+  expect_identical(lengths(regmatches(ansi, gregexpr("CAST(", ansi, fixed = TRUE))), 1L)
+  expect_match(ansi, "WHEN code (= '[0-3]'|IN \\()")
+  # The cast comparisons score as R does.
+  ref <- obwoe_apply(data.frame(code = d$code), m)$code_woe
+  expect_identical(sql_eval_case_num(sql, d$code, "code"), ref)
+})
+
+test_that("the points SQL runs in DuckDB and reproduces the card exactly", {
+  skip_if_no_german()
+  skip_if_not_installed("duckdb")
+  skip_if_not_installed("DBI")
+  df <- german_credit()
+  sc <- suppressMessages(suppressWarnings(obwoe_scorecard(df,
+    target = "target", seed = 11,
+    screening = list(top_n = 6)
+  )))
+  con <- duck_connect()
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  DBI::dbWriteTable(con, "app", df)
+  sql <- OptimalBinningWoE:::.ob_points_sql(sc, table = "app", dialect = "duckdb")
+  got <- DBI::dbGetQuery(con, sql)
+  expect_identical(got$score, unname(predict(sc, df, type = "card")))
 })

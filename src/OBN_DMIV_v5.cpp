@@ -119,8 +119,8 @@ private:
   
   /**
    * One bin per distinct value: (-Inf, u0], (u0, u1], ..., (u_{k-2}, +Inf].
-   * A non-finite value (-Inf) is never used as a boundary: it produced a bin
-   * "(-Inf;-Inf]" and a cutpoint vector one element shorter than the bins.
+   * A non-finite value (-Inf) is never used as a boundary: it would produce a
+   * bin "(-Inf;-Inf]" and a cutpoint vector one element shorter than the bins.
    *
    * @param unique_values Distinct values in ascending order
    */
@@ -152,9 +152,8 @@ private:
     bins_from_unique_values(unique_values);
     
     // Assign observations to bins: first bin whose upper bound is >= the
-    // value. The former scan widened every bin by an absolute 1e-10, so for a
-    // feature whose two values are closer than that (e.g. 1e-11 and 2e-11)
-    // every observation landed in the first bin and the second stayed empty.
+    // value, with no absolute tolerance, so two values closer than any fixed
+    // epsilon (e.g. 1e-11 and 2e-11) still land in different bins.
     for (size_t i = 0; i < feature.size(); ++i) {
       double val = feature[i];
       if (std::isnan(val)) continue;
@@ -171,10 +170,8 @@ private:
   }
   
   /**
-   * Compute a quantile from an ALREADY SORTED vector.
-   *
-   * It used to copy and sort the whole feature on every call, i.e.
-   * max_n_prebins full sorts per fit (O(P n log n)).
+   * Compute a quantile from an ALREADY SORTED vector, so the feature is
+   * sorted once per fit rather than once per pre-bin.
    *
    * @param temp Sorted vector of values
    * @param q Quantile value between 0 and 1
@@ -298,10 +295,8 @@ private:
       
       // Binary search for the correct bin:
       // Find the first bin with upper boundary >= value.
-      // The "+ EPSILON" that used to be added here turned the comparison into a
-      // strict one, so a value landing exactly on a bin's upper boundary was
-      // pushed into the NEXT bin -- i.e. [a, b) behaviour, contradicting both
-      // this comment and the emitted "(a;b]" labels.
+      // No tolerance is added: a value exactly on a bin's upper boundary stays
+      // in that bin, matching the right-closed "(a;b]" labels.
       auto it = std::lower_bound(uppers.begin(), uppers.end(), val);
       size_t idx = it - uppers.begin();
       
@@ -626,12 +621,12 @@ private:
     compute_bin_metrics();
 
     // The simulated passes above compare the WoE a merged bin had BEFORE it
-    // absorbed its neighbour, so they can leave violations behind (WoE
-    // -0.53, -0.03, 1.14, 0.99 was returned for is_monotonic = TRUE). On the
-    // final call (complete = true) keep merging the first violating pair, with
-    // fresh metrics, until the WoE is monotone in the preferred direction or
-    // min_bins is reached. Intermediate calls keep the former behaviour, so a
-    // fit whose result was already monotone is unchanged.
+    // absorbed its neighbor, so they can leave violations behind (e.g. WoE
+    // -0.53, -0.03, 1.14, 0.99 after one pass). On the final call
+    // (complete = true) keep merging the first violating pair, with fresh
+    // metrics, until the WoE is monotone in the preferred direction or
+    // min_bins is reached. Intermediate calls return here, so a fit whose
+    // result is already monotone is unchanged.
     if (!complete) return;
     bool mono_inc = true, mono_dec = true;
     for (size_t i = 1; i < bins.size(); ++i) {
@@ -665,7 +660,7 @@ private:
    * "l2" (the plain sum when that is <= EPSILON, as reported), and the
    * L-infinity distance max_j |p_j - q_j| for "ln". (The reported
    * total_divergence for "ln" adds the maximum once per bin attaining it;
-   * greedily maximizing that count would favour many equal bins, e.g. a row
+   * greedily maximizing that count would favor many equal bins, e.g. a row
    * of pure pre-bins, over a genuinely larger maximum.)
    */
   double reported_divergence(const std::vector<double>& pos,
@@ -722,7 +717,7 @@ private:
 
   /**
    * Left index of the adjacent pair whose merge keeps the largest total of
-   * the divergence selected by divergence_method (audit D-01).
+   * the divergence selected by divergence_method.
    *
    * Each candidate is scored by the total divergence (reported_divergence())
    * after the merge (K - 1 bins, every bin renormalized): the exact one-step
@@ -778,19 +773,18 @@ private:
    * Left index of the adjacent pair to merge in the reduction to max_bins.
    *
    * The f-divergences (he, kl, tr, klj, sc, js) use the one-step greedy on
-   * the selected total, find_min_divergence_loss_merge() (audit D-01).
+   * the selected total, find_min_divergence_loss_merge().
    *
    * The distance measures l1 / l2 / ln are norms of the vector d = p - q of
    * per-bin class shares, and d of a merged bin is d_a + d_b. Merging two
    * bins whose d have the same sign never lowers the distance
    * (|d_a + d_b| = |d_a| + |d_b|: L1 and L-infinity cannot drop, L2 grows),
    * so the selected distance cannot rank those merges: maximizing it
-   * greedily (the held D-01 patch) merged the two bins with the LARGEST
-   * same-sign d first, piling the mass into a few large bins and leaving
-   * small bins around p = q, which was significantly worse out of sample.
-   * Among the same-sign pairs the engine merges the one whose event rates
-   * are least distinguishable (smallest pair_chi2(): the evidence-weighted
-   * difference of rates, audit 15.5); the selected distance decides only
+   * greedily would merge the two bins with the LARGEST same-sign d first,
+   * piling the mass into a few large bins and leaving small bins around
+   * p = q. Among the same-sign pairs the engine merges the one whose event
+   * rates are least distinguishable (smallest pair_chi2(): the
+   * evidence-weighted difference of rates); the selected distance decides only
    * when every adjacent pair straddles the sign of p - q.
    */
   size_t choose_merge() const {
@@ -815,7 +809,7 @@ private:
   }
 
   /**
-   * Minimum-evidence rule for pure bins (audit 15.5).
+   * Minimum-evidence rule for pure bins.
    *
    * A bin with no events (or no non-events) gets the most extreme smoothed
    * share ratio and, for the f-divergences, an outsized contribution, so the
@@ -823,7 +817,7 @@ private:
    * of rows. It stays isolated only if its purity is significant at 5%
    * under the overall event rate r0: (1 - r0)^n <= 0.05 for a bin of n rows
    * without events, r0^n <= 0.05 without non-events. Otherwise the smallest
-   * such bin is merged with the neighbour whose merge keeps the larger
+   * such bin is merged with the neighbor whose merge keeps the larger
    * selected divergence, while more than min_bins bins remain.
    */
   void merge_insignificant_pure_bins() {
@@ -878,8 +872,8 @@ private:
    * Interpolated quantiles on heavily tied data can put two boundaries between
    * the same pair of consecutive values, and min_bins then kept the resulting
    * empty bin alive to the output, where its WoE/IV are pure smoothing
-   * artefacts. An empty bin is folded into its left neighbour (the first one
-   * into its right neighbour), which leaves every other bin untouched.
+   * artifacts. An empty bin is folded into its left neighbor (the first one
+   * into its right neighbor), which leaves every other bin untouched.
    */
   void drop_empty_bins() {
     for (size_t i = 0; i < bins.size() && bins.size() > 1; ) {
@@ -942,7 +936,7 @@ public:
       // Step 2: Merge rare bins
       merge_rare_bins();
       compute_bin_metrics();
-      // A pure bin must be significant to stay isolated (audit 15.5)
+      // A pure bin must be significant to stay isolated
       merge_insignificant_pure_bins();
       
       // Step 3: Enforce monotonicity if requested
@@ -955,14 +949,9 @@ public:
       // Step 4: greedy reduction to max_bins
       while (bins.size() > static_cast<size_t>(max_bins) && iterations_run < max_iterations) {
         // Merge the ADJACENT PAIR whose fusion loses the least of the
-        // selected total divergence (audit D-01 / X-08). The former rule took
-        // the bin with the smallest |contribution| and always folded it into
-        // its left neighbour: it ignored what the merged bin would contribute,
-        // "abs" has no meaning for KL contributions (which can be negative),
-        // and for "ln" every bin but the maximum contributes 0, so the
-        // leftmost bins were consumed regardless of the data. For l1/l2/ln
-        // the same-sign pairs, which the distance cannot rank, go first by
-        // the smallest chi-square (see choose_merge()).
+        // selected total divergence. For l1/l2/ln the same-sign pairs, which
+        // the distance cannot rank, go first by the smallest chi-square (see
+        // choose_merge()).
         merge_bins(choose_merge());
         
         // Recompute metrics after merge
@@ -973,9 +962,9 @@ public:
           enforce_monotonicity();
         }
         
-        // The loop only runs while there are more than max_bins bins, so the
-        // former exit on |delta divergence| < convergence_threshold could only
-        // ever return too many bins; merging continues until max_bins is met.
+        // The loop only runs while there are more than max_bins bins, so it
+        // has no divergence-convergence exit: merging continues until max_bins
+        // is met.
         iterations_run++;
       }
 

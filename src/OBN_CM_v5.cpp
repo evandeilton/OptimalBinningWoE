@@ -29,10 +29,8 @@ using namespace OptimalBinning;
  * @param epsilon Minimum value before log (default: EPSILON, 1e-10)
  * @return log(max(x, epsilon))
  *
- * [D5] Was hardcoded to 1e-12, diverging from OptimalBinning::EPSILON
- * (1e-10, common/optimal_binning_common.h) that most other algorithms'
- * local safe_log() copies already use. Unified to EPSILON so this
- * algorithm's WoE/IV underflow floor matches the rest of the package.
+ * Uses OptimalBinning::EPSILON (1e-10, common/optimal_binning_common.h) so
+ * the WoE/IV underflow floor matches the other algorithms.
  */
 inline double safe_log(double x, double epsilon = EPSILON) {
   return std::log(std::max(x, epsilon));
@@ -114,15 +112,8 @@ private:
   // Chi-square statistic of every adjacent pair: chi_adj[i] belongs to
   // (bins[i], bins[i+1]). Merging bins i and i+1 only changes the two pairs
   // that touch the merged bin, so merge_bins() drops one entry and recomputes
-  // at most two -- O(B) per merge instead of recomputing every pair.
-  //
-  // This replaces a triangular ChiSquareCache that returned STALE values:
-  // resize() changed the row stride of the triangular index without moving
-  // the stored entries, and invalidate_bin() wrote a negative sentinel through
-  // set(), which ignores negative values, so nothing was ever invalidated.
-  // After a merge, find_min_chi_square_pair() could therefore read the
-  // statistic of a different (or no longer existing) pair and merge the wrong
-  // bins.
+  // at most two -- O(B) per merge instead of recomputing every pair. The
+  // vector stays aligned with bins, so no entry can refer to a merged pair.
   std::vector<double> chi_adj;
 
   /**
@@ -145,10 +136,8 @@ private:
       return 0.0; // No chi-square if any category has zero count
     }
 
-    // Expected counts are formed in double: the former int product
-    // count * pair_pos overflowed once it exceeded 2^31 (e.g. two bins of
-    // 50,000 observations each), which is undefined behaviour and produced
-    // garbage statistics for large samples.
+    // Expected counts are formed in double: the int product count * pair_pos
+    // overflows past 2^31 (e.g. two bins of 50,000 observations each).
     const double tot = static_cast<double>(pair_total);
     const double expected_pos1 = static_cast<double>(bin1.count) * pair_pos / tot;
     const double expected_neg1 = static_cast<double>(bin1.count) * pair_neg / tot;
@@ -157,9 +146,9 @@ private:
 
     // Yates continuity correction as in R's chisq.test(correct = TRUE): the
     // absolute deviation is reduced by at most 0.5 and never below zero. The
-    // unclamped form (|O - E| - 0.5)^2 grew again as |O - E| fell below 0.5,
-    // so two bins with IDENTICAL event rates (|O - E| = 0) scored as badly as a
-    // pair one full count apart and were not merged first.
+    // unclamped form (|O - E| - 0.5)^2 grows again as |O - E| falls below 0.5,
+    // so two bins with IDENTICAL event rates (|O - E| = 0) would score as
+    // badly as a pair one full count apart.
     auto cell = [](double observed, double expected) {
       if (!(expected > EPSILON)) return 0.0;
       double dev = std::fabs(observed - expected) - 0.5;
@@ -217,10 +206,8 @@ private:
    * A bin without events (or without non-events) is the MOST informative bin,
    * not an invalid one: its WoE is finite thanks to the +0.5 smoothing and the
    * MIN_WOE/MAX_WOE clamp of calculate_woe_iv(). Merging pure bins is therefore
-   * optional and must never take the bin count below min_bins (audit X-03 /
-   * A-06): the former guard was bins.size() > 1, so a perfectly separating
-   * feature such as y = 1[x > 0] collapsed into a single bin with IV = 0 and
-   * a binary flag whose level 0 has no events was reported as useless.
+   * optional and never takes the bin count below min_bins, so a perfectly
+   * separating feature such as y = 1[x > 0] keeps its separating bins.
    */
   void merge_zero_bins() {
     bool merged = true;
@@ -233,10 +220,8 @@ private:
       merged = false;
 
       // Two adjacent pure bins of the same class have the same empirical
-      // rate, so merging them loses nothing: do those merges first. The former
-      // rule only took the leftmost pure bin, which, once min_bins stops the
-      // collapse, could leave two pure event bins side by side next to a bin
-      // that had absorbed the class boundary.
+      // rate, so merging them loses nothing: do those merges first, so that
+      // min_bins never leaves two pure bins of one class side by side.
       size_t best_idx = bins.size();
       for (size_t i = 0; i + 1 < bins.size(); ++i) {
         const bool both_no_events =
@@ -248,8 +233,8 @@ private:
           break;
         }
       }
-      // Otherwise the former rule: the leftmost pure bin goes to its only
-      // neighbour (edge bins) or to the neighbour with the smaller chi-square.
+      // Otherwise the leftmost pure bin goes to its only neighbor (edge bins)
+      // or to the neighbor with the smaller chi-square.
       if (best_idx == bins.size()) {
         for (size_t i = 0; i < bins.size(); ++i) {
           if (bins[i].count_pos == 0 || bins[i].count_neg == 0) {
@@ -316,9 +301,8 @@ private:
   /**
    * @brief Record a low/high total-IV note for the FINAL binning
    *
-   * This used to run inside calculate_woe_iv(), which is called after every
-   * merge, so the returned `warnings` repeated the note once per iteration and
-   * quoted the IV of intermediate binnings rather than of the result.
+   * Called once on the final binning (not from calculate_woe_iv(), which runs
+   * after every merge), so the note quotes the IV of the result only once.
    */
   void add_iv_warning() {
     double total_iv = 0.0;
@@ -393,16 +377,9 @@ private:
    *
    * Chunks of records_per_bin sorted observations; a chunk that ends inside a
    * run of tied values is extended to the end of the run, so no value is ever
-   * split across two bins. Each bin is labelled (previous upper; own upper].
-   *
-   * Two defects of the former loop are fixed here:
-   *  - ties were absorbed into the previous bin only when the next chunk was
-   *    not the last one, so a run of ties reaching into the final chunk was
-   *    split: part of it was counted in a new last bin although the cutpoint
-   *    (equal to the tied value) assigns all of it to the bin below;
-   *  - the lower label bound was the smallest value inside the bin instead of
-   *    the previous cutpoint, leaving gaps between consecutive labels
-   *    ("(-Inf;-0.61]", "(-0.607;-0.33]", ...).
+   * split across two bins, including a run of ties that reaches into the
+   * final chunk. Each bin is labeled (previous upper; own upper], so
+   * consecutive labels leave no gap.
    */
   void initial_binning_equal_frequency() {
     // Sort data points
@@ -465,13 +442,10 @@ private:
    * @brief Initial binning via equal width
    *
    * Observations are assigned with the same right-closed rule that the emitted
-   * cutpoints imply: a value lies in the first bin whose upper bound is >= it.
-   * The former floor((x - min) / width) placed a value sitting exactly on a
-   * boundary in the bin ABOVE it ([a, b) semantics, contradicting the "(a;b]"
-   * labels and the cutpoints -- common with integer-valued features), and when
-   * max - min overflowed to Inf (e.g. -1e308 and 1e308) it evaluated
-   * Inf / Inf = NaN, cast that to int and indexed the bin vector with it,
-   * crashing R.
+   * cutpoints imply: a value lies in the first bin whose upper bound is >= it,
+   * so a value on a boundary stays in the bin below, as the "(a;b]" labels
+   * say. No floor((x - min) / width) is taken, which also avoids Inf / Inf
+   * when max - min overflows (e.g. -1e308 and 1e308).
    */
   void initial_binning_equal_width() {
     // Range of the FINITE values: -Inf/+Inf observations fall in the
@@ -575,8 +549,8 @@ private:
    * Used when the number of unique values is small
    */
   void initial_binning_unique_values() {
-    // Get unique sorted values (exact equality: an absolute tolerance merged
-    // every distinct value of a feature measured on a scale below 1e-10)
+    // Get unique sorted values (exact equality: an absolute tolerance would
+    // merge every distinct value of a feature measured on a scale below 1e-10)
     std::vector<double> unique_values(feature);
     std::sort(unique_values.begin(), unique_values.end());
     unique_values.erase(std::unique(unique_values.begin(), unique_values.end()),
@@ -982,11 +956,8 @@ private:
    *
    * The documented meaning of chi_merge_threshold is a significance level
    * alpha: a pair is significantly different when its p-value is below alpha,
-   * i.e. when chi2 > qchisq(1 - alpha, 1) (3.841 for alpha = 0.05). The former
-   * lookup table was keyed the other way round and returned qchisq(alpha, 1)
-   * (0.004 for alpha = 0.05; 0.455 -> 0.00001 over the Chi2 schedule, which
-   * therefore relaxed instead of tightening), and silently snapped any other
-   * alpha to the nearest of 14 hard-coded levels.
+   * i.e. when chi2 > qchisq(1 - alpha, 1) (3.841 for alpha = 0.05). Any alpha
+   * in (0, 1) is computed exactly, not looked up in a table.
    *
    * @param significance Significance level in (0, 1)
    * @return double Critical chi-square value
@@ -1107,8 +1078,7 @@ public:
     }
 
     // Special case for very few unique values. One bin per value; pure bins
-    // are kept (audit X-03 / A-06): merging them here left a binary flag
-    // whose level 0 has no events as a single bin with IV = 0.
+    // are kept, so a binary flag whose level 0 has no events keeps two bins.
     if (unique_values.size() <= 2) {
       initial_binning_unique_values();
       calculate_woe_iv();
@@ -1311,7 +1281,7 @@ Rcpp::List optimal_binning_numerical_cm(
 
   // Rows with a missing feature (NA/NaN) are excluded from the fit, as in
   // every other numerical engine; -Inf/+Inf are kept as extreme values and
-  // fall in the first/last bin. Both used to stop with an error.
+  // fall in the first/last bin.
   std::vector<double> feature_vec;
   std::vector<int> target_vec;
   feature_vec.reserve(static_cast<size_t>(feature.size()));

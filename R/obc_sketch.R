@@ -1,15 +1,17 @@
-#' Optimal Binning for Categorical Variables using Sketch-based Algorithm
+#' Count-Min Sketch Pre-binning with Greedy Merging for Categorical Variables (sketch)
 #'
-#' This function performs optimal binning for categorical variables using a
-#' Sketch-based algorithm designed for large-scale data processing. It employs
-#' probabilistic data structures (Count-Min Sketch) to efficiently estimate
-#' category frequencies and event rates, enabling near real-time binning on
-#' massive datasets.
+#' This function bins categorical variables in two stages: a Count-Min Sketch,
+#' a table of approximate category frequencies built in one pass over the
+#' in-memory data, decides which categories are heavy hitters (the others are
+#' pooled), and the resulting bins are merged greedily by Information Value
+#' loss. The search is not exact. Exact per-category counts are kept for every
+#' level, so the sketch does not reduce memory use, and the data are not
+#' processed as a stream.
 #'
 #' The Sketch-based algorithm follows these steps:
 #' \enumerate{
-#'   \item \strong{Frequency Estimation}: Uses Count-Min Sketch to approximate
-#'         the frequency of each category in a single data pass.
+#'   \item \strong{Frequency Estimation}: Uses a Count-Min Sketch to
+#'         estimate the frequency of each category.
 #'   \item \strong{Heavy Hitter Detection}: Identifies frequently occurring
 #'         categories (above a threshold defined by \code{bin_cutoff}) using
 #'         sketch estimates.
@@ -21,11 +23,10 @@
 #'   \item \strong{Rare bins}: a bin holding less than \code{bin_cutoff} of
 #'         the observations joins the bin with the closest shrunk event rate
 #'         \eqn{(n_{pos} + m r_0)/(n + m)} (posterior mean under a beta prior
-#'         centred on the overall rate \eqn{r_0}, \eqn{m = 20}; Gelman et al.,
-#'         2013, ch. 5). Only the share of observations counts: up to version
-#'         1.14.1 each bin also had to hold \code{bin_cutoff} of the
-#'         \emph{events}, an undocumented rule that merged large low-risk
-#'         categories and every pure category.
+#'         centered on the overall rate \eqn{r_0}, \eqn{m = 20}; Gelman et al.,
+#'         2013, ch. 5). Only the share of observations counts, so large
+#'         low-risk categories and pure categories are not merged for holding
+#'         few events.
 #'   \item \strong{Optimization}: bins are sorted by WoE and, while there are
 #'         more than \code{max_bins}, the adjacent pair with the smallest IV
 #'         loss is merged. For this decision each bin's IV is computed under the
@@ -37,16 +38,9 @@
 #'         monotonic Weight of Evidence (WoE).
 #' }
 #'
-#' Key advantages of this approach:
-#' \itemize{
-#'   \item \strong{Memory Efficiency}: Uses sub-linear space complexity,
-#'         independent of dataset size.
-#'   \item \strong{Speed}: Single-pass algorithm with constant-time updates.
-#'   \item \strong{Scalability}: Suitable for streaming data or datasets too
-#'         large to fit in memory.
-#'   \item \strong{Approximation}: Trades perfect accuracy for significant
-#'         gains in speed and memory usage.
-#' }
+#' Only the heavy-hitter decision is approximate (a Count-Min estimate never
+#' falls below the true count, so it can only promote extra categories); the
+#' bin statistics are exact.
 #'
 #' Mathematical concepts:
 #'
@@ -76,8 +70,8 @@
 #' the platform.
 #'
 #' @param feature A character vector or factor representing the categorical
-#'   predictor variable. Missing values (NA) will be converted to the string
-#'   "NA" and treated as a separate category.
+#'   predictor variable. Missing values (\code{NA} and the level \code{"NA"})
+#'   get a bin of their own (see "Missing values").
 #' @param target An integer vector containing binary outcome values (0 or 1).
 #'   Must be the same length as \code{feature}. Cannot contain missing values.
 #' @param min_bins Integer. Minimum number of bins to create. Must be at least
@@ -128,8 +122,8 @@
 #'   \item Accuracy of frequency estimates depends on \code{sketch_width} and
 #'         \code{sketch_depth}. Increase these parameters for higher precision
 #'         at the cost of memory/computation.
-#'   \item This algorithm is particularly beneficial when dealing with
-#'         high-cardinality categorical features or streaming data scenarios.
+#'   \item The sketch pools rare levels of high-cardinality features; all
+#'         data are held in memory, and data streams are not supported.
 #'   \item For small to medium datasets, deterministic algorithms like SBLP
 #'         or MOB may provide more accurate results.
 #' }
@@ -138,7 +132,7 @@
 #' Cormode, G., & Muthukrishnan, S. (2005). An improved data stream summary:
 #' the count-min sketch and its applications. Journal of Algorithms, 55(1), 58-75.
 #'
-#' Lin, J., & Keogh, E., Wei, L., & Lonardi, S. (2007). Experiencing SAX:
+#' Lin, J., Keogh, E., Wei, L., & Lonardi, S. (2007). Experiencing SAX:
 #' a novel symbolic representation of time series. Data Mining and Knowledge
 #' Discovery, 15(2), 107-144.
 #'
@@ -173,6 +167,7 @@
 #' feature_with_na <- feature
 #' feature_with_na[sample(length(feature_with_na), 200)] <- NA
 #' result_na <- ob_categorical_sketch(feature_with_na, target)
+#' @template engine-na-cat
 #' @export
 ob_categorical_sketch <- function(feature,
                                   target,
@@ -190,15 +185,13 @@ ob_categorical_sketch <- function(feature,
     feature <- as.character(feature)
   }
 
-  # Convert NA values to special string to ensure they are handled as a
-  # category. [D8] Standardized to "NA", matching the other 14 categorical
-  # wrappers (this one and ob_categorical_jedi_mwoe() were the only two
-  # using "N/A"): with the same data, jedi returned a bin literally named
-  # "NA" and sketch returned "N/A" for the identical missing values.
-  feature[is.na(feature)] <- "NA"
-
   # Ensure target is integer
   target <- .ob_integer_target(target)
+
+  # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
+  if (.ob_engine_has_na(feature, "categorical")) {
+    return(.ob_engine_na_bin(ob_categorical_sketch, environment(), "categorical"))
+  }
 
   # Call the C++ implementation
   .Call("_OptimalBinningWoE_optimal_binning_categorical_sketch",

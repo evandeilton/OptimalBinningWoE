@@ -10,15 +10,19 @@ step_obwoe(
   role = "predictor",
   trained = FALSE,
   outcome = NULL,
+  event_level = c("second", "first"),
   algorithm = "auto",
   min_bins = 2L,
-  max_bins = 10L,
+  max_bins = 7L,
   bin_cutoff = 0.05,
   output = c("woe", "bin", "both"),
   suffix_woe = "_woe",
   suffix_bin = "_bin",
   na_woe = 0,
+  unseen_woe = 0,
   control = list(),
+  monotonic_trend = "engine",
+  algorithm_args = list(),
   binning_results = NULL,
   skip = FALSE,
   id = recipes::rand_id("obwoe")
@@ -42,12 +46,26 @@ compatible with the chosen \code{algorithm} (e.g., do not apply
 \item{trained}{A logical indicating whether the step has been trained
 (fitted). This should not be set manually.}
 
-\item{outcome}{A character string specifying the name of the binary or
-multinomial response variable. This argument is \strong{required} as all
+\item{outcome}{A character string specifying the name of the binary
+response variable. This argument is \strong{required} as all
 binning algorithms are supervised. The outcome must exist in the training
-data provided to \code{prep()}. The outcome should be encoded as a factor
-(standard for tidymodels classification) or as integers 0/1 for binary,
-0/1/2/... for multinomial.}
+data provided to \code{prep()}. It is coded as in \code{\link{obwoe}}:
+numeric \code{0}/\code{1} (event \code{1}), or a factor, character or
+logical vector with two values (event chosen by \code{event_level}).
+Character values are ordered as \code{sort(unique(outcome))}; logical
+values as \code{FALSE}, \code{TRUE}. Other numeric codings (such as
+\code{1}/\code{2}) are an error at \code{prep()}, and so is an outcome
+with three or more classes: \code{bake()} writes one WoE column per
+variable, while a multinomial outcome has one WoE per class (use
+\code{\link{obwoe}} and \code{\link{obwoe_sql}} with
+\code{class_index} for those). The event level is not
+announced during \code{prep()}; \code{tidy()} reports it in the column
+\code{event_level}.}
+
+\item{event_level}{Which of the two ordered values of a factor, character
+or logical binary outcome is the event: \code{"second"} (default) or
+\code{"first"}. Ignored for numeric \code{0}/\code{1} and multinomial
+outcomes. See \code{\link{obwoe}}.}
 
 \item{algorithm}{Character string specifying the binning algorithm to use.
   Use \code{"auto"} (default) for automatic selection based on target type:
@@ -76,12 +94,14 @@ Must be at least 2. Default is 2. This parameter is tunable with
 \code{tune()}.}
 
 \item{max_bins}{Integer specifying the maximum number of bins to create.
-Must be greater than or equal to \code{min_bins}. Default is 10. This
-parameter is tunable with \code{tune()}.}
+Must be greater than or equal to \code{min_bins}. Default is 7, as in
+\code{\link{obwoe}}. This parameter is tunable with \code{tune()}.}
 
 \item{bin_cutoff}{Numeric value between 0 and 1 (exclusive) specifying the
-minimum proportion of total observations that each bin must contain. Bins
-with fewer observations are merged with adjacent bins. This serves as a
+minimum proportion of the non-missing observations that each bin should
+contain. Engines aim for it in their own ways; \code{\link{obwoe}}
+reports bins below it and merges them when
+\code{control = list(enforce_constraints = TRUE)}. This serves as a
 regularization mechanism to prevent overfitting and ensure statistical
 stability of WoE estimates. Default is 0.05 (5\%). This parameter is
 tunable with \code{tune()}.}
@@ -97,7 +117,7 @@ tunable with \code{tune()}.}
   }
   \item{\code{"both"}}{Keeps the original column and adds two new columns
     with suffixes \code{_woe} and \code{_bin}. Useful for model comparison
-    or audit trails.
+    or for tracing each score back to its bin.
   }
 }}
 
@@ -107,16 +127,36 @@ when \code{output = "both"}. Default is \code{"_woe"}.}
 \item{suffix_bin}{Character string suffix appended to create bin column names
 when \code{output = "both"}. Default is \code{"_bin"}.}
 
-\item{na_woe}{Numeric value to assign to observations that cannot be mapped
-to a bin during \code{bake()}. This includes missing values (\code{NA}) and
-unseen categories not present in the training data. Default is 0, which
-represents neutral evidence (neither good nor bad).}
+\item{na_woe}{Numeric value given during \code{bake()} to a missing value
+of a variable that had no missing values in training, and so has no
+missing-value bin. Default is 0, which represents neutral evidence
+(neither good nor bad). \code{bake()} warns when it uses it.}
+
+\item{unseen_woe}{Numeric value given during \code{bake()} to a category
+in no fitted bin when the variable has no bin holding the pooled rare
+levels. Default is 0.}
 
 \item{control}{A named list of additional control parameters passed to
 \code{\link{control.obwoe}}. These provide fine-grained control over
 algorithm behavior such as convergence thresholds and maximum pre-bins.
 Parameters specified directly in \code{step_obwoe()} (e.g.,
-\code{bin_cutoff}) take precedence over values in this list.}
+\code{bin_cutoff}) take precedence over values in this list. A
+\code{special_values} list names selected numerical variables; naming
+another variable is an error at \code{prep()}.}
+
+\item{monotonic_trend}{Character string passed to
+\code{\link{control.obwoe}(monotonic_trend = )}: \code{"engine"}
+(default), \code{"auto"}, \code{"ascending"}, \code{"descending"},
+\code{"none"}, \code{"peak"} or \code{"valley"}. A value set in
+\code{control} is used when this argument is \code{"engine"}; two
+different values other than \code{"engine"} are an error. \code{prep()}
+stops when the algorithm cannot honor the value for a selected
+variable. See the "Monotonic trend" section of \code{\link{obwoe}}.
+Not tunable.}
+
+\item{algorithm_args}{Named list of arguments of the engine function,
+forwarded by \code{\link{obwoe}(algorithm_args = )}; see there for the
+rules. Not tunable.}
 
 \item{binning_results}{Internal storage for fitted binning models after
 \code{prep()}. Do not set manually.}
@@ -137,9 +177,9 @@ An updated \code{recipe} object with the new step appended.
 discretizes predictor variables using one of 29 state-of-the-art optimal
 binning algorithms and transforms them into Weight of Evidence (WoE) values.
 This step fully integrates the \strong{OptimalBinningWoE} package into the
-\code{tidymodels} framework, supporting supervised discretization for both
-binary and multinomial classification targets with extensive hyperparameter
-tuning capabilities.
+\code{tidymodels} framework, supporting supervised discretization for
+binary classification targets with extensive hyperparameter tuning
+capabilities.
 }
 \details{
 \subsection{Weight of Evidence Transformation}{
@@ -167,13 +207,20 @@ The \code{algorithm} parameter provides access to 29 binning algorithms:
     monotonic WoE trends are required for regulatory compliance (Basel/IFRS 9).
   \item Use \code{algorithm = "mdlp"} for entropy-based discretization of
     numerical variables (requires \code{all_numeric_predictors()}).
-  \item Use \code{algorithm = "dp"} (Dynamic Programming) for exact optimal
-    solutions when computational cost is acceptable.
+  \item For an exact search over contiguous groups of ordered pre-bins, use
+    an engine whose \code{exact_numerical} or \code{exact_categorical}
+    column of \code{\link{obwoe_algorithms}()} is \code{TRUE}: \code{"orbe"}
+    or \code{"sketch"} for numerical variables; \code{"orbe"}, \code{"dp"},
+    \code{"ivb"}, \code{"sab"} or \code{"sblp"} for categorical variables.
 }
 
-If an incompatible algorithm is applied to a variable (e.g., \code{"mdlp"}
-on a factor), the step will issue a warning during \code{prep()} and skip
-that variable, leaving it untransformed.
+A variable whose binning fails, for example an incompatible algorithm
+(\code{"mdlp"} on a factor) or a variable with only missing values, is
+left untransformed; \code{prep()} names every such variable and the reason
+in one warning, \code{"Binning failed for <k> feature(s): ..."} (condition
+class \code{"obwoe_binning_failed"}). Variables whose bins miss the
+binning constraints are named in one warning as well (see "Binning
+constraints" in \code{\link{obwoe}}).
 }
 
 \subsection{Handling New Data}{
@@ -183,12 +230,21 @@ During \code{bake()}, observations are mapped to bins learned during
 
 \itemize{
   \item \strong{Numerical variables}: Values are assigned to bins based on
-    the learned cutpoints using interval notation.
+    the learned cutpoints using interval notation. A value equal to the
+    code of a special-value bin goes to that bin instead.
   \item \strong{Categorical variables}: Categories are matched to their
-    corresponding bins. Categories not seen during training receive the
-    \code{na_woe} value.
-  \item \strong{Missing values}: Always receive the \code{na_woe} value.
+    corresponding bins. Levels pooled at \code{prep()} (see
+    \code{min_level_count} in \code{\link{control.obwoe}}) and categories
+    not seen during training go to the bin holding the pooled label
+    \code{"(other)"}, or receive \code{unseen_woe} when there is none.
+  \item \strong{Missing values}: \code{NA} (and the level \code{"NA"} of
+    a categorical variable) goes to the missing-value bin, labeled
+    \code{"NA"}, when the training data had missing values, and receives
+    \code{na_woe} otherwise.
 }
+These are the rules of \code{\link{obwoe_apply}}. Steps prepped without
+the \code{is_na_bin} column in their results give \code{na_woe} to missing
+values and unseen categories.
 }
 
 \subsection{Tuning with tune}{
@@ -206,7 +262,7 @@ parameters support \code{tune()}:
 
 \subsection{Case Weights}{
 
-This step does not currently support case weights. All observations are
+This step does not support case weights. All observations are
 treated with equal weight during binning optimization.
 }
 }
@@ -294,9 +350,9 @@ Thomas, L. C., Edelman, D. B., & Crook, J. N. (2002). Credit Scoring
 and Its Applications. \emph{SIAM Monographs on Mathematical Modeling
 and Computation}. \doi{10.1137/1.9780898718317}
 
-Navas-Palencia, G. (2020). Optimal Binning: Mathematical Programming
-Formulation and Solution Approach. \emph{Expert Systems with Applications},
-158, 113508. \doi{10.1016/j.eswa.2020.113508}
+Navas-Palencia, G. (2020). Optimal binning: mathematical programming
+formulation. \emph{arXiv preprint} arXiv:2001.08025.
+\doi{10.48550/arXiv.2001.08025}
 }
 \seealso{
 \code{\link{obwoe}} for the underlying binning engine,

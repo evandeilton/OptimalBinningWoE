@@ -18,7 +18,11 @@ obwoe_select(
   top_n = NULL,
   sort_by = c("iv", "ks", "gini", "auc", "feature", "none"),
   decreasing = TRUE,
-  bin_separator = "\%;\%"
+  bin_separator = "\%;\%",
+  data = NULL,
+  iv_folds = NULL,
+  iv_use = c("in_sample", "oof"),
+  seed = NULL
 )
 }
 \arguments{
@@ -30,17 +34,18 @@ unsupported rather than silently mis-scored.}
 \describe{
   \item{\code{"summary"}}{One row per feature with its headline metrics
     and the selection verdict (default).}
-  \item{\code{"full"}}{One row per feature \emph{and} optimised bin,
+  \item{\code{"full"}}{One row per feature \emph{and} optimized bin,
     carrying the complete gains table of every variable alongside the
     feature-level verdict.}
 }}
 
 \item{iv_min}{Numeric. Minimum admissible total Information Value
-(inclusive). Default \code{0.02}, the \emph{Unpredictive}/\emph{Weak}
-boundary.}
+(inclusive), in-sample or out-of-fold as chosen by \code{iv_use}.
+Default \code{0.02}, the \emph{Unpredictive}/\emph{Weak} boundary. A
+missing IV fails this rule.}
 
 \item{iv_max}{Numeric. Exclusive upper bound on the total Information
-Value. Default \code{0.50}, the \emph{Suspicious} threshold: variables at
+Value chosen by \code{iv_use}. Default \code{0.50}, the \emph{Suspicious} threshold: variables at
 or above it are rejected because such strength usually signals target
 leakage rather than genuine signal. Use \code{Inf} to disable.}
 
@@ -66,13 +71,19 @@ selected. Default \code{2}.}
 \item{max_bins}{Numeric. Maximum admissible number of bins. Default
 \code{Inf}.}
 
-\item{min_bin_pct}{Numeric in \eqn{[0, 1)}. Minimum population share of the
-smallest bin. Default \code{0} (no constraint); \code{0.05} is the usual
+\item{min_bin_pct}{Numeric in \eqn{[0, 1)}. Minimum share of the smallest
+bin, the missing-value and special-value bins left out, among the rows
+that are neither missing nor special (the \code{min_bin_pct} column of
+the result). Default \code{0} (no constraint); \code{0.05} is the usual
 scorecard convention.}
 
 \item{allow_degenerate}{Logical. If \code{FALSE} (default), features with a
-bin containing no events or no non-events are rejected, since their WoE
-is not finite and the bin cannot be scored reliably out of sample.}
+degenerate bin, one holding no events or no non-events, are rejected:
+its WoE rests on the smoothing constant (\code{woe_smoothing} of
+\code{\link{control.obwoe}}) rather than on observed rows of both
+classes, and is undefined when that constant is \code{0}. Only the bins
+of the engine's partition are checked; the missing-value and
+special-value bins hold whatever rows carry those values and are exempt.}
 
 \item{top_n}{Integer or \code{NULL} (default). When supplied, only the
 \code{top_n} best features among those passing every rule stay selected;
@@ -93,11 +104,32 @@ ranking used by \code{top_n}: \code{"iv"} (default), \code{"ks"},
 categorical bin label. Default \code{"\%;\%"}, matching
 \code{\link{control.obwoe}}. When the argument is not supplied, the
 separator recorded in \code{obj} (the one it was fitted with) is used.}
+
+\item{data}{A \code{data.frame} holding the target and the binned features,
+normally the data \code{obj} was fitted on. Required when
+\code{iv_folds} is set; not used otherwise.}
+
+\item{iv_folds}{\code{NULL} (default) or a whole number \eqn{k \ge 2}. When
+set, the out-of-fold IV of every feature is computed by \eqn{k}-fold
+cross-validation on \code{data} and reported as \code{iv_oof} (see
+"Out-of-fold Information Value" in Details). \eqn{k} may not exceed the
+number of rows of the minority class.}
+
+\item{iv_use}{Which IV \code{iv_min}, \code{iv_max}, the \code{"iv"}
+ranking of \code{sort_by} and the \code{quality} tiers use:
+\code{"in_sample"} (default, \code{total_iv}) or \code{"oof"}
+(\code{iv_oof}, requires \code{iv_folds}). \code{iv_class} always
+grades \code{total_iv}.}
+
+\item{seed}{\code{NULL} (default) or a whole number. When supplied, the folds are
+drawn after \code{set.seed(seed)} and the session's random number
+generator state is restored afterwards, so the result is reproducible and
+the caller's random stream is unchanged. With \code{NULL} the folds are
+drawn from the session's random stream.}
 }
 \value{
-A \code{data.table} when the \pkg{data.table} package is installed
-  and a \code{data.frame} otherwise (\code{data.table} inherits from
-  \code{data.frame}, so either object supports the usual accessors).
+A tibble (class \code{"tbl_df"}, which inherits from
+  \code{data.frame}), whether or not \pkg{data.table} is installed.
 
   With \code{detail = "summary"} the table holds one row per feature:
 
@@ -106,16 +138,31 @@ A \code{data.table} when the \pkg{data.table} package is installed
     \code{feature} \tab Variable name \cr
     \code{type} \tab \code{"numerical"} or \code{"categorical"} \cr
     \code{algorithm} \tab Binning algorithm used \cr
-    \code{n_bins} \tab Number of optimised bins \cr
+    \code{n_bins} \tab Number of optimized bins \cr
     \code{n_obs}, \code{n_pos}, \code{n_neg} \tab Population and class counts \cr
     \code{event_rate} \tab Overall event rate \cr
-    \code{total_iv} \tab Total Information Value \cr
-    \code{iv_class} \tab Siddiqi strength band \cr
-    \code{ks} \tab Kolmogorov-Smirnov statistic in \eqn{[0, 1]} \cr
-    \code{gini}, \code{auc} \tab Discrimination of the binned score \cr
+    \code{total_iv} \tab Total Information Value, as fitted (in-sample) \cr
+    \code{iv_oof} \tab Out-of-fold Information Value; present only when
+      \code{iv_folds} is set \cr
+    \code{iv_oof_folds} \tab Number of folds averaged into \code{iv_oof}
+      (folds where the binning of the feature failed are left out); present
+      only when \code{iv_folds} is set \cr
+    \code{iv_class} \tab Siddiqi strength band; \code{"Undefined"} when
+      the IV is \code{NA} or infinite (\code{woe_smoothing = 0} with a
+      bin lacking events or non-events), \code{"Error"} when the binning
+      failed \cr
+    \code{ks} \tab Kolmogorov-Smirnov statistic of the WoE score in
+      \eqn{[0, 1]} \cr
+    \code{gini}, \code{auc} \tab AUC of the WoE score and
+      \eqn{2 AUC - 1} (proportions) \cr
     \code{max_lift} \tab Largest bin lift over the base rate \cr
-    \code{min_bin_pct}, \code{min_bin_count} \tab Smallest bin size \cr
-    \code{n_degenerate_bins} \tab Bins with zero events or zero non-events \cr
+    \code{min_bin_pct}, \code{min_bin_count} \tab Size of the smallest
+      bin, the missing-value and special-value bins left out;
+      \code{min_bin_pct} is its share of the rows that are neither missing
+      nor special. Both equal the columns of the same name in the
+      \code{obwoe()} summary \cr
+    \code{n_degenerate_bins} \tab Bins with zero events or zero
+      non-events, the missing-value and special-value bins left out \cr
     \code{woe_min}, \code{woe_max}, \code{woe_range} \tab Spread of the WoE profile \cr
     \code{monotonic}, \code{monotonic_strict} \tab Event-rate ordering flags \cr
     \code{monotonic_direction} \tab \code{"increasing"}, \code{"decreasing"},
@@ -123,7 +170,7 @@ A \code{data.table} when the \pkg{data.table} package is installed
     \code{n_violations} \tab Adjacent pairs breaking the dominant trend \cr
     \code{spearman} \tab Rank correlation between bin order and event rate \cr
     \code{woe_monotonic} \tab Ordering of the WoE actually applied \cr
-    \code{converged}, \code{iterations} \tab Optimiser diagnostics \cr
+    \code{converged}, \code{iterations} \tab Optimizer diagnostics \cr
     \code{error}, \code{error_msg} \tab Binning failure flag and message \cr
     \code{quality} \tab Excellence tier (see Details) \cr
     \code{selected} \tab \strong{Selection flag} \cr
@@ -133,25 +180,30 @@ A \code{data.table} when the \pkg{data.table} package is installed
   }
 
   With \code{detail = "full"} the table holds one row per feature \emph{and}
-  optimised bin. Each row carries the complete gains table produced by
+  optimized bin. Each row carries the gains table produced by
   \code{\link{obwoe_gains_score}} (\code{count}, \code{pos}, \code{neg},
-  \code{woe}, \code{iv}, \code{total_iv}, \code{pos_rate}, \code{lift},
-  \code{cum_pos_perc}, \code{precision}, \code{recall}, \code{f1_score},
-  \code{kl_divergence}, \code{js_divergence}, and so on) plus:
+  \code{pos_rate}, \code{lift}, \code{cum_pos_perc}, \code{precision},
+  \code{recall}, \code{f1_score}, \code{kl_divergence},
+  \code{js_divergence}, and so on), with \code{woe}, \code{iv} and
+  \code{total_iv} replaced by the fitted values, plus:
 
   \tabular{ll}{
     \code{bin_id}, \code{bin} \tab Bin position and label \cr
     \code{bin_lower}, \code{bin_upper} \tab Interval bounds of a numerical
-      bin, on the half-open convention \eqn{(lower, upper]} \cr
+      bin, on the half-open convention \eqn{(lower, upper]}; \code{NA} for
+      the missing-value and special-value bins \cr
     \code{n_categories}, \code{categories} \tab Categories merged into a
       categorical bin \cr
-    \code{woe_model} \tab WoE as reported by the binning algorithm, i.e. the
-      value actually applied by \code{\link{obwoe_apply}} \cr
+    \code{is_na_bin} \tab \code{TRUE} for the missing-value bin \cr
+    \code{is_special_bin} \tab \code{TRUE} for a special-value bin \cr
+    \code{woe_model} \tab The fitted WoE, the value applied by
+      \code{\link{obwoe_apply}} (equal to \code{woe}) \cr
     \code{ks_bin} \tab Cumulative KS \emph{at} this bin (the gains-table
       \code{ks}), renamed so that \code{ks} keeps its feature-level meaning
   }
 
-  The feature-level verdict (\code{iv_class}, \code{ks}, \code{gini},
+  The feature-level verdict (\code{iv_oof} and \code{iv_oof_folds} when
+  computed, \code{iv_class}, \code{ks}, \code{gini},
   \code{auc}, the monotonicity flags, \code{quality}, \code{selected},
   \code{reason}, \code{reason_desc}, \code{rank}) is repeated on every bin
   row. Variables whose binning failed have no bins and appear as a single
@@ -173,21 +225,67 @@ override the automatic verdict at will.
 The Information Value of a binned variable aggregates the divergence
 between the event and non-event distributions:
 
-\deqn{IV = \sum_{i=1}^{k} \left( \frac{n_{1,i}}{N_1} -
-  \frac{n_{0,i}}{N_0} \right) \ln\!\left( \frac{n_{1,i}/N_1}
-  {n_{0,i}/N_0} \right)}
+\deqn{IV = \sum_{i=1}^{k} (p_i - q_i) \ln(p_i / q_i), \qquad
+  p_i = \frac{n_{1,i} + a}{N_1 + a k}, \quad
+  q_i = \frac{n_{0,i} + a}{N_0 + a k}}
 
 where \eqn{n_{1,i}} and \eqn{n_{0,i}} are the event and non-event counts of
-bin \eqn{i}. This is the symmetrised Kullback-Leibler divergence (Jeffreys
-divergence) between the two conditional distributions. Counts are taken
-from the fitted binning, so the value is invariant to any smoothing an
-individual algorithm may apply to its reported WoE.
+bin \eqn{i} (the missing-value bin included) and \eqn{a} is
+\code{woe_smoothing} of \code{\link{control.obwoe}}. This is the
+symmetrized Kullback-Leibler divergence (Jeffreys divergence) between the
+two conditional distributions. \code{total_iv} is read from the fitted
+model, so it equals \code{summary(obj)} and \code{\link{obwoe_gains}};
+objects whose results lack \code{is_na_bin} report their stored total IV.
 
 Bands follow Siddiqi (2006): \eqn{IV < 0.02} unpredictive,
 \eqn{[0.02, 0.10)} weak, \eqn{[0.10, 0.30)} medium, \eqn{[0.30, 0.50)}
 strong, \eqn{\ge 0.50} suspicious. The upper band is excluded by default:
 an IV above 0.5 on a single variable is, in practice, far more often a
 symptom of leakage than of a genuinely dominant predictor.
+
+The IV is computed on the data the binning was fitted on. It grows with
+the number of bins and, for categorical variables, with the number of
+levels, so a fine partition or a high-cardinality variable can rank high
+on in-sample IV alone; in-sample IV overstates the predictive value of a
+binning. \code{iv_oof} (argument \code{iv_folds}) is the held-out
+estimate.
+}
+
+\subsection{Out-of-fold Information Value}{
+
+With \code{iv_folds = k}, the rows of \code{data} are split into \eqn{k}
+folds stratified by the target. For each fold \eqn{f}, the binning of every
+feature is refitted on the other \eqn{k - 1} folds with the settings stored
+in \code{obj} (algorithm, \code{min_bins}, \code{max_bins},
+\code{control} including \code{woe_smoothing}, \code{min_level_count} and
+\code{special_values}, \code{algorithm_args}, and the event level). The
+held-out rows are mapped to the training bins by the rules of
+\code{\link{obwoe_apply}}: missing values to the missing-value bin, special
+codes to their bins, pooled and unseen categories to the \code{"(other)"}
+bin. Held-out rows in no training bin (a missing value or an unseen
+category the training fold has no bin for) form one extra cell with WoE 0,
+the value \code{\link{obwoe_apply}} gives them by default. With
+\eqn{w_j^{train}} the training-fold WoE of bin \eqn{j}, \eqn{b_j} and
+\eqn{g_j} the held-out event and non-event counts of cell \eqn{j},
+\eqn{B} and \eqn{G} their totals, \eqn{J} the number of cells and
+\eqn{a} = \code{woe_smoothing},
+
+\deqn{IV_f = \sum_{j=1}^{J} (p_j - q_j)\, w_j^{train}, \qquad
+  p_j = \frac{b_j + a}{B + a J}, \quad q_j = \frac{g_j + a}{G + a J}}
+
+and \code{iv_oof} is the mean of \eqn{IV_f} over the folds. A binning
+that carries no signal gives \code{iv_oof} near zero or negative however
+large its in-sample IV, because the held-out shares do not follow the
+training WoE. Since the binning is refitted in each fold, \code{iv_oof}
+evaluates the binning procedure rather than the single partition in
+\code{obj}, and can exceed \code{total_iv} when the fit on all rows found
+a weaker partition than the fold fits. A fold where the binning of a
+feature fails is left out of that feature's mean, with a warning that
+quotes the error of any refit that stopped;
+warnings and messages of the refits themselves are not repeated. The fold
+assignment and the per-fold values are stored in the
+\code{"obwoe_criteria"} attribute (\code{fold_id}, the fold of each row
+of \code{data}, and \code{iv_oof_by_fold}, a features by folds matrix).
 }
 
 \subsection{Guaranteed ordering}{
@@ -206,9 +304,15 @@ which stays finite even when a bin holds a single class; the ordering of
 the WoE actually applied by the algorithm is reported separately in
 \code{woe_monotonic}.
 
+The missing-value bin (\code{is_na_bin}) and the special-value bins
+(\code{is_special_bin}) have no place in the bin order and are left out of
+the monotonicity checks. They are also left out of the degenerate-bin
+count: a missing-value bin of a few rows, all of one class, does not by
+itself reject a feature.
+
 For numerical variables the bin sequence is intrinsic (ordered intervals),
 making monotonicity a genuine constraint. For nominal categorical variables
-the sequence is a free relabelling, so a non-monotonic profile can always
+the sequence is a free relabeling, so a non-monotonic profile can always
 be repaired by sorting; the default \code{require_monotonic = "numeric"}
 reflects this asymmetry.
 }
@@ -216,9 +320,11 @@ reflects this asymmetry.
 \subsection{Discrimination metrics}{
 
 \code{ks}, \code{auc} and \code{gini} describe the \emph{deployed} score,
-that is the WoE the algorithm attaches to each bin — exactly what
-\code{\link{obwoe_apply}} writes out and what a downstream logistic
-regression consumes. Bins are ranked by that WoE and merged when tied, then
+that is the fitted WoE of each bin (the missing-value bin included) —
+exactly what \code{\link{obwoe_apply}} writes out and what a downstream
+logistic regression consumes. \code{auc} is the AUC of the WoE score, where
+a larger WoE indicates a higher event rate. Bins are sorted by decreasing
+WoE and merged when tied, then
 
 \deqn{KS = \max_i \left| F_1(i) - F_0(i) \right|, \qquad
   AUC = \frac{1}{N_1 N_0} \sum_i n_{1,i}
@@ -229,19 +335,23 @@ where \eqn{s_i} is the bin WoE and \eqn{F_1, F_0} are the cumulative event
 and non-event distributions in that order. The AUC expression is the
 tie-corrected Mann-Whitney U statistic and reproduces, to machine precision,
 both the trapezoidal area under the binned ROC curve and the rank-based AUC
-computed on the WoE-transformed observations. Ranking by WoE rather than by
-bin id makes \code{ks} the true KS of the transformed variable even when
-the binning is not monotonic.
+computed on the WoE-transformed observations, ties counted one half.
+Ranking by WoE rather than by bin id makes \code{ks} the true KS of the
+transformed variable even when the binning is not monotonic. The three
+metrics are \code{NA} when a non-empty bin has an undefined WoE
+(\code{woe_smoothing = 0} with a bin lacking events or non-events). They
+are the values \code{\link{obwoe_gains}} reports (there \code{ks} and
+\code{gini} in percent).
 }
 
 \subsection{Excellence tiers}{
 
-\code{quality} summarises how cleanly the algorithm categorised a variable:
+\code{quality} summarizes how cleanly the algorithm categorized a variable:
 
 \tabular{ll}{
   \strong{Tier} \tab \strong{Definition} \cr
   \code{Excellent} \tab Selected, strictly monotonic, \eqn{IV \ge 0.10},
-    at least 3 bins, no degenerate bin, smallest bin \eqn{\ge 5\%} \cr
+    at least 3 bins, no degenerate bin, \code{min_bin_pct} \eqn{\ge 0.05} \cr
   \code{Good} \tab Selected, monotonic, \eqn{IV \ge 0.10} \cr
   \code{Fair} \tab Selected under every active rule but failing one of the
     structural refinements above \cr
@@ -257,13 +367,18 @@ variable rejected on two counts reports both:
 \tabular{ll}{
   \code{OK} \tab Passed every active rule \cr
   \code{BINNING_ERROR} \tab The algorithm failed on this variable \cr
+  \code{IV_UNDEFINED} \tab The IV is \code{NA} or infinite, e.g.
+    \code{woe_smoothing = 0} with a bin lacking events or non-events, or
+    an out-of-fold IV with no successful fold \cr
   \code{IV_BELOW_MIN} \tab \eqn{IV <} \code{iv_min} \cr
   \code{IV_SUSPICIOUS} \tab \eqn{IV \ge} \code{iv_max} (leakage risk) \cr
   \code{NOT_MONOTONIC} \tab Event rate not ordered across bins \cr
   \code{TOO_FEW_BINS} \tab Fewer bins than \code{min_bins} \cr
   \code{TOO_MANY_BINS} \tab More bins than \code{max_bins} \cr
-  \code{SMALL_BIN} \tab Smallest bin below \code{min_bin_pct} \cr
-  \code{DEGENERATE_BIN} \tab A bin holds no events or no non-events \cr
+  \code{SMALL_BIN} \tab Smallest engine bin below \code{min_bin_pct}
+    (see \code{min_bin_pct} in Value) \cr
+  \code{DEGENERATE_BIN} \tab A bin other than the missing-value and
+    special-value bins holds no events or no non-events \cr
   \code{NOT_IN_TOP_N} \tab Passed the rules but ranked below \code{top_n}
 }
 }
@@ -286,9 +401,15 @@ model <- obwoe(df, target = "target", max_bins = 6)
 sel <- obwoe_select(model)
 sel[, c("feature", "total_iv", "iv_class", "ks", "monotonic", "selected", "reason")]
 
-# Full gains detail for every optimised bin
+# Full gains detail for every optimized bin
 det <- obwoe_select(model, detail = "full")
 head(det[, c("feature", "bin", "count", "pos_rate", "woe", "iv", "selected")])
+
+# Screen on the out-of-fold IV (5 folds) instead of the in-sample IV
+oof <- obwoe_select(model,
+  data = df, iv_folds = 5, iv_use = "oof", seed = 1
+)
+oof[, c("feature", "total_iv", "iv_oof", "selected")]
 
 # Stricter policy: monotonic everywhere, 5\% minimum bin, top 10 by KS
 strict <- obwoe_select(model,

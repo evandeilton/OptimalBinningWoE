@@ -13,7 +13,7 @@
 
 \item{info}{A tibble with column metadata from the recipe.}
 
-\item{...}{Additional arguments (currently unused).}
+\item{...}{Not used.}
 }
 \value{
 A trained step_obwoe object with \code{binning_results} populated.

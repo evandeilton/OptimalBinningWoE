@@ -2,7 +2,7 @@
 % Please edit documentation in R/obn_jedi_mwoe.R
 \name{ob_numerical_jedi_mwoe}
 \alias{ob_numerical_jedi_mwoe}
-\title{Optimal Binning for Multiclass Targets using JEDI M-WOE}
+\title{Greedy Multiclass IV-Loss Merging for Numerical Variables (named jedi_mwoe)}
 \usage{
 ob_numerical_jedi_mwoe(
   feature,
@@ -17,10 +17,9 @@ ob_numerical_jedi_mwoe(
 }
 \arguments{
 \item{feature}{A numeric vector representing the continuous predictor variable.
-Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
-fit silently, so the bin counts sum to the number of non-missing rows;
-\code{-Inf} and \code{+Inf} are kept as extreme values of the first and
-last bin and never become a cutpoint.}
+Missing values (\code{NA}/\code{NaN}) get a bin of their own (see
+"Missing values"); \code{-Inf} and \code{+Inf} fall in the first and last
+bin and never become a cutpoint.}
 
 \item{target}{An integer vector of multiclass outcomes (0, 1, ..., K-1)
 corresponding to each observation in \code{feature}. Must have at least 2 distinct classes.
@@ -62,9 +61,11 @@ A list containing the binning results:
 }
 \description{
 Performs supervised discretization of continuous numerical variables for
-\strong{multiclass} target variables (e.g., 0, 1, 2). It extends the Joint
-Entropy-Driven Interval (JEDI) discretization framework to calculate and optimize
-the Multinomial Weight of Evidence (M-WOE) for each class simultaneously.
+\strong{multiclass} target variables (e.g., 0, 1, 2) by greedy merging: it
+extends \code{\link{ob_numerical_jedi}} to the one-vs-rest Multinomial
+Weight of Evidence (M-WOE) of each class, merging the adjacent pair that
+loses the least IV summed over classes. No entropy is computed and the
+search is not exact.
 }
 \details{
 \strong{Multinomial Weight of Evidence (M-WOE):}
@@ -77,18 +78,15 @@ using a "One-vs-Rest" approach:
   \item \strong{Multiclass Initialization:} The algorithm starts with quantile-based bins
         and computes the initial event rates for all \eqn{K} classes.
   \item \strong{Monotonicity (binary target only):} With \eqn{K = 2} classes the
-        WoE is made monotonic by merging violating neighbours (the two
+        WoE is made monotonic by merging violating neighbors (the two
         one-vs-rest curves mirror each other). With \eqn{K \ge 3} no
         monotonicity is imposed: the one-vs-rest WoE of a middle class of an
         ordinal target is typically unimodal, and forcing all \eqn{K} curves to
-        be monotone at once (as versions up to 1.14.1 did) merged bins until one
-        held most of the data.
-  \item \strong{Global IV Optimization:} When reducing the number of bins to \code{max_bins},
+        be monotone at once would merge bins until one held most of the data.
+  \item \strong{Greedy IV Merging:} When reducing the number of bins to \code{max_bins},
         the algorithm repeatedly merges the adjacent pair of bins whose fusion
         loses the least IV summed over all classes,
-        \eqn{\sum_{k=0}^{K-1} (IV_{i,k} + IV_{i+1,k} - IV_{i \cup i+1,k})}
-        (versions up to 1.14.1 used the smallest combined IV, without
-        subtracting the merged bin).
+        \eqn{\sum_{k=0}^{K-1} (IV_{i,k} + IV_{i+1,k} - IV_{i \cup i+1,k})}.
 }
 
 This method is ideal for use cases like:
@@ -98,6 +96,29 @@ This method is ideal for use cases like:
   \item ordinal survey responses.
 }
 }
+\section{Missing values}{
+
+Missing values of \code{feature} (\code{NA} and \code{NaN}) always get a
+bin of their own, whatever their number, labeled \code{"NA"}, placed last
+and flagged by \code{is_na_bin}; it is never merged with another bin. The
+engine bins the other rows, so \code{cutpoints} and the other bins are
+those of the non-missing rows. With that bin present, \code{woe},
+\code{iv} and \code{total_iv} of every bin are computed over all rows by
+the formula of \code{\link{obwoe}} (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in \code{woe_engine},
+\code{iv_engine} and \code{total_iv_engine}, and other per-bin fields are
+\code{NA} for that bin. The engines that report no \code{total_iv}
+(\code{ob_numerical_fast_mdlp}, \code{ob_numerical_fetb},
+\code{ob_numerical_jedi} and \code{ob_numerical_jedi_mwoe}) gain one, and
+their \code{total_iv_engine} is the sum of \code{iv_engine}. The engine's
+scalar summaries, such as \code{gini}, \code{ks}, \code{monotonic},
+\code{total_divergence} and \code{total_iv_corrected}, describe the
+non-missing rows only, while \code{total_iv} covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.
+}
+
 \examples{
 # Example: Multiclass target (0, 1, 2)
 set.seed(123)
