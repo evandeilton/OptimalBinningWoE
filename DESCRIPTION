@@ -1,16 +1,16 @@
 Package: OptimalBinningWoE
 Type: Package
 Title: Optimal Binning and Weight of Evidence Framework for Modeling
-Version: 1.15.0
-Date: 2026-12-01
+Version: 1.16.0
+Date: 2026-12-07
 Authors@R: 
     person(given = "José Evandeilton",
            family = "Lopes",
            role = c("aut", "cre", "cph"),
            email = "evandeilton@gmail.com",
            comment = c(ORCID = "0009-0007-5887-4084"))
-Description: High-performance implementation of 29 binning algorithms (22
-    numerical and 17 categorical implementations) for Weight of Evidence
+Description: High-performance implementation of 29 binning algorithm identifiers
+    (22 numerical and 17 categorical implementations) for Weight of Evidence
     ('WoE') transformation, credit scoring, and risk modeling. Methods include
     exact dynamic programming over levels ordered by event rate, Bayesian
     evidence maximization under order restrictions, entropy-based ('MDLP')
