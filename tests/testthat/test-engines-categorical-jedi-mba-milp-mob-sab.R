@@ -104,15 +104,22 @@ test_that("category names containing the separator are kept intact", {
   }
 })
 
-test_that("NA in the feature becomes the 'NA' category", {
+test_that("missing values form a trailing bin of their own, never merged", {
   set.seed(6)
   f <- sample(c("a", "b", "c", "d", NA), 500, TRUE)
   y <- rbinom(500, 1, 0.3)
+  miss <- is.na(f)
   for (a in catb_binary_algos) {
     fn <- get(paste0("ob_categorical_", a))
     set.seed(1)
     r <- fn(f, y, max_bins = 5)
-    expect_true("NA" %in% unlist(strsplit(r$bin, "%;%", fixed = TRUE)))
+    J <- length(r$bin)
+    # The last bin is exactly "NA", alone, and no other bin holds "NA".
+    expect_identical(r$bin[J], "NA", info = a)
+    expect_identical(r$is_na_bin, c(rep(FALSE, J - 1L), TRUE), info = a)
+    expect_false("NA" %in% unlist(strsplit(r$bin[-J], "%;%", fixed = TRUE)), info = a)
+    expect_equal(r$count[J], sum(miss), info = a)
+    expect_equal(r$count_pos[J], sum(y[miss]), info = a)
     expect_equal(sum(r$count), 500)
   }
 })

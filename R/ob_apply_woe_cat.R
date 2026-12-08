@@ -14,15 +14,22 @@
 #' @param bin_separator Character string used to separate multiple categories
 #'   within a single bin label (default: \code{"\%;\%"}). For example, a bin
 #'   \code{"A\%;\%B\%;\%C"} contains categories A, B, and C.
-#' @param missing_values Character vector specifying which values should be treated
-#'   as missing (default: \code{c("NA", "Missing", "")}). \code{NA} inputs and
-#'   these values (after trimming surrounding whitespace) are scored with the
-#'   missing-value bin: the first bin of \code{obresults} whose categories include
-#'   one of them (the categorical binners store \code{NA} as the category
-#'   \code{"NA"}), which is also the bin \code{\link{obwoe_sql}} and
-#'   \code{\link{obwoe_apply}} use for missing values. A value that is itself a
-#'   category of a bin (e.g. \code{"NA"}) is scored with that bin. Without a
-#'   missing-value bin they are scored as \code{"Special"} with WoE \code{NA}.
+#' @param missing_values Character vector of tokens treated as missing
+#'   (default: \code{c("NA", "Missing", "")}). The missing-value bin is the
+#'   first bin of \code{obresults}, in stored order, whose categories include
+#'   one of these tokens (compared after trimming surrounding whitespace).
+#'   \code{NA} inputs, and inputs equal to a token that are not a category of
+#'   any bin, are scored with it; an input that is a category of a bin is
+#'   scored with that bin, with \code{ismissing = 1} when it is a token.
+#'   The \code{ob_categorical_*} functions fitted on data with missing values
+#'   place the missing-value bin last, labeled \code{"NA"} and flagged by
+#'   \code{is_na_bin}. If the training data also held a real level
+#'   \code{""} or \code{"Missing"}, the bin of that level comes earlier and
+#'   matches the default tokens, so \code{NA} inputs receive its WoE instead
+#'   of the WoE of the \code{"NA"} bin. Pass \code{missing_values = "NA"} to
+#'   score \code{NA} inputs with the \code{"NA"} bin and each real level with
+#'   its own bin. Without a missing-value bin, \code{NA} inputs and tokens
+#'   are scored as \code{"Special"} with WoE \code{NA}.
 #'
 #' @return A data frame with one row per element of \code{feature} and the
 #'   columns \code{feature} (the input), \code{bin} (the label of the matched

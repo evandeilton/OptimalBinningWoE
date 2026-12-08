@@ -239,9 +239,15 @@ of the non-missing rows. With that bin present, \code{woe}, \code{iv} and
 bins; one class against the rest for a multinomial target), the engine's
 own values are kept in \code{woe_engine}, \code{iv_engine} and
 \code{total_iv_engine}, and other per-bin fields are \code{NA} for that
-bin. Without missing values the output is the engine's. A feature whose
-values are all missing, or whose non-missing rows lack a target class, is
-an error.
+bin. An engine that reports no \code{total_iv}
+(\code{ob_categorical_fetb}) gains one, and its \code{total_iv_engine} is
+the sum of \code{iv_engine}. The engine's scalar summaries, such as
+\code{total_divergence}, \code{total_iv_corrected} and \code{log_score},
+describe the non-missing rows only, while \code{total_iv} covers all rows.
+Without missing values the output is the engine's. A feature whose values
+are all missing, or whose non-missing rows lack a target class, is an
+error, as is a single non-missing level for \code{ob_categorical_cm},
+\code{ob_categorical_dmiv} and \code{ob_categorical_ivb}, which need two.
 }
 
 \examples{

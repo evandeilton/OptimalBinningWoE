@@ -235,6 +235,8 @@ obwoe_gains_variable <- function(binned_df, target, group_var = "bin") {
 #'   \code{ob_categorical_*()} function.
 #' @param env The engine's evaluation frame, holding its validated arguments.
 #' @param type \code{"numerical"} or \code{"categorical"}.
+#' @param min_categories Distinct categories the engine needs among the
+#'   non-missing rows (categorical engines that reject a single level).
 #'
 #' @details
 #' Runs \code{engine} on the rows whose \code{feature} is not missing and
@@ -250,7 +252,8 @@ obwoe_gains_variable <- function(binned_df, target, group_var = "bin") {
 #' @return The engine result with the missing-value bin appended.
 #' @keywords internal
 #' @noRd
-.ob_engine_na_bin <- function(engine, env, type) {
+.ob_engine_na_bin <- function(engine, env, type, min_categories = 1L) {
+  fname <- substitute(engine)
   feature <- get("feature", envir = env)
   target <- .ob_integer_target(get("target", envir = env))
   if (length(feature) != length(target)) {
@@ -276,6 +279,16 @@ obwoe_gains_variable <- function(binned_df, target, group_var = "bin") {
       call. = FALSE
     )
   }
+  # Missing values are not a category, so they cannot make up the levels an
+  # engine requires.
+  n_cat <- if (type == "categorical") length(unique(feature[!miss])) else NA_integer_
+  if (type == "categorical" && n_cat < min_categories) {
+    stop(sprintf(
+      "%s needs at least %d distinct categories among the non-missing rows of 'feature'; found %d. Missing values form a bin of their own and do not count as a category.",
+      if (is.name(fname)) as.character(fname) else "The engine",
+      as.integer(min_categories), n_cat
+    ), call. = FALSE)
+  }
   # The engine sees the non-missing rows only, which must hold every class.
   n_class <- length(unique(target))
   n_obs_class <- length(unique(target[!miss]))
@@ -289,7 +302,15 @@ obwoe_gains_variable <- function(binned_df, target, group_var = "bin") {
   args <- mget(setdiff(names(formals(engine)), "..."), envir = env)
   args$feature <- feature[!miss]
   args$target <- target[!miss]
-  res <- do.call(engine, args)
+  # Call the engine by name with symbol arguments, so the conditions it
+  # signals name it (ob_numerical_kmb(...)) instead of printing its body.
+  if (is.name(fname)) {
+    call_env <- list2env(args, parent = environment(engine))
+    cl <- as.call(c(list(fname), sapply(names(args), as.name, simplify = FALSE)))
+    res <- eval(cl, call_env)
+  } else {
+    res <- do.call(engine, args)
+  }
 
   y <- target[miss]
   n_na <- length(y)

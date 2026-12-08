@@ -164,7 +164,9 @@ ob_categorical_cm <- function(feature, target, min_bins = 3, max_bins = 5,
 
   # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
   if (.ob_engine_has_na(feature, "categorical")) {
-    return(.ob_engine_na_bin(ob_categorical_cm, environment(), "categorical"))
+    return(.ob_engine_na_bin(ob_categorical_cm, environment(), "categorical",
+      min_categories = 2L
+    ))
   }
 
   # Call the C++ implementation

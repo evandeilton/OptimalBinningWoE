@@ -254,7 +254,9 @@ ob_categorical_ivb <- function(feature, target,
 
   # Missing values get a trailing bin of their own (.ob_engine_na_bin()).
   if (.ob_engine_has_na(feature, "categorical")) {
-    return(.ob_engine_na_bin(ob_categorical_ivb, environment(), "categorical"))
+    return(.ob_engine_na_bin(ob_categorical_ivb, environment(), "categorical",
+      min_categories = 2L
+    ))
   }
 
   # Invoke C++ implementation

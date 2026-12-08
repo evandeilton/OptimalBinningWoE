@@ -26,7 +26,9 @@ levels.
     the other rows. With that bin, WoE, IV and `total_iv` are recomputed with
     the package formula, and the engine's values are kept in `woe_engine`,
     `iv_engine` and `total_iv_engine`. Outputs without missing values are
-    unchanged.
+    unchanged. `ob_apply_woe_cat(missing_values = "NA")` and
+    `ob_apply_woe_num(missing_values = numeric(0))` score only missing values
+    with that bin.
 *   `ob_preprocess()`: its `num_miss_value` code (default -999) is an ordinary
     value to the binning engines; declare it in
     `control.obwoe(special_values = )` to give it a bin of its own.
@@ -99,6 +101,9 @@ levels.
     from `obwoe()` and `step_obwoe()`.
 *   `summary()`, `obwoe_gains()` and `obwoe_select()` report the same IV as
     `obwoe()`.
+*   `obwoe_select()` and `obwoe_scorecard()` keep features whose
+    missing-value or special-value bin lacks events or non-events
+    (`DEGENERATE_BIN` and `n_degenerate_bins` check the other bins).
 *   `obwoe_gains()` stops with a clear error on a multinomial fit, and
     `plot()` draws multinomial fits.
 

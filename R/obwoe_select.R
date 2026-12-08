@@ -403,7 +403,9 @@
   base_row$max_lift <- if (all(is.na(gains$lift))) NA_real_ else max(gains$lift, na.rm = TRUE)
   base_row$min_bin_pct <- if (n_obs > 0) min(cnt) / n_obs else NA_real_
   base_row$min_bin_count <- as.integer(min(cnt))
-  base_row$n_degenerate_bins <- as.integer(sum(pos == 0 | neg == 0))
+  # Degenerate bins are counted among the engine's bins only: the
+  # missing-value and special-value bins hold whatever rows fall in them.
+  base_row$n_degenerate_bins <- as.integer(sum((pos == 0 | neg == 0) & in_order))
   base_row$woe_min <- if (length(finite_woe)) min(finite_woe) else NA_real_
   base_row$woe_max <- if (length(finite_woe)) max(finite_woe) else NA_real_
   base_row$woe_range <- base_row$woe_max - base_row$woe_min
@@ -737,8 +739,12 @@
 #'   \code{min_bin_pct} column of the result). Default \code{0} (no
 #'   constraint); \code{0.05} is the usual scorecard convention.
 #' @param allow_degenerate Logical. If \code{FALSE} (default), features with a
-#'   bin containing no events or no non-events are rejected, since their WoE
-#'   is not finite and the bin cannot be scored reliably out of sample.
+#'   degenerate bin, one holding no events or no non-events, are rejected:
+#'   its WoE rests on the smoothing constant (\code{woe_smoothing} of
+#'   \code{\link{control.obwoe}}) rather than on observed rows of both
+#'   classes, and is undefined when that constant is \code{0}. Only the bins
+#'   of the engine's partition are checked; the missing-value and
+#'   special-value bins hold whatever rows carry those values and are exempt.
 #' @param top_n Integer or \code{NULL} (default). When supplied, only the
 #'   \code{top_n} best features among those passing every rule stay selected;
 #'   the remainder are flagged \code{"NOT_IN_TOP_N"}. Ranking follows
@@ -806,7 +812,8 @@
 #'       \code{min_bin_pct} is its share of all rows. The \code{min_bin_pct}
 #'       of the \code{obwoe()} summary and of \code{summary()} leaves those
 #'       bins and their rows out, so the two can differ \cr
-#'     \code{n_degenerate_bins} \tab Bins with zero events or zero non-events \cr
+#'     \code{n_degenerate_bins} \tab Bins with zero events or zero
+#'       non-events, the missing-value and special-value bins left out \cr
 #'     \code{woe_min}, \code{woe_max}, \code{woe_range} \tab Spread of the WoE profile \cr
 #'     \code{monotonic}, \code{monotonic_strict} \tab Event-rate ordering flags \cr
 #'     \code{monotonic_direction} \tab \code{"increasing"}, \code{"decreasing"},
@@ -940,7 +947,9 @@
 #'
 #' The missing-value bin (\code{is_na_bin}) and the special-value bins
 #' (\code{is_special_bin}) have no place in the bin order and are left out of
-#' the monotonicity checks.
+#' the monotonicity checks. They are also left out of the degenerate-bin
+#' count: a missing-value bin of a few rows, all of one class, does not by
+#' itself reject a feature.
 #'
 #' For numerical variables the bin sequence is intrinsic (ordered intervals),
 #' making monotonicity a genuine constraint. For nominal categorical variables
@@ -1005,7 +1014,8 @@
 #'   \code{TOO_FEW_BINS} \tab Fewer bins than \code{min_bins} \cr
 #'   \code{TOO_MANY_BINS} \tab More bins than \code{max_bins} \cr
 #'   \code{SMALL_BIN} \tab Smallest bin below \code{min_bin_pct} \cr
-#'   \code{DEGENERATE_BIN} \tab A bin holds no events or no non-events \cr
+#'   \code{DEGENERATE_BIN} \tab A bin other than the missing-value and
+#'     special-value bins holds no events or no non-events \cr
 #'   \code{NOT_IN_TOP_N} \tab Passed the rules but ranked below \code{top_n}
 #' }
 #' }
@@ -1326,7 +1336,7 @@ obwoe_select <- function(obj,
       "smallest bin holds less than %.2f%% of the population",
       100 * min_bin_pct
     ),
-    DEGENERATE_BIN = "at least one bin has no events or no non-events (WoE not finite)",
+    DEGENERATE_BIN = "at least one bin has no events or no non-events",
     NOT_IN_TOP_N = "passed every rule but ranked below the requested top_n cut"
   )
 

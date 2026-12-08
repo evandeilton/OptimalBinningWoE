@@ -206,6 +206,137 @@ test_that("scoring a fitted engine routes missing values to the NA bin", {
   expect_equal(sc$woe[1], cat_fit$woe[length(cat_fit$bin)], tolerance = 0)
 })
 
+test_that("missing_values tokens and the trailing NA bin of ob_apply_woe_*()", {
+  # Numerical: -999 is an ordinary value to the engine, in a bin of its own.
+  set.seed(3)
+  x <- c(runif(300, 0, 100), rep(-999, 30), rep(NA, 20))
+  y <- c(rbinom(300, 1, 0.3), rbinom(30, 1, 0.8), rbinom(20, 1, 0.5))
+  num <- suppressWarnings(ob_numerical_mob(x, y))
+  J <- length(num$bin)
+  expect_identical(num$bin[J], "NA")
+  expect_equal(num$cutpoints[1], -999)
+  # The default code sends -999 to the NA bin.
+  dflt <- ob_apply_woe_num(num, c(-999, NA, 50))
+  expect_equal(dflt$woe[1:2], rep(num$woe[J], 2), tolerance = 0)
+  expect_identical(dflt$ismissing, c(1L, 1L, 0L))
+  # No codes: -999 is scored in its interval, NA in the NA bin.
+  none <- ob_apply_woe_num(num, c(-999, NA, 50), missing_values = numeric(0))
+  expect_equal(none$woe[1], num$woe[1], tolerance = 0)
+  expect_equal(none$woe[2], num$woe[J], tolerance = 0)
+  expect_identical(none$idbin[1:2], c(num$id[1], num$id[J]))
+  expect_identical(none$ismissing, c(0L, 1L, 0L))
+
+  # Categorical: real levels "" and "Missing" next to true missing values.
+  set.seed(4)
+  g <- c(
+    sample(c("A", "B", "C"), 300, TRUE), rep("", 40), rep("Missing", 40),
+    rep(NA, 20)
+  )
+  y <- c(
+    rbinom(300, 1, 0.3), rbinom(40, 1, 0.9), rbinom(40, 1, 0.1),
+    rbinom(20, 1, 0.5)
+  )
+  ct <- suppressWarnings(ob_categorical_cm(g, y))
+  J <- length(ct$bin)
+  expect_identical(ct$bin[J], "NA")
+  expect_true(ct$is_na_bin[J])
+  first_token <- which(ct$bin %in% c("Missing", ""))[1]
+  expect_lt(first_token, J)
+  # The default tokens: NA takes the WoE of the first bin holding a token.
+  dflt <- ob_apply_woe_cat(ct, c(NA, "", "Missing", "A"))
+  expect_equal(dflt$woe[1], ct$woe[first_token], tolerance = 0)
+  expect_false(isTRUE(all.equal(dflt$woe[1], ct$woe[J])))
+  # missing_values = "NA": NA takes the NA bin, each real level its own bin.
+  only_na <- ob_apply_woe_cat(ct, c(NA, "", "Missing", "A"), missing_values = "NA")
+  expect_equal(only_na$woe[1], ct$woe[J], tolerance = 0)
+  expect_equal(only_na$woe[2], ct$woe[ct$bin == ""], tolerance = 0)
+  expect_equal(only_na$woe[3], ct$woe[ct$bin == "Missing"], tolerance = 0)
+  expect_identical(only_na$ismissing, c(1L, 0L, 0L, 0L))
+})
+
+test_that("conditions raised on the non-missing rows name the engine", {
+  # Warnings of every engine called on data with NA, by the call they carry.
+  set.seed(2)
+  calls <- list()
+  for (fn in engna_functions()) {
+    num <- grepl("^ob_numerical_", fn)
+    y <- if (grepl("mwoe", fn)) sample(0:2, 60, TRUE) else rbinom(60, 1, 0.4)
+    x <- if (num) c(rnorm(58), NA, NA) else c(sample(letters[1:8], 58, TRUE), NA, NA)
+    withCallingHandlers(engna_fn(fn)(feature = x, target = y),
+      warning = function(w) {
+        calls[[length(calls) + 1L]] <<- list(fn = fn, call = conditionCall(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+  }
+  fns <- vapply(calls, `[[`, character(1), "fn")
+  expect_true(all(c("ob_numerical_ldb", "ob_numerical_mblp") %in% fns))
+  for (k in seq_along(calls)) {
+    expect_identical(calls[[k]]$call[[1]], as.name(calls[[k]]$fn), info = calls[[k]]$fn)
+  }
+})
+
+test_that("engines without a total_iv gain one over all rows when NA is present", {
+  set.seed(2)
+  y2 <- rbinom(300, 1, 0.4)
+  y3 <- sample(0:2, 300, TRUE)
+  xn <- c(rnorm(290), rep(NA, 10))
+  xc <- c(sample(letters[1:8], 290, TRUE), rep(NA, 10))
+  bare <- c(
+    "ob_categorical_fetb", "ob_numerical_fast_mdlp", "ob_numerical_fetb",
+    "ob_numerical_jedi", "ob_numerical_jedi_mwoe"
+  )
+  for (fn in engna_functions()) {
+    y <- if (grepl("mwoe", fn)) y3 else y2
+    x <- if (grepl("^ob_numerical_", fn)) xn else xc
+    obs <- engna_run(fn, x[1:290], y[1:290])
+    expect_identical(is.null(obs$total_iv), fn %in% bare, info = fn)
+    if (!fn %in% bare) next
+    res <- engna_run(fn, x, y)
+    if (is.matrix(res$iv)) {
+      expect_equal(res$total_iv, colSums(res$iv), tolerance = 1e-14, info = fn)
+      expect_equal(res$total_iv_engine, colSums(res$iv_engine, na.rm = TRUE),
+        tolerance = 1e-14, info = fn
+      )
+    } else {
+      expect_equal(res$total_iv, sum(res$iv), tolerance = 1e-14, info = fn)
+      expect_equal(res$total_iv_engine, sum(res$iv_engine, na.rm = TRUE),
+        tolerance = 1e-14, info = fn
+      )
+    }
+  }
+})
+
+test_that("one observed level plus NA: one bin and the NA bin, or a clear error", {
+  f <- c(rep("a", 20), rep(NA, 6))
+  y <- c(rep(0:1, 10), 1, 0, 1, 1, 0, 1)
+  # Engines that bin a single level return it and the NA bin.
+  for (fn in c("ob_categorical_dp", "ob_categorical_jedi", "ob_categorical_orbe")) {
+    r <- engna_run(fn, f, y)
+    expect_identical(r$bin, c("a", "NA"), info = fn)
+    expect_equal(r$count, c(20, 6), info = fn)
+    expect_equal(r$count_pos, c(10, 4), info = fn)
+  }
+  # Engines that need two levels name the cause; NA is not a level.
+  for (fn in c("ob_categorical_cm", "ob_categorical_dmiv", "ob_categorical_ivb")) {
+    expect_error(engna_fn(fn)(feature = f, target = y),
+      paste0(fn, " needs at least 2 distinct categories among the non-missing rows of 'feature'; found 1"),
+      fixed = TRUE, info = fn
+    )
+    # The literal level "NA" is a missing value too.
+    expect_error(
+      suppressWarnings(engna_fn(fn)(feature = c(rep("a", 20), rep("NA", 6)), target = y)),
+      "found 1. Missing values form a bin of their own",
+      fixed = TRUE, info = fn
+    )
+  }
+  # Two observed levels plus NA bin normally.
+  f2 <- c(rep(c("a", "b"), 10), rep(NA, 6))
+  r <- engna_run("ob_categorical_cm", f2, y)
+  expect_identical(r$bin[length(r$bin)], "NA")
+  expect_equal(sum(r$count), 26)
+})
+
 test_that("all-missing input, or non-missing rows of one class, is an error", {
   skip_if_not_installed("modeldata")
   for (fn in engna_functions()) {

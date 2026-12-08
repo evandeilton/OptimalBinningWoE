@@ -77,8 +77,12 @@ smallest bin, the special-value and missing-value bins included (the
 constraint); \code{0.05} is the usual scorecard convention.}
 
 \item{allow_degenerate}{Logical. If \code{FALSE} (default), features with a
-bin containing no events or no non-events are rejected, since their WoE
-is not finite and the bin cannot be scored reliably out of sample.}
+degenerate bin, one holding no events or no non-events, are rejected:
+its WoE rests on the smoothing constant (\code{woe_smoothing} of
+\code{\link{control.obwoe}}) rather than on observed rows of both
+classes, and is undefined when that constant is \code{0}. Only the bins
+of the engine's partition are checked; the missing-value and
+special-value bins hold whatever rows carry those values and are exempt.}
 
 \item{top_n}{Integer or \code{NULL} (default). When supplied, only the
 \code{top_n} best features among those passing every rule stay selected;
@@ -155,7 +159,8 @@ A tibble (class \code{"tbl_df"}, which inherits from
       \code{min_bin_pct} is its share of all rows. The \code{min_bin_pct}
       of the \code{obwoe()} summary and of \code{summary()} leaves those
       bins and their rows out, so the two can differ \cr
-    \code{n_degenerate_bins} \tab Bins with zero events or zero non-events \cr
+    \code{n_degenerate_bins} \tab Bins with zero events or zero
+      non-events, the missing-value and special-value bins left out \cr
     \code{woe_min}, \code{woe_max}, \code{woe_range} \tab Spread of the WoE profile \cr
     \code{monotonic}, \code{monotonic_strict} \tab Event-rate ordering flags \cr
     \code{monotonic_direction} \tab \code{"increasing"}, \code{"decreasing"},
@@ -299,7 +304,9 @@ the WoE actually applied by the algorithm is reported separately in
 
 The missing-value bin (\code{is_na_bin}) and the special-value bins
 (\code{is_special_bin}) have no place in the bin order and are left out of
-the monotonicity checks.
+the monotonicity checks. They are also left out of the degenerate-bin
+count: a missing-value bin of a few rows, all of one class, does not by
+itself reject a feature.
 
 For numerical variables the bin sequence is intrinsic (ordered intervals),
 making monotonicity a genuine constraint. For nominal categorical variables
@@ -364,7 +371,8 @@ variable rejected on two counts reports both:
   \code{TOO_FEW_BINS} \tab Fewer bins than \code{min_bins} \cr
   \code{TOO_MANY_BINS} \tab More bins than \code{max_bins} \cr
   \code{SMALL_BIN} \tab Smallest bin below \code{min_bin_pct} \cr
-  \code{DEGENERATE_BIN} \tab A bin holds no events or no non-events \cr
+  \code{DEGENERATE_BIN} \tab A bin other than the missing-value and
+    special-value bins holds no events or no non-events \cr
   \code{NOT_IN_TOP_N} \tab Passed the rules but ranked below \code{top_n}
 }
 }

@@ -129,7 +129,11 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 #'   shape) and \code{algorithm_args} (arguments of the engine function).
 #' @param screening Named list of arguments for \code{\link{obwoe_select}} —
 #'   typically \code{iv_min}, \code{iv_max}, \code{require_monotonic},
-#'   \code{min_bin_pct}, \code{top_n}.
+#'   \code{min_bin_pct}, \code{top_n}. The degenerate-bin rule
+#'   (\code{allow_degenerate = FALSE}, a bin without events or without
+#'   non-events) checks the engine's bins only: the missing-value and
+#'   special-value bins are exempt, so a feature is not screened out because
+#'   its few missing values are all of one class.
 #' @param engine Character string naming the model engine — \code{"glm"}
 #'   (default), \code{"obwoe"} (the package's own C++ logistic regression) or
 #'   \code{"glmnet"} — or a list supplying \code{fit}, \code{link} and

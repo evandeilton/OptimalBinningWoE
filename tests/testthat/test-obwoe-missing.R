@@ -387,3 +387,98 @@ test_that("objects fitted by 1.15.0 score as they did", {
     expect_identical(sql, legacy$sql[[nm]], info = nm)
   }
 })
+
+test_that("a pure missing-value bin does not reject a feature in selection", {
+  skip_if_not_installed("modeldata")
+  cd <- miss_cd()
+  expect_warning(
+    m <- obwoe(cd, target = "bad", feature = c("Job", "Marital", "Income"), algorithm = "jedi"),
+    "do not meet the binning constraints.*: Job, Marital\\."
+  )
+  # Job: 2 missing rows, both events; Marital: 1 missing row, a non-event.
+  na_counts <- function(f) {
+    r <- m$results[[f]]
+    c(r$count[r$is_na_bin], r$count_pos[r$is_na_bin], r$count_neg[r$is_na_bin])
+  }
+  expect_equal(na_counts("Job"), c(2, 2, 0))
+  expect_equal(na_counts("Marital"), c(1, 0, 1))
+  sel <- as.data.frame(obwoe_select(m))
+  rownames(sel) <- sel$feature
+  expect_identical(sel[c("Job", "Marital", "Income"), "n_degenerate_bins"], c(0L, 0L, 0L))
+  expect_true(all(sel[c("Job", "Marital"), "selected"]))
+  expect_identical(sel[c("Job", "Marital"), "reason"], c("OK", "OK"))
+  expect_equal(sel["Job", "total_iv"], 0.3349085, tolerance = 1e-6)
+})
+
+test_that("degenerate engine bins still reject a feature that has a missing-value bin", {
+  set.seed(5)
+  n <- 600
+  g <- c(rep("always_bad", 40), sample(c("a", "b", "c"), n - 40, TRUE))
+  y <- c(rep(1L, 40), rbinom(n - 40, 1, 0.3))
+  # Three missing rows, all non-events: a pure missing-value bin.
+  g[41:43] <- NA
+  y[41:43] <- 0L
+  m <- obwoe(data.frame(g = g, target = y), target = "target", max_bins = 4)
+  r <- m$results$g
+  expect_identical(r$bin[r$is_na_bin], "NA")
+  expect_equal(r$count_neg[r$is_na_bin], 3)
+  expect_equal(r$count_pos[r$bin == "always_bad"], 40)
+  expect_equal(r$count_neg[r$bin == "always_bad"], 0)
+  sel <- as.data.frame(obwoe_select(m, iv_max = Inf))
+  # Only always_bad counts; the pure missing-value bin does not.
+  expect_identical(sel$n_degenerate_bins, 1L)
+  expect_false(sel$selected)
+  expect_identical(sel$reason, "DEGENERATE_BIN")
+  loose <- as.data.frame(obwoe_select(m, iv_max = Inf, allow_degenerate = TRUE))
+  expect_true(loose$selected)
+})
+
+test_that("n_degenerate_bins leaves out the missing-value and special-value bins", {
+  set.seed(1)
+  x <- c(rnorm(500), rep(-999, 4), rep(NA, 3))
+  y <- c(rbinom(500, 1, plogis(x[1:500])), rep(1L, 4), rep(0L, 3))
+  m <- obwoe(data.frame(x = x, target = y), target = "target",
+    algorithm = "jedi", control = control.obwoe(special_values = -999)
+  )
+  r <- m$results$x
+  pure <- r$count_pos == 0 | r$count_neg == 0
+  # The special-value bin holds 4 events, the NA bin 3 non-events.
+  expect_identical(which(pure), which(r$is_special_bin | r$is_na_bin))
+  expect_equal(r$count_pos[r$is_special_bin], 4)
+  expect_equal(r$count_neg[r$is_na_bin], 3)
+  sel <- as.data.frame(obwoe_select(m, iv_max = Inf))
+  expect_identical(sel$n_degenerate_bins, 0L)
+  expect_false(grepl("DEGENERATE_BIN", sel$reason))
+  full <- as.data.frame(obwoe_select(m, iv_max = Inf, detail = "full"))
+  expect_identical(
+    sel$n_degenerate_bins,
+    sum((full$pos == 0 | full$neg == 0) & !full$is_na_bin & !full$is_special_bin)
+  )
+})
+
+test_that("the scorecard keeps Job and Marital and scores missing values at their bins", {
+  skip_if_not_installed("modeldata")
+  cd <- miss_cd()
+  sc <- suppressWarnings(obwoe_scorecard(cd,
+    target = "bad", seed = 1,
+    binning = list(algorithm = "jedi")
+  ))
+  expect_true(all(c("Job", "Marital", "Income") %in% sc$final))
+  scr <- as.data.frame(sc$screening)
+  expect_identical(scr$stage[scr$feature == "Job"], "in_model")
+  expect_identical(scr$stage[scr$feature == "Marital"], "in_model")
+  pt <- as.data.frame(sc$points)
+  na_pts <- function(v) pt$points[pt$variable == v & pt$bin == "NA"]
+  expect_identical(c(na_pts("Job"), na_pts("Marital"), na_pts("Income")), c(7, 54, 16))
+  # One complete row and the same row with Job, Marital and Income missing:
+  # the cards differ by the points of the NA bins against the observed bins.
+  ref <- cd[stats::complete.cases(cd), ][1, ]
+  nar <- ref
+  nar[c("Job", "Marital", "Income")] <- NA
+  card <- predict(sc, rbind(ref, nar), type = "card")
+  ap <- obwoe_apply(ref, sc$binning)
+  obs_pts <- vapply(c("Job", "Marital", "Income"), function(v) {
+    pt$points[pt$variable == v & pt$bin == as.character(ap[[paste0(v, "_bin")]])]
+  }, numeric(1))
+  expect_equal(card[2] - card[1], sum(c(7, 54, 16)) - sum(obs_pts))
+})
