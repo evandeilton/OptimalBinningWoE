@@ -447,12 +447,12 @@ test_that("assembly styles produce the expected statement shapes", {
   vw <- obwoe_sql(model, table = "t", style = "view", view_name = "v", comment = FALSE)
   expect_match(as.character(vw), "^CREATE OR REPLACE VIEW v AS")
 
-  # SQL Server has no CREATE OR REPLACE VIEW
+  # SQL Server has no CREATE OR REPLACE VIEW; it has CREATE OR ALTER VIEW.
   vsrv <- obwoe_sql(model,
     table = "t", style = "view", view_name = "v",
     dialect = "sqlserver", comment = FALSE
   )
-  expect_match(as.character(vsrv), "^CREATE VIEW v AS")
+  expect_match(as.character(vsrv), "^CREATE OR ALTER VIEW v AS")
   expect_false(grepl("OR REPLACE", as.character(vsrv)))
 
   cs <- obwoe_sql(model, style = "case", comment = FALSE)

@@ -11,7 +11,9 @@
 }
 \value{
 A list with \code{open}, \code{close}, \code{escape_backslash},
-  \code{create_view}, \code{string_type} (the type a column is cast
+  \code{create_view}, \code{drop_view} (the view is dropped with
+  \code{DROP VIEW IF EXISTS} before \code{CREATE VIEW}, for dialects
+  without \code{CREATE OR REPLACE VIEW}), \code{string_type} (the type a column is cast
   to for a comparison with a string literal), \code{double_exponent}
   (numeric literals carry an exponent so they are read as DOUBLE),
   \code{cast_levels} (categorical levels are compared as text) and

@@ -228,7 +228,7 @@
     "cte" = paste0(
       sprintf("WITH %s AS (\n", vn), body, "\n)\nSELECT * FROM ", vn
     ),
-    "view" = paste0(sprintf("%s %s AS\n", d$create_view, vn), body)
+    "view" = paste0(.ob_sql_view_head(vn, d), body)
   )
 
   paste0(paste(c(header, sql), collapse = "\n"), ";")

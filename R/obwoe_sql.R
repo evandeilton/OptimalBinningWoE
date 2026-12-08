@@ -12,7 +12,9 @@
 #' @param dialect Character string naming the dialect.
 #'
 #' @return A list with \code{open}, \code{close}, \code{escape_backslash},
-#'   \code{create_view}, \code{string_type} (the type a column is cast
+#'   \code{create_view}, \code{drop_view} (the view is dropped with
+#'   \code{DROP VIEW IF EXISTS} before \code{CREATE VIEW}, for dialects
+#'   without \code{CREATE OR REPLACE VIEW}), \code{string_type} (the type a column is cast
 #'   to for a comparison with a string literal), \code{double_exponent}
 #'   (numeric literals carry an exponent so they are read as DOUBLE),
 #'   \code{cast_levels} (categorical levels are compared as text) and
@@ -22,31 +24,25 @@
 .ob_sql_dialect <- function(dialect) {
   d <- switch(dialect,
     "mysql" = ,
-    "mariadb" = list(
-      open = "`", close = "`", escape_backslash = TRUE,
-      create_view = "CREATE OR REPLACE VIEW"
-    ),
+    "mariadb" = ,
     "spark" = ,
     "hive" = ,
-    "databricks" = list(
-      open = "`", close = "`", escape_backslash = TRUE,
-      create_view = "CREATE OR REPLACE VIEW"
-    ),
-    "bigquery" = list(
-      open = "`", close = "`", escape_backslash = TRUE,
-      create_view = "CREATE OR REPLACE VIEW"
-    ),
-    "sqlserver" = list(
-      open = "[", close = "]", escape_backslash = FALSE,
-      create_view = "CREATE VIEW"
-    ),
+    "databricks" = ,
+    "bigquery" = list(open = "`", close = "`", escape_backslash = TRUE),
+    "sqlserver" = list(open = "[", close = "]", escape_backslash = FALSE),
     # ANSI default: double-quoted identifiers, backslash is an ordinary
     # character inside string literals.
-    list(
-      open = "\"", close = "\"", escape_backslash = FALSE,
-      create_view = "CREATE OR REPLACE VIEW"
-    )
+    list(open = "\"", close = "\"", escape_backslash = FALSE)
   )
+  # View (re)creation: SQL Server 2016 SP1+ has CREATE OR ALTER VIEW;
+  # SQLite and Hive have no OR REPLACE form, so the view is dropped first.
+  d$create_view <- switch(dialect,
+    "sqlite" = ,
+    "hive" = "CREATE VIEW",
+    "sqlserver" = "CREATE OR ALTER VIEW",
+    "CREATE OR REPLACE VIEW"
+  )
+  d$drop_view <- dialect %in% c("sqlite", "hive")
   # String type for CAST(<col> AS <type>), so a column of any type compares
   # with a string literal as text.
   d$string_type <- switch(dialect,
@@ -70,6 +66,27 @@
   # Oracle pads a CHAR(n) value with blanks, which survive the cast.
   d$trim_na <- identical(dialect, "oracle")
   d
+}
+
+
+# Statement head that (re)creates view `vn`: CREATE OR REPLACE where the
+# dialect has it, otherwise DROP VIEW IF EXISTS followed by CREATE VIEW.
+.ob_sql_view_head <- function(vn, d) {
+  head <- sprintf("%s %s AS\n", d$create_view, vn)
+  if (isTRUE(d$drop_view)) head <- paste0(sprintf("DROP VIEW IF EXISTS %s;\n", vn), head)
+  head
+}
+
+
+# Spaces before each WHEN line, from a non-negative whole number.
+.ob_sql_indent <- function(indent) {
+  if (!is.numeric(indent) || length(indent) != 1L || !is.finite(indent) ||
+    indent < 0 || indent != round(indent) || indent > 1000) {
+    stop("'indent' must be a single whole number between 0 and 1000.",
+      call. = FALSE
+    )
+  }
+  strrep(" ", as.integer(indent))
 }
 
 
@@ -505,8 +522,12 @@
 #'       expressions, one per generated column, with no aliases.}
 #'     \item{\code{"cte"}}{The \code{SELECT} wrapped in a
 #'       \code{WITH ... AS (...)} common table expression.}
-#'     \item{\code{"view"}}{A \code{CREATE VIEW} statement built on the
-#'       \code{SELECT}.}
+#'     \item{\code{"view"}}{A statement that creates or replaces a view
+#'       built on the \code{SELECT}: \code{CREATE OR REPLACE VIEW};
+#'       \code{CREATE OR ALTER VIEW} on SQL Server (2016 SP1 and later);
+#'       \code{DROP VIEW IF EXISTS} followed by \code{CREATE VIEW} on SQLite
+#'       and Hive, which have no \code{OR REPLACE} form. The SQLite and Hive
+#'       text therefore holds two statements.}
 #'   }
 #' @param dialect Character string naming the target SQL dialect. One of
 #'   \code{"ansi"} (default), \code{"postgres"}, \code{"mysql"},
@@ -553,8 +574,8 @@
 #' @param quote_identifiers Character string: \code{"auto"} (default) quotes
 #'   only identifiers that need it, \code{"always"} quotes everything,
 #'   \code{"never"} emits bare names.
-#' @param indent Integer giving the number of spaces prefixed to each
-#'   \code{WHEN} line. Default \code{4}.
+#' @param indent Whole number between 0 and 1000 giving the number of spaces
+#'   prefixed to each \code{WHEN} line. Default \code{4}.
 #' @param comment Logical. Prepend an audit header with the package version,
 #'   the algorithm and the per-variable Information Value? Default \code{TRUE}.
 #' @param class_index Integer or \code{NULL} (default). For multinomial models
@@ -846,7 +867,7 @@ obwoe_sql <- function(obj,
     sql <- .ob_points_sql(obj,
       table = table, dialect = dialect, keep_columns = keep_columns,
       quote = quote_identifiers,
-      indent = strrep(" ", max(0L, as.integer(indent))),
+      indent = .ob_sql_indent(indent),
       explicit_bounds = explicit_bounds, trim_categories = trim_categories,
       comment = comment, style = style, view_name = view_name
     )
@@ -886,7 +907,7 @@ obwoe_sql <- function(obj,
       stop("'digits' must be NULL or a non-negative integer.")
     }
   }
-  indent_str <- strrep(" ", max(0L, as.integer(indent)))
+  indent_str <- .ob_sql_indent(indent)
 
   d <- .ob_sql_dialect(dialect)
   specs <- .ob_sql_spec(obj)
@@ -1169,10 +1190,7 @@ obwoe_sql <- function(obj,
       .ob_sql_ident(view_name, d, quote_identifiers)
     ),
     "view" = paste0(
-      sprintf(
-        "%s %s AS\n", d$create_view,
-        .ob_sql_ident(view_name, d, quote_identifiers)
-      ),
+      .ob_sql_view_head(.ob_sql_ident(view_name, d, quote_identifiers), d),
       body
     )
   )

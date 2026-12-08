@@ -61,8 +61,12 @@ the natural place to feed the output of \code{\link{obwoe_select}}, e.g.
     expressions, one per generated column, with no aliases.}
   \item{\code{"cte"}}{The \code{SELECT} wrapped in a
     \code{WITH ... AS (...)} common table expression.}
-  \item{\code{"view"}}{A \code{CREATE VIEW} statement built on the
-    \code{SELECT}.}
+  \item{\code{"view"}}{A statement that creates or replaces a view
+    built on the \code{SELECT}: \code{CREATE OR REPLACE VIEW};
+    \code{CREATE OR ALTER VIEW} on SQL Server (2016 SP1 and later);
+    \code{DROP VIEW IF EXISTS} followed by \code{CREATE VIEW} on SQLite
+    and Hive, which have no \code{OR REPLACE} form. The SQLite and Hive
+    text therefore holds two statements.}
 }}
 
 \item{dialect}{Character string naming the target SQL dialect. One of
@@ -121,8 +125,8 @@ boundaries.}
 only identifiers that need it, \code{"always"} quotes everything,
 \code{"never"} emits bare names.}
 
-\item{indent}{Integer giving the number of spaces prefixed to each
-\code{WHEN} line. Default \code{4}.}
+\item{indent}{Whole number between 0 and 1000 giving the number of spaces
+prefixed to each \code{WHEN} line. Default \code{4}.}
 
 \item{comment}{Logical. Prepend an audit header with the package version,
 the algorithm and the per-variable Information Value? Default \code{TRUE}.}
