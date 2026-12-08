@@ -212,9 +212,7 @@ p_j = \frac{e_j + a}{E + aJ}, \quad q_j = \frac{n_j + a}{N + aJ}, \quad
 The same \(p_j\) and \(q_j\) enter WoE and IV, so the reported IV is the IV
 of the reported WoE, and two engines that return the same partition report the
 same values. `woe_smoothing = 0` gives the unsmoothed definition above (and
-`NA` where a bin has no events or no non-events). A missing-value bin with
-fewer rows than `control.obwoe(min_level_count = 20)` keeps its counts but
-gets WoE 0 and IV 0. Each engine's own values stay
+`NA` where a bin has no events or no non-events). Each engine's own values stay
 available as `woe_engine`, `iv_engine` and `total_iv_engine`. On `duration`
 with `max_bins = 6`, four engines with different internal conventions return
 the same cut points, so they report the same values:

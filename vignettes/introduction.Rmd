@@ -529,8 +529,11 @@ prep$report
 
 The cleaned vector is in `prep$preprocess$feature_preprocessed`, with the
 missing values replaced by the sentinel `num_miss_value`. `obwoe()` does not
-need that step: missing values form their own bin, labeled `NA`, with its own
-WoE; `obwoe_apply()` and `obwoe_sql()` score missing values with that WoE. In
+need that step: missing values always form a bin of their own, labeled `NA`,
+whatever its size, never merged and with its own WoE; `obwoe_apply()` and
+`obwoe_sql()` score missing values with that WoE. The sentinel, by contrast, is
+an ordinary value to the engines and falls in the lowest bin unless it is
+declared in `control.obwoe(special_values = )`. In
 the `credit_data` set of the **modeldata** package, `Income` is missing for 381
 applicants, whose default rate is more than twice that of the rest:
 
@@ -544,17 +547,6 @@ data.frame(bin = inc$bin, count = inc$count, events = inc$count_pos,
            woe = round(inc$woe, 4), is_na_bin = inc$is_na_bin)
 
 obwoe_apply(data.frame(Income = c(NA, 120)), fit_na)
-```
-
-A missing-value bin with fewer rows than `control.obwoe(min_level_count = )`
-(default 20) is too small for a WoE of its own. It keeps its counts, but its
-WoE and IV are 0 and `neutral_na_bin` is `TRUE`, so missing values are scored
-neutrally. `Job` is missing for two applicants:
-
-```{r neutral-na-bin, eval = requireNamespace("modeldata", quietly = TRUE)}
-job <- obwoe(credit_data, target = "bad", feature = "Job")$results$Job
-data.frame(bin = job$bin, count = job$count, woe = round(job$woe, 4),
-           neutral_na_bin = job$neutral_na_bin)
 ```
 
 A numerical code with a meaning of its own, such as `Assets = 0` (no

@@ -231,8 +231,7 @@
 #'   \item \strong{Missing values}: \code{NA} (and the level \code{"NA"} of
 #'     a categorical variable) goes to the missing-value bin, labeled
 #'     \code{"NA"}, when the training data had missing values, and receives
-#'     \code{na_woe} otherwise. A missing-value bin with fewer rows than
-#'     \code{min_level_count} has WoE 0 (\code{neutral_na_bin}).
+#'     \code{na_woe} otherwise.
 #' }
 #' These are the rules of \code{\link{obwoe_apply}}. Steps prepped without
 #' the \code{is_na_bin} column in their results give \code{na_woe} to missing
@@ -830,7 +829,6 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
       total_iv = res$summary$total_iv[1L],
       converged = if (!is.null(feat_res$converged)) feat_res$converged else NA,
       is_na_bin = feat_res$is_na_bin,
-      neutral_na_bin = feat_res$neutral_na_bin,
       is_special_bin = feat_res$is_special_bin,
       special_value = feat_res$special_value,
       pooled_levels = feat_res$pooled_levels,
@@ -1184,9 +1182,6 @@ print.step_obwoe <- function(x, width = max(20L, options()$width - 30L), ...) {
 #'     total IV. For a multinomial outcome \code{woe} and \code{iv} are
 #'     matrix columns with one column per class.}
 #'   \item{is_na_bin}{Logical. \code{TRUE} for the missing-value bin.}
-#'   \item{neutral_na_bin}{Logical. \code{TRUE} for a missing-value bin with
-#'     fewer than \code{min_level_count} rows, whose WoE and IV are 0 (see
-#'     "Missing and special values" in \code{\link{obwoe}}).}
 #'   \item{is_special_bin}{Logical. \code{TRUE} for a special-value bin (see
 #'     \code{special_values} in \code{\link{control.obwoe}}).}
 #'   \item{event_level}{Character. Label of the outcome value treated as the
@@ -1216,7 +1211,6 @@ tidy.step_obwoe <- function(x, ...) {
           woe = numeric(0L),
           iv = numeric(0L),
           is_na_bin = logical(0L),
-          neutral_na_bin = logical(0L),
           is_special_bin = logical(0L),
           event_level = character(0L),
           id = character(0L)
@@ -1240,7 +1234,6 @@ tidy.step_obwoe <- function(x, ...) {
         # bins x classes matrix for a multinomial outcome, like woe
         iv = if (is.matrix(res$iv) && nrow(res$iv) == n_bins) res$iv else rb$iv,
         is_na_bin = rb$is_na_bin,
-        neutral_na_bin = rb$neutral_na_bin,
         is_special_bin = rb$is_special_bin,
         event_level = rep(event, n_bins),
         id = rep(x$id, n_bins)
@@ -1257,7 +1250,6 @@ tidy.step_obwoe <- function(x, ...) {
       woe = NA_real_,
       iv = NA_real_,
       is_na_bin = NA,
-      neutral_na_bin = NA,
       is_special_bin = NA,
       event_level = NA_character_,
       id = x$id

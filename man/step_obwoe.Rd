@@ -240,8 +240,7 @@ During \code{bake()}, observations are mapped to bins learned during
   \item \strong{Missing values}: \code{NA} (and the level \code{"NA"} of
     a categorical variable) goes to the missing-value bin, labeled
     \code{"NA"}, when the training data had missing values, and receives
-    \code{na_woe} otherwise. A missing-value bin with fewer rows than
-    \code{min_level_count} has WoE 0 (\code{neutral_na_bin}).
+    \code{na_woe} otherwise.
 }
 These are the rules of \code{\link{obwoe_apply}}. Steps prepped without
 the \code{is_na_bin} column in their results give \code{na_woe} to missing

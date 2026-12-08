@@ -80,7 +80,10 @@ test_that("cut points with missing values equal those on the non-missing rows", 
 test_that("categorical Home: every engine gets a last NA bin with 6 rows", {
   skip_if_not_installed("modeldata")
   cd <- miss_cd()
+  B <- sum(cd$bad == 1L)
+  G <- sum(cd$bad == 0L)
   b_na <- sum(cd$bad[is.na(cd$Home)])
+  g_na <- 6L - b_na
   for (a in miss_algorithms("categorical")) {
     r <- miss_fit(cd, "Home", a)$results$Home
     J <- length(r$bin)
@@ -89,14 +92,12 @@ test_that("categorical Home: every engine gets a last NA bin with 6 rows", {
     expect_identical(r$is_na_bin, c(rep(FALSE, J - 1L), TRUE), info = a)
     expect_identical(r$bin[J], "NA", info = a)
     expect_equal(r$count[J], 6, info = a)
-    expect_equal(r$count_pos[J], b_na, info = a)
     # No other bin holds a missing value.
     parts <- strsplit(r$bin[-J], "%;%", fixed = TRUE)
     expect_false(any(vapply(parts, function(p) "NA" %in% p, TRUE)), info = a)
-    # Six rows are below min_level_count = 20: the bin is scored at WoE 0.
-    expect_identical(r$woe[J], 0, info = a)
-    expect_identical(r$iv[J], 0, info = a)
-    expect_identical(r$neutral_na_bin, c(rep(FALSE, J - 1L), TRUE), info = a)
+    expect_equal(r$woe[J], miss_closed_woe(b_na, g_na, B, G, J),
+      tolerance = 1e-12, info = a
+    )
   }
 })
 

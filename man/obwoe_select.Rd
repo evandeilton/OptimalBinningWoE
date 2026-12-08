@@ -78,9 +78,7 @@ constraint); \code{0.05} is the usual scorecard convention.}
 
 \item{allow_degenerate}{Logical. If \code{FALSE} (default), features with a
 bin containing no events or no non-events are rejected, since their WoE
-is not finite and the bin cannot be scored reliably out of sample. A
-missing-value bin scored at WoE 0 (\code{neutral_na_bin}) does not
-count.}
+is not finite and the bin cannot be scored reliably out of sample.}
 
 \item{top_n}{Integer or \code{NULL} (default). When supplied, only the
 \code{top_n} best features among those passing every rule stay selected;
@@ -157,8 +155,7 @@ A tibble (class \code{"tbl_df"}, which inherits from
       \code{min_bin_pct} is its share of all rows. The \code{min_bin_pct}
       of the \code{obwoe()} summary and of \code{summary()} leaves those
       bins and their rows out, so the two can differ \cr
-    \code{n_degenerate_bins} \tab Bins with zero events or zero
-      non-events, a missing-value bin scored at WoE 0 not counted \cr
+    \code{n_degenerate_bins} \tab Bins with zero events or zero non-events \cr
     \code{woe_min}, \code{woe_max}, \code{woe_range} \tab Spread of the WoE profile \cr
     \code{monotonic}, \code{monotonic_strict} \tab Event-rate ordering flags \cr
     \code{monotonic_direction} \tab \code{"increasing"}, \code{"decreasing"},
@@ -191,8 +188,6 @@ A tibble (class \code{"tbl_df"}, which inherits from
     \code{n_categories}, \code{categories} \tab Categories merged into a
       categorical bin \cr
     \code{is_na_bin} \tab \code{TRUE} for the missing-value bin \cr
-    \code{neutral_na_bin} \tab \code{TRUE} for a missing-value bin
-      scored at WoE 0 (fewer rows than \code{min_level_count}) \cr
     \code{is_special_bin} \tab \code{TRUE} for a special-value bin \cr
     \code{woe_model} \tab The fitted WoE, the value applied by
       \code{\link{obwoe_apply}} (equal to \code{woe}) \cr
