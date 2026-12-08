@@ -156,7 +156,8 @@ dec_exact <- function(x) {
 #'   separate two doubles, exactly one double prints back as the literal, so
 #'   `as.numeric()`'s answer is accepted once `sprintf()` confirms it.
 #' * Otherwise the neighboring doubles are bracketed around the literal by
-#'   exact decimal comparison and the nearer of the two wins, deciding the
+#'   exact decimal comparison, widening the search from R's reading until the
+#'   literal is enclosed, and the nearer of the two wins, deciding the
 #'   midpoint as `2*lit` against `a + b` so that no inexact subtraction enters.
 #'
 #' @param lit Character literals, as they appear in the generated SQL.
@@ -191,36 +192,57 @@ sql_read_number1 <- function(s) {
   }
 
   z <- abs(z)
-  u <- 2^(floor(log2(z)) - 52L)
+  # ULP of R's reading; never below the subnormal spacing.
+  u <- max(2^(floor(log2(z)) - 52L), 2^-1074)
   if (nd * log(10) > -log(u) && identical(sprintf("%.*f", nd, z), s)) {
     return(sgn * z)
   }
 
-  # Every double within a few ULP of R's reading, walked in half steps too so
-  # that the finer grid below a power of two is covered as well.
-  off <- c(-64:-1, 1:64)
-  cand <- sort(unique(c(z, z + off * u, z + off * (u / 2))))
-  cand <- cand[cand > 0]
-  pad <- dec_align(c(s, dec_exact(cand)))
-  ord <- vapply(pad[-1L], dec_cmp, integer(1L), b = pad[1L], USE.NAMES = FALSE)
-  if (any(ord == 0L)) {
-    return(sgn * cand[which(ord == 0L)[1L]])
+  # Sign of (double at offset k from R's reading) minus the literal, compared
+  # exactly. Half steps also cover the finer grid below a power of two.
+  # Near the smallest normal the half step underflows; one ULP is the grid there.
+  h <- if (u / 2 > 0) u / 2 else u
+  ord_at <- function(k) {
+    x <- z + k * h
+    if (x <= 0) return(-1L)
+    if (!is.finite(x)) return(1L)
+    p <- dec_align(c(s, dec_exact(x)))
+    dec_cmp(p[2L], p[1L])
   }
-  lo <- which(ord < 0L)
-  hi <- which(ord > 0L)
-  if (length(lo) == 0L || length(hi) == 0L) {
-    return(sgn * z) # literal outside the window; nothing better to offer
+  o <- ord_at(0)
+  if (o == 0L) {
+    return(sgn * z)
   }
-  a <- max(lo)
-  b <- min(hi)
-  # Nearer of the two, i.e. which side of (a + b)/2 the literal falls on.
-  two <- dec_align(c(dec_add(pad[1L], pad[1L]), dec_add(pad[a + 1L], pad[b + 1L])))
+  # Widen geometrically until the literal is enclosed: R's reading may be off
+  # by more than a few ULP where its parser lacks extended precision.
+  dir <- if (o < 0L) 1 else -1
+  near <- 0
+  far <- dir
+  while (ord_at(far) == o) {
+    near <- far
+    far <- 2 * far
+    if (abs(far) > 2^60) return(sgn * z) # no enclosing double; keep R's reading
+  }
+  # Bisect to adjacent offsets on either side of the literal.
+  while (abs(far - near) > 1) {
+    mid <- (near + far) / 2
+    if (ord_at(mid) == o) near <- mid else far <- mid
+  }
+  if (ord_at(far) == 0L) {
+    return(sgn * (z + far * h))
+  }
+  lo <- z + min(near, far) * h
+  hi <- z + max(near, far) * h
+  # Nearer of the two, i.e. which side of (lo + hi)/2 the literal falls on.
+  pad <- dec_align(c(s, dec_exact(c(lo, hi))))
+  two <- dec_align(c(dec_add(pad[1L], pad[1L]), dec_add(pad[2L], pad[3L])))
   side <- dec_cmp(two[1L], two[2L])
   if (side == 0L) {
     # Exactly halfway: to even, as IEEE 754 rounds.
-    side <- if ((cand[a] / u) %% 2 == 0) -1L else 1L
+    ulo <- max(2^(floor(log2(lo)) - 52L), 2^-1074)
+    side <- if ((lo / ulo) %% 2 == 0) -1L else 1L
   }
-  sgn * if (side < 0L) cand[a] else cand[b]
+  sgn * if (side < 0L) lo else hi
 }
 
 
@@ -350,7 +372,8 @@ sql_read_tolerance <- function() {
     rnorm(200), 0.43675438268898403, -0.16634225323308749,
     0.73219048278227306, -0.36497312083599037,
     # Large exponents expose a parser without extended precision.
-    3.8377751679319571e147, -2.8409145798825822e186, 6.9505266336652910e110
+    # Built from powers of two, so exact whatever the parser does.
+    (2^52 + c(12345, 987654321, 31415926)) * 2^c(440, 560, -1010)
   )
   if (all(as.numeric(sprintf("%.17g", probe)) == probe)) 0 else 1e-14
 }
