@@ -2904,8 +2904,10 @@ obwoe <- function(data,
 #' subtle patterns but risk unstable WoE estimates. The variance of WoE
 #' estimates increases as \eqn{1/n_i} where \eqn{n_i} is the bin size.
 #' \code{obwoe()} reports every WoE with the Laplace smoothing set by
-#' \code{woe_smoothing}, which keeps small bins finite; a larger
-#' \code{woe_smoothing} shrinks their WoE further toward 0. The smoothing each
+#' \code{woe_smoothing}, which keeps small bins finite. A larger
+#' \code{woe_smoothing} pulls the event and non-event shares of every bin toward
+#' \eqn{1/J}, so all WoE values tend to 0 as it grows, although a single bin's
+#' WoE need not move toward 0 at every step. The smoothing each
 #' engine applies internally affects only \code{woe_engine} and
 #' \code{iv_engine}.
 #'

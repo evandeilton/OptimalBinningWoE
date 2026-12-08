@@ -38,4 +38,9 @@ tests and in one vignette, and only when installed.
 
 ## Downstream dependencies
 
-One reverse dependency on CRAN: `scorecraft` (Imports).
+One reverse dependency on CRAN: `scorecraft` (Imports), by the same maintainer.
+Four of its test expectations fail with 1.16.0: three check that its own
+recomputation matches the WoE, IV and bin labels `obwoe()` reports, which now
+use one smoothing convention and a new label format, and one expects a pipeline
+run on a 300-row sample to give no warnings, where binning now warns. An updated
+`scorecraft` will be submitted once this release is on CRAN.

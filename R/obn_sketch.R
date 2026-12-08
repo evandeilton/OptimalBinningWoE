@@ -38,8 +38,8 @@
 #' @param monotonic Logical flag to enforce WoE monotonicity (default: TRUE). Uses
 #'   a monotone constraint inside the cutpoint optimization, then pools adjacent
 #'   violators. Direction (increasing/decreasing) is the one with the larger BIC.
-#' @param convergence_threshold Convergence threshold (default: 1e-6). Accepted for
-#'   compatibility and not used: the selected cutpoints never exceed
+#' @param convergence_threshold Convergence threshold (default: 1e-6). Must be
+#'   positive; accepted for compatibility and not used: the selected cutpoints never exceed
 #'   \code{max_bins - 1}, so no iterative bin-count reduction is needed.
 #' @param max_iterations Integer (default: 1000). Must be at least 1; accepted for
 #'   compatibility and not used: the dynamic program over the candidates does
