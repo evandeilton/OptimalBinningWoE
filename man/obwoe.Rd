@@ -302,7 +302,7 @@ each engine.
   \code{dmiv} \tab Metric Divergence Measures \tab Divergence-driven merging (nine measures) \cr
   \code{fetb} \tab Fisher's Exact Test \tab Statistical merging (Fisher p-value) \cr
   \code{mob} \tab Monotonic Optimal Binning \tab Greedy merging under an IV (numerical) or WoE (categorical) criterion \cr
-  \code{orbe} \tab Order-Restricted Bayesian Evidence \tab Exact Bayesian score maximization (Beta-Binomial evidence or predictive score); selects the number of bins; shape constraint inside the search (numerical) \cr
+  \code{orbe} \tab Order-Restricted Bayesian Evidence \tab Exact Bayesian score maximization (leave-one-out predictive score or Beta-Binomial evidence); selects the number of bins; shape constraint inside the search (numerical) \cr
   \code{sketch} \tab Sketching \tab Exact dynamic programming over quantile-sketch candidate cuts (numerical); Count-Min heavy hitters, then greedy IV merging (categorical) \cr
   \code{udt} \tab UDT (no tree) \tab Recursive entropy partitioning into candidate cuts, then greedy merging (numerical); Jensen-Shannon divergence-driven merging (categorical)
 }
@@ -498,7 +498,7 @@ table, "num" and "cat" mark the numerical and categorical engines.
 Any other argument of an engine function goes through
 \code{algorithm_args}, for example
 \code{obwoe(data, "y", algorithm = "orbe", algorithm_args =
-list(criterion = "predictive"))}.
+list(criterion = "evidence"))}.
 }
 
 \subsection{IV Interpretation Guidelines}{

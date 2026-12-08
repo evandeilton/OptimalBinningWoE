@@ -69,8 +69,8 @@ Rcpp::List optimal_binning_numerical_orbe(
     double prior_strength = 1.0,
     double credible_level = 0.95,
     double bin_penalty = 0.0,
-    std::string criterion = "evidence",
-    double se_rule = 1.0,
+    std::string criterion = "predictive",
+    double se_rule = 0.0,
     std::string partition_prior = "bins") {
 
   try {
@@ -149,7 +149,6 @@ Rcpp::List optimal_binning_numerical_orbe(
       d_n.erase(d_n.begin());
       d_e.erase(d_e.begin());
     }
-    const size_t n_distinct = d_val.size();
 
     // ---- Atoms: distinct values, grouped by frequency above the cap -------
     bool unimodal = false;
@@ -157,26 +156,18 @@ Rcpp::List optimal_binning_numerical_orbe(
       if (sh == orbe::Shape::Peak || sh == orbe::Shape::Valley) unimodal = true;
     }
     const size_t cap = static_cast<size_t>(orbe::atom_cap(max_n_prebins, max_bins, unimodal));
+    // Enough atoms for min_bins bins, within the cap
+    const size_t min_atoms = std::min(static_cast<size_t>(min_bins), cap);
+    const std::vector<size_t> atom_end = orbe::group_atoms(d_n, cap, min_atoms);
     std::vector<double> upper, cum_n(1, 0.0), cum_e(1, 0.0);
-    if (n_distinct <= cap) {
-      for (size_t i = 0; i < n_distinct; ++i) {
-        upper.push_back(d_val[i]);
-        cum_n.push_back(cum_n.back() + d_n[i]);
-        cum_e.push_back(cum_e.back() + d_e[i]);
-      }
-    } else {
-      const double step = tot_n / static_cast<double>(cap);
-      double next = step, run_n = 0.0, run_e = 0.0;
-      for (size_t i = 0; i < n_distinct; ++i) {
-        run_n += d_n[i];
-        run_e += d_e[i];
-        if (run_n >= next - 1e-9 || i + 1 == n_distinct) {
-          upper.push_back(d_val[i]);
-          cum_n.push_back(run_n);
-          cum_e.push_back(run_e);
-          while (next <= run_n + 1e-9) next += step;
-        }
-      }
+    size_t from = 0;
+    for (size_t end : atom_end) {
+      double run_n = cum_n.back(), run_e = cum_e.back();
+      for (size_t i = from; i < end; ++i) { run_n += d_n[i]; run_e += d_e[i]; }
+      upper.push_back(d_val[end - 1]);
+      cum_n.push_back(run_n);
+      cum_e.push_back(run_e);
+      from = end;
     }
     const int u = static_cast<int>(upper.size());
 
@@ -195,6 +186,12 @@ Rcpp::List optimal_binning_numerical_orbe(
                                     shapes, true, bin_penalty,
                                     criterion == "predictive", se_rule, log_prior_k);
     const size_t k = fit.ends.size();
+    if (fit.shape_dropped) {
+      Rcpp::warning("monotonic_trend = \"%s\" admits no split of the feature into two bins "
+                    "(tied or opposite event rates); min_bins = %d gives two bins without a "
+                    "shape, reported as monotonic_trend = \"none\".",
+                    monotonic_trend, min_bins);
+    }
 
     // ---- Output -----------------------------------------------------------
     std::vector<double> bin_n(k), bin_e(k);

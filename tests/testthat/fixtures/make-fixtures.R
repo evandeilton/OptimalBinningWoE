@@ -1,6 +1,7 @@
 # Builds the reference fixtures used by test-fixtures.R. Run it with the
 # OptimalBinningWoE 1.15.0 release installed, from the package root:
 #   Rscript tests/testthat/fixtures/make-fixtures.R
+# The ORBE entries are refitted at the end with the checkout's code.
 library(OptimalBinningWoE)
 stopifnot(packageVersion("OptimalBinningWoE") == "1.15.0")
 
@@ -118,3 +119,26 @@ legacy$step <- recipes::prep(
 legacy$step_data <- score_cd
 legacy$bake <- recipes::bake(legacy$step, new_data = score_cd)
 saveRDS(legacy, "tests/testthat/fixtures/legacy-1.15.0.rds", version = 2)
+
+# ORBE entries follow the engine defaults of the version in this checkout
+# (criterion = "predictive", se_rule = 0) and are refitted with it loaded.
+pkgload::load_all(".", quiet = TRUE)
+for (nm in c("german", "credit_data")) {
+  df <- if (nm == "german") gc else cd
+  for (f in names(cutpoints[[nm]]$orbe)) {
+    is_num <- is.numeric(df[[f]])
+    ctrl <- if (is_num) control.obwoe() else control.obwoe(min_level_count = 0)
+    fit <- suppressWarnings(obwoe(df[, c(f, "bad")], "bad", f,
+      algorithm = "orbe", control = ctrl
+    ))
+    cutpoints[[nm]]$orbe[[f]] <- partition_of(fit$results[[f]], is_num)
+  }
+}
+for (f in names(engine_calls$ob_numerical_orbe)) {
+  engine_calls$ob_numerical_orbe[[f]] <- ob_numerical_orbe(gc[[f]], gc$bad)
+}
+for (f in names(engine_calls$ob_categorical_orbe)) {
+  engine_calls$ob_categorical_orbe[[f]] <- ob_categorical_orbe(gc[[f]], gc$bad)
+}
+saveRDS(cutpoints, "tests/testthat/fixtures/cutpoints-1.15.0.rds", version = 2)
+saveRDS(engine_calls, "tests/testthat/fixtures/engines-1.15.0.rds", version = 2)
