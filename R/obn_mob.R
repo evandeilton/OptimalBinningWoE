@@ -169,12 +169,14 @@
 #' \strong{Theoretical Foundations}
 #'
 #' \itemize{
-#'   \item \strong{Monotonicity as Stability Criterion}: Zeng (2014) proves that
-#'     non-monotonic WoE patterns are unstable under population drift, leading to
-#'     unreliable predictions when the data distribution shifts.
-#'   \item \strong{Regulatory Compliance}: Basel II/III validation requirements
-#'     (BCBS, 2005) explicitly require monotonic relationships between risk drivers
-#'     and probability of default for IRB models.
+#'   \item \strong{Monotonicity as a Binning Criterion}: Zeng (2014) gives a
+#'     necessary condition for a good binning algorithm in credit scoring, and
+#'     a monotone WoE pattern is easier to explain and defend than one that
+#'     changes direction.
+#'   \item \strong{Model Validation}: a monotone relationship between a risk
+#'     driver and the default rate is easy to justify when a rating system is
+#'     validated (BCBS, 2005, discusses the validation of internal rating
+#'     systems).
 #'   \item \strong{Information Preservation}: Enforcing monotonicity reduces
 #'     model flexibility; the IV lost against an unconstrained binning depends
 #'     on the data and can be measured by fitting both.

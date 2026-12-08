@@ -155,7 +155,7 @@ sapply(c("engine", "none", "valley"), function(tr) {
 coverage <- alg
 coverage$feature_types <- ifelse(coverage$numerical & coverage$categorical, "both",
                           ifelse(coverage$numerical, "numerical", "categorical"))
-coverage$target <- ifelse(coverage$multinomial, "binary + multinomial", "binary")
+coverage$target <- ifelse(coverage$multinomial, "multinomial (3+ classes)", "binary")
 coverage[order(coverage$feature_types, coverage$algorithm),
          c("algorithm", "feature_types", "target")]
 ```
@@ -231,10 +231,53 @@ round(same_cuts, 4)
 `algorithm = "auto"` resolves to `jedi` for a binary target and `jedi_mwoe` for
 a multinomial one. It is a fixed alias, not a search.
 
-On German Credit with five-fold held-out IV, `jedi` is within one standard
-error of the best available engine on 18 of 20 variables. For most variables
-the choice of engine is worth close to nothing; where it matters, it tends to
-matter on continuous variables with a long tail.
+```{r heldout-iv, include = FALSE}
+# Held-out IV of every binary engine on every German Credit feature: five
+# stratified folds, binning fitted on four, IV of the training WoE on the fifth.
+heldout_iv <- function(w, y) {
+  g <- match(w, unique(w))
+  p <- tabulate(g[y == 1], max(g)) / sum(y == 1)
+  q <- tabulate(g[y == 0], max(g)) / sum(y == 0)
+  sum((p - q) * unique(w))
+}
+set.seed(20261207)
+fold <- integer(nrow(gc_data))
+for (cl in 0:1) {
+  i <- which(gc_data$target == cl)
+  fold[i] <- sample(rep(1:5, length.out = length(i)))
+}
+cv <- list()
+for (a in setdiff(alg$algorithm, "jedi_mwoe")) {
+  for (k in 1:5) {
+    m <- obwoe(gc_data[fold != k, ], target = "target", algorithm = a,
+               max_bins = 6)
+    sc <- obwoe_apply(gc_data[fold == k, ], m, keep_original = FALSE)
+    for (f in m$summary$feature[!m$summary$error]) {
+      cv[[length(cv) + 1]] <- data.frame(
+        algorithm = a, feature = f,
+        iv = heldout_iv(sc[[paste0(f, "_woe")]], gc_data$target[fold == k]))
+    }
+  }
+}
+cv <- do.call(rbind, cv)
+cv_stats <- do.call(rbind, lapply(split(cv, list(cv$algorithm, cv$feature),
+                                        drop = TRUE), function(d) {
+  data.frame(algorithm = d$algorithm[1], feature = d$feature[1],
+             mean = mean(d$iv), se = sd(d$iv) / sqrt(nrow(d)), n = nrow(d))
+}))
+cv_stats <- cv_stats[cv_stats$n == 5, ]
+jedi_close <- vapply(split(cv_stats, cv_stats$feature), function(d) {
+  best <- d[which.max(d$mean), ]
+  d$mean[d$algorithm == "jedi"] >= best$mean - best$se
+}, logical(1))
+```
+
+On German Credit, with the binning fitted on four of five stratified folds and
+the IV of its WoE measured on the fifth, the mean held-out IV of `jedi` is
+within one standard error of that of the best engine on `r sum(jedi_close)` of
+`r length(jedi_close)` variables (the exceptions:
+`r paste(names(jedi_close)[!jedi_close], collapse = ", ")`). For most variables
+the choice of engine is worth close to nothing.
 
 | If you need | Reach for | Because |
 |---|---|---|
@@ -735,12 +778,13 @@ required.
 
 ## Measured behavior
 
-All `r sum(alg$numerical) + sum(alg$categorical)` algorithm/feature-type combinations on the bundled
-German Credit data, identical constraints:
+All algorithm/feature-type combinations that accept a binary target
+(`jedi_mwoe` requires three or more classes) on the bundled German Credit data,
+identical constraints:
 
 ```{r bench, results = "asis"}
 run_all <- function(feature, type) {
-  ids <- alg$algorithm[alg[[type]]]
+  ids <- setdiff(alg$algorithm[alg[[type]]], "jedi_mwoe")
   out <- lapply(ids, function(a) {
     r <- try(suppressWarnings(suppressMessages(
       obwoe(gc_data, target = "target", feature = feature,
@@ -770,8 +814,19 @@ produced the bins rewards more bins automatically, and one variable cannot
 separate engines differing by thousandths. A defensible comparison needs
 held-out data.
 
-Every engine bins a 100,000-row numerical feature in under a quarter of a
-second; `ldb`, `lpdb` and numerical `udt` scale linearly in the number of rows.
+```{r timing, include = FALSE}
+set.seed(20260930)
+big <- data.frame(x = rnorm(1e5))
+big$y <- rbinom(1e5, 1, plogis(-1 + big$x))
+elapsed <- vapply(setdiff(alg$algorithm[alg$numerical], "jedi_mwoe"),
+                  function(a) system.time(
+                    obwoe(big, target = "y", algorithm = a)
+                  )[["elapsed"]], numeric(1))
+```
+
+On the machine that built this document, the slowest numerical engine
+(`r names(which.max(elapsed))`) binned a 100,000-row feature in
+`r sprintf("%.2f", max(elapsed))` seconds.
 
 ## Known limitations
 

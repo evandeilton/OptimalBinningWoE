@@ -11,6 +11,7 @@ knitr::opts_chunk$set(
   fig.path = "man/figures/README-",
   out.width = "100%"
 )
+options(width = 90)
 ```
 
 ```{r algorithm-counts, include = FALSE}
@@ -37,7 +38,6 @@ exact_ids <- function(alg) {
 [![R-CMD-check](https://github.com/evandeilton/OptimalBinningWoE/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/evandeilton/OptimalBinningWoE/actions/workflows/R-CMD-check.yaml)
 [![Downloads](https://cranlogs.r-pkg.org/badges/grand-total/OptimalBinningWoE)](https://cran.r-project.org/package=OptimalBinningWoE)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Lifecycle: stable](https://img.shields.io/badge/lifecycle-stable-brightgreen.svg)](https://lifecycle.r-lib.org/articles/stages.html#stable)
 <!-- badges: end -->
 
 Optimal binning and Weight of Evidence transformation for credit scoring and
@@ -51,8 +51,8 @@ scoring runs where the data lives.
 
 | | |
 |---|---|
-| **`r n_ids` algorithms** | `r n_num` numerical and `r n_cat` categorical implementations: exact dynamic programming, Bayesian scoring, entropy partitioning, $\chi^2$ and Fisher merging, isotonic regression, density, divergence and greedy IV merging |
-| **C++ engine** | Rcpp throughout, no linear-algebra dependency; 500 variables over 20,000 rows bin and screen in about two seconds |
+| **`r n_ids` algorithm identifiers** | `r n_num` numerical and `r n_cat` categorical implementations: exact dynamic programming, Bayesian scoring, entropy partitioning, $\chi^2$ and Fisher merging, isotonic regression, density, divergence and greedy IV merging |
+| **C++ engine** | Rcpp throughout, no linear-algebra dependency; 500 variables over 20,000 rows bin and screen in a few seconds |
 | **Automated screening** | `obwoe_select()` returns a verdict and a reason for every candidate, never dropping a row |
 | **In-database scoring** | `obwoe_sql()` emits exact `CASE` expressions for 14 SQL dialects |
 | **Regulatory fit** | monotonic binning, traceable bin-level evidence, reason codes |
@@ -93,34 +93,53 @@ summary(model)
 **1. Fit.** One call bins every column, routing numerical and categorical
 variables to the right algorithm.
 
-```{r step-fit, eval=FALSE}
+```{r german-data, include = FALSE}
+german <- read.csv(
+  gzfile(system.file("extdata", "germancredit.csv.gz",
+                     package = "OptimalBinningWoE")),
+  stringsAsFactors = FALSE
+)
+german$default <- 1L - german$credit_risk
+german$credit_risk <- NULL
+```
+
+```{r step-fit}
 model <- obwoe(german, target = "default", max_bins = 6)
 ```
+
+The warning names the features whose bins miss a binning constraint, most
+often a bin holding less than `bin_cutoff` of the rows; the summary columns
+say which constraint, and `control.obwoe(enforce_constraints = TRUE)` merges
+such bins after the search.
 
 **2. Screen.** `obwoe_select()` applies the two criteria that govern variable
 admission — Information Value strength and guaranteed rank ordering — and
 returns one row per candidate with the decision and the reason behind it.
 
-```{r step-select, eval=FALSE}
+```{r step-select}
 sel <- obwoe_select(model)
-sel[, c("feature", "total_iv", "iv_class", "ks", "monotonic", "selected", "reason")]
-#>            feature total_iv     iv_class      ks monotonic selected        reason
-#> 1:  credit_history   0.2932       Medium  0.1805      TRUE     TRUE            OK
-#> 2:        duration   0.2727       Medium  0.1900      TRUE     TRUE            OK
-#> ...
-#> 14:         status   0.6660   Suspicious  0.3671      TRUE    FALSE IV_SUSPICIOUS
-#> 15: number_credits   0.0101 Unpredictive  0.0481      TRUE    FALSE  IV_BELOW_MIN
+print(sel[, c("feature", "total_iv", "iv_class", "monotonic", "selected", "reason")],
+      n = Inf)
 ```
 
-`status` is the strongest variable in the file and is rejected for it: an
-in-sample IV above 0.50 is suspicious and calls for a leakage check. Nothing is silently dropped —
-500 candidates return 500 rows, so the automatic verdict can be reviewed.
+```{r step-select-status, include = FALSE}
+st <- sel[sel$feature == "status", ]
+```
+
+`status` is the strongest variable in the file (IV `r round(st$total_iv, 3)`)
+and is rejected for it: an in-sample IV above 0.50 is suspicious and calls for
+a leakage check. Nothing is silently dropped: `r ncol(german) - 1L`
+candidates return `r nrow(sel)` rows, so the automatic verdict can be
+reviewed. Ordering is required of numerical features only by default
+(`require_monotonic = "numeric"`), since the bins of a nominal feature can
+always be sorted by WoE.
 
 **3. Transform.** Apply the fitted binning to any frame, in R or inside a
 `recipes` pipeline.
 
-```{r step-apply, eval=FALSE}
-scored <- obwoe_apply(new_data, model)
+```{r step-apply}
+scored <- obwoe_apply(german, model)
+head(scored[, c("duration", "duration_bin", "duration_woe")], 3)
 
 rec <- recipes::recipe(default ~ ., data = german) |>
   step_obwoe(recipes::all_predictors(), outcome = "default", max_bins = 6)
@@ -128,22 +147,19 @@ rec <- recipes::recipe(default ~ ., data = german) |>
 
 **4. Deploy.** Export the same transformation as SQL.
 
-```{r step-sql, eval=FALSE}
-obwoe_sql(model, table = "risk.applications",
-          features = sel$feature[sel$selected], dialect = "postgres")
+```{r step-sql}
+sql <- obwoe_sql(model, table = "risk.applications",
+                 features = sel$feature[sel$selected], dialect = "postgres")
 ```
 
-```sql
-CASE
-    WHEN duration IS NULL THEN 0
-    WHEN duration <= 7 THEN -1.3121863889661687
-    WHEN duration > 7 AND duration <= 10 THEN -0.45198512374305744
-    WHEN duration > 10 AND duration <= 16 THEN -0.3028722379457563
-    WHEN duration > 16 AND duration <= 33 THEN 0.10461674470498177
-    WHEN duration > 33 AND duration <= 39 THEN 0.5728610146854435
-    WHEN duration > 39 THEN 0.993901334579079
-    ELSE 0
-END AS duration_woe
+The statement holds one `CASE` expression per selected feature; the one for
+`duration` reads:
+
+```{r step-sql-duration, echo = FALSE, results = "asis"}
+cat("```sql\n",
+    obwoe_sql(model, table = "risk.applications", features = "duration",
+              dialect = "postgres", comment = FALSE),
+    "\n```\n", sep = "")
 ```
 
 Intervals are half-open on the right, `(a, b]`, reproducing `obwoe_apply()`
@@ -340,11 +356,12 @@ and the
 ## Citation
 
 ```bibtex
-@software{optimalbinningwoe,
+@Manual{optimalbinningwoe,
   author = {José Evandeilton Lopes},
-  title  = {OptimalBinningWoE: Optimal Binning and Weight of Evidence Framework for Modeling},
+  title  = {{OptimalBinningWoE}: Optimal Binning and Weight of Evidence Framework for Modeling},
   year   = {2026},
-  url    = {https://github.com/evandeilton/OptimalBinningWoE}
+  doi    = {10.32614/CRAN.package.OptimalBinningWoE},
+  url    = {https://CRAN.R-project.org/package=OptimalBinningWoE}
 }
 ```
 

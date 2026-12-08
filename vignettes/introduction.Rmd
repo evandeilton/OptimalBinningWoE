@@ -164,11 +164,19 @@ data.frame(
 )
 ```
 
-Two things to read here. The event rate climbs from 10% to 54% across the
-bins — longer loans default more, and the ordering never reverses. And the IV
-column shows where the information sits: the two extreme bins carry 73% of it
-between them, while the largest bin, holding 40% of the portfolio, contributes
-almost nothing.
+```{r single-result-numbers, include = FALSE}
+pct <- function(x) sprintf("%.1f%%", 100 * x)
+rate <- res$count_pos / res$count
+nb <- length(res$bin)
+big <- which.max(res$count)
+```
+
+Two things to read here. The event rate climbs from `r pct(rate[1])` to
+`r pct(rate[nb])` across the bins — longer loans default more, and the ordering
+never reverses. And the IV column shows where the information sits: the two
+extreme bins carry `r pct((res$iv[1] + res$iv[nb]) / sum(res$iv))` of it
+between them, while the largest bin, holding `r pct(res$count[big] / sum(res$count))`
+of the portfolio, contributes `r pct(res$iv[big] / sum(res$iv))`.
 
 `cutpoints` is the authoritative boundary vector; bin labels are for humans.
 
@@ -237,15 +245,17 @@ head(sel[, c("feature", "type", "n_bins", "total_iv", "iv_class",
              "ks", "gini", "monotonic", "quality", "selected")], 10)
 ```
 
-Nothing is ever dropped from the output. A base with 500 candidates returns 500
-rows, so the automatic verdict can be reviewed rather than trusted.
+Nothing is ever dropped from the output: the `r ncol(german) - 1L` candidates
+return `r nrow(sel)` rows, so the automatic verdict can be reviewed rather than
+trusted.
 
 ```{r select-rejected}
 sel[!sel$selected, c("feature", "total_iv", "iv_class", "reason")]
 ```
 
 `status` — the checking-account balance — is the strongest variable in the file
-and is rejected for it. An IV of 0.67 sits in the *Suspicious* band, where
+and is rejected for it. An IV of
+`r round(sel$total_iv[sel$feature == "status"], 2)` sits in the *Suspicious* band, where
 single-variable strength deserves a check for target leakage before it is
 trusted. Raise `iv_max` to admit it deliberately:
 
@@ -408,12 +418,19 @@ compare <- function(alg) {
              ks = round(s$ks, 4), monotonic = s$monotonic)
 }
 
-do.call(rbind, lapply(c("jedi", "mdlp", "mob", "ir", "dp"), compare))
+cmp <- do.call(rbind, lapply(c("jedi", "mdlp", "mob", "ir", "dp"), compare))
+cmp
 ```
 
-`amount` is a hard case, and the spread is the point. `mdlp` and `dp` find a
-non-trivial partition worth `IV` ≈ 0.11; `jedi` and `mob` stop at two bins and
-find almost nothing. `ir` lands in between at three bins: enforcing
+```{r algo-compare-numbers, include = FALSE}
+row <- function(a) cmp[cmp$algorithm == a, ]
+```
+
+`amount` is a hard case, and the spread is the point. `mdlp` and `dp` find
+partitions worth an IV of `r row("mdlp")$iv` and `r row("dp")$iv`; `jedi` and
+`mob` stop at `r row("jedi")$n_bins` bins and find almost nothing (IV
+`r row("jedi")$iv` and `r row("mob")$iv`). `ir` lands in between with
+`r row("ir")$n_bins` bins and an IV of `r row("ir")$iv`: enforcing
 monotonicity on a variable whose empirical rate violates it can only be done by
 pooling, so the shape constraint is paid for in resolution. Running four or
 five algorithms on the awkward variables and reading this table is cheap and

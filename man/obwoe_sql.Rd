@@ -164,7 +164,10 @@ Translates a fitted binning into executable SQL so the Weight of Evidence
 transformation can be applied directly inside a database, with no round
 trip through R. Every optimized bin becomes one \code{WHEN} branch of a
 \code{CASE} expression, reproducing the interval and category assignments
-of \code{\link{obwoe_apply}} exactly. For a scorecard from
+of \code{\link{obwoe_apply}} exactly. The package tests run the generated
+SQL in SQLite and DuckDB, and through a \code{CASE} interpreter written in
+R, and compare the result with \code{\link{obwoe_apply}}; the other
+dialects are checked on the emitted text. For a scorecard from
 \code{\link{obwoe_scorecard}} it returns the scoring SQL instead: the
 integer points of every model variable and their sum, the score.
 }

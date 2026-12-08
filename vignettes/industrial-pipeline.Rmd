@@ -104,7 +104,7 @@ make_base <- function(n, vintage) {
   income_declared <- round(income * exp(rnorm(n, 0, 0.15)))
 
   df <- data.frame(
-    age, income, tenure_months = tenure, utilisation = util,
+    age, income, tenure_months = tenure, utilization = util,
     inquiries_6m = inq, delinq_12m = dlq, bureau_score = bureau, ltv,
     bureau_alt, income_declared,
     region, channel, product, occupation = occ, housing,
@@ -118,7 +118,7 @@ make_base <- function(n, vintage) {
   # populated only after booking: unavailable at decision time
   df$collections_after_booking <- ifelse(y == 1, rpois(n, 2.2), rpois(n, 0.05))
 
-  df$utilisation[sample(n, n * 0.12)] <- NA
+  df$utilization[sample(n, n * 0.12)] <- NA
   df$tenure_months[sample(n, n * 0.07)] <- NA
   df$occupation[sample(n, n * 0.05)] <- NA
 
@@ -195,8 +195,14 @@ sel[sel$reason != "OK" & sel$total_iv > 0.05,
     c("feature", "total_iv", "iv_class", "n_degenerate_bins", "reason")]
 ```
 
-`collections_after_booking` is the leak, and it is not subtle: an IV of about 7
-against a best-real-variable IV of 0.36, and a KS above 0.84. No genuine
+```{r leak-numbers, include = FALSE}
+leak <- sel[sel$feature == "collections_after_booking", ]
+real <- sel[sel$feature != "collections_after_booking", ]
+```
+
+`collections_after_booking` is the leak, and it is not subtle: an IV of
+`r sprintf("%.1f", leak$total_iv)` against a best-real-variable IV of
+`r sprintf("%.2f", max(real$total_iv))`, and a KS of `r sprintf("%.2f", leak$ks)`. No genuine
 application variable behaves like that. This is exactly the field that carries
 a scorecard through development and destroys it in production, and the default
 `iv_max = 0.50` catches it without anyone having to notice. `n_degenerate_bins`
@@ -408,9 +414,11 @@ data.frame(
 )
 ```
 
-A drop of more than a few points from development to out-of-time is the usual
-signature of overfitting; holding steady, as here, is what a stable model looks
-like.
+The score rises as risk falls, so as a ranking of defaults its AUC is below
+one half and its Gini negative; `1 - AUC` and the absolute Gini are the figures
+usually quoted. A drop of more than a few points from development to
+out-of-time is the usual signature of overfitting; holding steady, as here, is
+what a stable model looks like.
 
 ```{r gains-plot, fig.height=6}
 op <- par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))

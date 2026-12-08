@@ -159,12 +159,12 @@
 #' \strong{Theoretical Foundations}
 #'
 #' \itemize{
-#'   \item \strong{Monotonicity Requirement}: Zeng (2014) proves that monotonic WoE
-#'     is a necessary condition for stable scorecards under data drift. Non-monotonic
+#'   \item \strong{Monotonicity Requirement}: Zeng (2014) gives a necessary
+#'     condition for a good binning algorithm in credit scoring. Non-monotonic
 #'     patterns often indicate overfitting to noise.
-#'   \item \strong{Greedy Optimization}: Unlike global optimizers (MILP), greedy
-#'     heuristics provide no optimality guarantees but achieve O(k²) complexity
-#'     per iteration versus exponential for exact methods.
+#'   \item \strong{Greedy Optimization}: Unlike an exact mixed-integer
+#'     formulation solved by a MILP solver, greedy merging provides no
+#'     optimality guarantee; it costs O(k²) per iteration.
 #'   \item \strong{Quantile Binning}: Ensures initial bins have approximately equal
 #'     sample sizes, reducing variance in WoE estimates (especially critical for
 #'     minority classes).

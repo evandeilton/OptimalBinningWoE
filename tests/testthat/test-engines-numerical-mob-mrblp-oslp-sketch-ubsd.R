@@ -629,7 +629,7 @@ test_that("merge decisions with laplace_smoothing = 0 handle pure bins", {
     )
     numd_expect_valid(out$res, x, y, 2, a)
     # (mrblp reduces by the smallest |IV_i - IV_i+1|, a documented heuristic
-    # that does not target the IV-maximising split)
+    # that does not target the IV-maximizing split)
     if (a != "mrblp") expect_equal(out$res$count_pos, c(0L, 100L), info = a)
   }
   problems <- character(0)
