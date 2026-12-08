@@ -15,8 +15,8 @@ ob_numerical_orbe(
   prior_strength = 1,
   credible_level = 0.95,
   bin_penalty = 0,
-  criterion = "evidence",
-  se_rule = 1,
+  criterion = "predictive",
+  se_rule = 0,
   partition_prior = "bins"
 )
 }
@@ -29,11 +29,23 @@ bin and never become a cutpoint.}
 \item{target}{A binary vector (0/1 or logical) with the same length as
 \code{feature}. Missing values are an error.}
 
-\item{min_bins}{Minimum number of bins (default: 2). It is honored whenever
-a partition with that many bins satisfies the shape and \code{bin_cutoff};
-otherwise the largest feasible number of bins is returned. With
-\code{min_bins = 1} a single bin is returned when the score does not
-support any cut.}
+\item{min_bins}{Minimum number of bins (default: 2). When no partition
+into \code{min_bins} bins (or one bin per atom, if there are fewer
+atoms) satisfies the shape and \code{bin_cutoff}, the minimum bin size
+is lowered: the fit is redone with the most bins, up to \code{min_bins},
+that the shape admits at any size, at the largest number of rows per bin
+that admits them. The shape takes precedence over \code{min_bins} above
+two bins (a rate that rises and falls over three values gives two bins
+under \code{"auto"}). When the shape admits no split at all (two values
+with equal posterior WoE, or a fixed direction against the data), two
+bins are returned without a shape, \code{monotonic_trend} is
+\code{"none"} and a warning is issued. A feature with at least two atoms
+therefore gets at least two bins when \code{min_bins >= 2}; the atoms are
+the distinct finite values, \code{-Inf} counted with the smallest finite
+value, grouped above \code{max_n_prebins}. With \code{min_bins = 1}
+nothing is relaxed; a single bin is returned when the score does not
+support any cut, which under the predictive score happens for a minority
+of features unrelated to the target.}
 
 \item{max_bins}{Maximum number of bins (default: 10). The number of bins is
 selected by the score between \code{min_bins} and \code{max_bins}. When
@@ -42,15 +54,19 @@ criterion can keep rising with the sample size, up to \code{max_bins}; a
 positive \code{bin_penalty} gives fewer bins.}
 
 \item{bin_cutoff}{Minimum fraction of the non-missing rows in a bin, in
-\eqn{[0, 1)} (default: 0.05). It is a constraint of the optimization.}
+\eqn{[0, 1)} (default: 0.05). It is a constraint of the optimization
+unless \code{min_bins} bins cannot meet it; then it is lowered as
+described under \code{min_bins}, and the bins may hold fewer rows.}
 
 \item{max_n_prebins}{Maximum number of atoms, the candidate units the bins
 are built from (default: 200). A feature with at most this many distinct
 values is searched over every boundary between distinct values. Above it,
 adjacent distinct values are grouped into atoms of about equal frequency,
-which restricts the candidate cutpoints. Values above 1000 are treated as
-1000, and the limit is lowered further when \code{max_bins} is large, to
-bound memory.}
+which restricts the candidate cutpoints. A value holding most of the
+rows can absorb its neighbors, so groups are then split until there are
+at least \code{min_bins} atoms. Values above 1000 are
+treated as 1000, and the limit is lowered further when \code{max_bins} is
+large, to bound memory.}
 
 \item{monotonic_trend}{Shape of the WoE across bins: \code{"auto"}
 (default; monotone, ascending or descending, whichever the data
@@ -59,8 +75,13 @@ whichever the data support), \code{"ascending"}, \code{"descending"},
 \code{"peak"} (increasing then decreasing), \code{"valley"} (decreasing
 then increasing) or \code{"none"}. \code{"auto"} never returns a peak or
 a valley. A peak or a valley may have an empty side, so it includes the
-monotone shapes. A fit with a single bin reports \code{"none"}. See
-Details.}
+monotone shapes. Use \code{"auto_unimodal"} with
+\code{criterion = "evidence"}: the predictive score has no charge for
+the turn, so with four candidate shapes it tends to add one. The shape
+is kept when it allows fewer bins than \code{min_bins}, except that two
+bins without a shape are returned, with a warning, when it admits no
+split (see \code{min_bins}). A fit with a single bin, or with two bins
+for that reason, reports \code{"none"}. See Details.}
 
 \item{prior_strength}{Strength of the Beta prior of the bin event rates,
 in pseudo-events of the minority class (default: 1): \eqn{\min(a, b)}
@@ -78,22 +99,23 @@ small bins more strongly toward zero.}
 of the log score, at most 1e6 (default: 0). Positive values give fewer
 bins.}
 
-\item{criterion}{Score of a partition: \code{"evidence"} (default), its
-log marginal likelihood plus the log prior of the partition (see
-\code{partition_prior}), or \code{"predictive"}, the leave-one-out log
-predictive probability of the rows. The evidence returns a single bin
-for a feature unrelated to the target with high probability and, under
-the conditions in Details, recovers the bins of constant event rate
-with probability tending to one. The predictive score behaves like AIC:
-it favors out-of-sample accuracy, uses more bins, and does not settle on
-the bins of constant event rate as the sample grows.}
+\item{criterion}{Score of a partition: \code{"predictive"} (default), the
+leave-one-out log predictive probability of the rows, or
+\code{"evidence"}, its log marginal likelihood plus the log prior of the
+partition (see \code{partition_prior}). The predictive score behaves
+like AIC: it favors out-of-sample accuracy, uses more bins, and does not
+settle on the bins of constant event rate as the sample grows. The
+evidence returns a single bin for a feature unrelated to the target with
+high probability (with \code{min_bins = 1}) and, under the conditions in
+Details, recovers the bins of constant event rate with probability
+tending to one; in small samples it keeps fewer bins.}
 
 \item{se_rule}{Tolerance of the selection of the number of bins under
 \code{criterion = "predictive"}, in standard errors, in
-\eqn{[0, 10^6]} (default: 1). The partition with the fewest bins among
-those whose score is within \code{se_rule} standard errors of the best
-score is returned (the one-standard-error rule); \code{se_rule = 0}
-returns the best score. Ignored by the evidence. See Details.}
+\eqn{[0, 10^6]} (default: 0, the best score). The partition with the
+fewest bins among those whose score is within \code{se_rule} standard
+errors of the best score is returned; \code{se_rule = 1} is the
+one-standard-error rule. Ignored by the evidence. See Details.}
 
 \item{partition_prior}{Prior over the partitions, used with
 \code{criterion = "evidence"}: \code{"bins"} (default) gives a partition
@@ -133,21 +155,26 @@ and the following:
     over partitions and the order term under the evidence.}
   \item{log_score_by_bins}{Score of the best partition with
     \eqn{1, 2, \ldots} bins under the selected shape; \code{NA} where no
-    partition is feasible.}
+    partition is feasible and, when \code{min_bins} lowers the minimum bin
+    size, above the number of bins returned; the other entries are then
+    the scores at the lowered size.}
   \item{criterion}{The criterion used.}
   \item{monotonic_trend}{Shape of the selected model; \code{"none"} for a
-    single bin.}
+    single bin and for two bins returned without a shape (see
+    \code{min_bins}).}
   \item{order_probability}{Posterior probability that the bin event rates
-    follow the selected shape.}
+    follow the selected shape. The bins and the shape are chosen from the
+    same data, so it describes the fit and is not a test.}
   \item{converged}{Always \code{TRUE}.}
   \item{iterations}{Number of bin counts evaluated.}
 }
 }
 \description{
 Chooses the cutpoints and the number of bins by a Bayesian score of a
-piecewise-constant event rate. A dynamic program maximizes the score
-exactly for each number of bins, with the shape of the Weight of Evidence
-(monotone, peak or valley) as a constraint of the search. Reports
+piecewise-constant event rate: the leave-one-out predictive score of the
+Beta-Binomial model (default) or its evidence. A dynamic program maximizes
+the score exactly for each number of bins, with the shape of the Weight of
+Evidence (monotone, peak or valley) as a constraint of the search. Reports
 posterior-mean WoE with credible intervals.
 }
 \details{
@@ -199,7 +226,8 @@ predictive score keeps a positive probability of extra bins. With a
 continuous feature the event rate is rarely piecewise constant, and both
 scores use more bins as the sample grows. The cutpoints are chosen among
 many candidates; with the evidence the prior over partitions accounts for
-them, and with the predictive score \code{se_rule} limits the extra bins.
+them, and with the predictive score a positive \code{se_rule} limits the
+extra bins.
 With the evidence \code{bin_penalty} multiplies the prior weight of a
 partition by \eqn{e^{-\mathrm{penalty}}} for each additional bin; with
 the predictive score it is a cost per bin with no prior interpretation.
@@ -211,7 +239,9 @@ prior over partitions depends on a partition only through \eqn{K}, so it
 is added to the best score of each size and the search stays exact. The
 state of the dynamic program is the last bin of a partial partition, and a
 bin may follow another only when its posterior WoE respects the shape, so
-the reported WoE satisfies the shape strictly. The search is exact over the
+the reported WoE satisfies the shape strictly, except for the two bins
+without a shape that \code{min_bins} can require (see Minimum number of
+bins), whose WoE can tie or go against it. The search is exact over the
 atoms and takes \eqn{O(K u^2 \log u)} time for \eqn{u} atoms.
 
 \strong{Order restriction.} With \code{criterion = "evidence"}, restricting
@@ -229,13 +259,18 @@ has the larger prior probability, so it is selected over a monotone shape
 only when the data support the turn. The predictive score is not a
 marginal likelihood, so this term is not added to it; under
 \code{"auto_unimodal"} the predictive score then prefers a peak or a
-valley whenever it fits slightly better. \code{order_probability} is the
-posterior probability of the order, reported for both criteria.
+valley whenever it fits slightly better, so \code{"auto_unimodal"} is
+meant for the evidence. \code{order_probability} is the posterior
+probability of the order of the selected bins, reported for both criteria;
+it is computed after the selection, which separates the rates, so it is
+high even for a feature unrelated to the target.
 
 \strong{Selection.} Let \eqn{S_K} be the score of the best partition with
 \eqn{K} bins and \eqn{K^*} the
 number of bins with the largest score between \code{min_bins} and
-\code{max_bins}. With \code{criterion = "predictive"} and a positive
+\code{max_bins}. The partition with \eqn{K^*} bins is returned by the
+evidence and by the predictive score with the default \code{se_rule = 0}.
+With \code{criterion = "predictive"} and a positive
 \code{se_rule}, the partition returned is the one with the smallest
 \eqn{K \ge} \code{min_bins} such that
 \eqn{S_K \ge S_{K^*} - \mathtt{se\_rule} \times \mathrm{se}}, where
@@ -246,8 +281,25 @@ probabilities of the two partitions (Breiman et al., 1984; Vehtari et al.,
 ignores that both partitions are chosen from the same data. For
 \code{"auto"} the best partition of each direction is a candidate for
 each \eqn{K}, the one with the larger score first, and the direction
-returned is that of the selected partition. With the evidence the
-partition with the largest score is returned.
+returned is that of the selected partition.
+
+\strong{Minimum number of bins.} \code{bin_cutoff} gives a minimum of
+\eqn{m} rows per bin, its product with \eqn{N} rounded up. Let \eqn{k_t}
+be the smaller of \code{min_bins} and the number of atoms \eqn{u}. When
+the selection above returns fewer than \eqn{k_t} bins, let \eqn{k^*} be
+the largest number of bins, at most \eqn{k_t}, that a candidate shape
+admits with one row per bin. If \eqn{k^* \ge 2} adds bins, the fit is
+redone with exactly \eqn{k^*} bins and the largest minimum \eqn{m' < m}
+that admits them, found by bisection: lowering the minimum only adds
+candidate bins, so feasibility is monotone in it. Fixing the number of
+bins keeps the bins below \code{bin_cutoff} to those \code{min_bins}
+needs. If \eqn{k^* = 1} and \code{min_bins} is at least 2, no shape
+admits a split (tied posterior WoE, or an \code{"ascending"} or
+\code{"descending"} trend against the data); the fit is then redone with
+two bins, no shape and the largest minimum, at most \eqn{m}, that admits
+them, and a warning is issued. Through \code{\link{obwoe}()}, bins below
+\code{bin_cutoff} are flagged in the summary (\code{n_bins_below_cutoff},
+\code{constraints_met}).
 
 \strong{WoE.} The reported WoE is the posterior mean
 \deqn{\mathrm{WoE}_i = \psi(A_i) - \psi(B_i) - \log\frac{\pi_0}{1 - \pi_0},}
@@ -311,17 +363,24 @@ data.frame(
 round(fit$log_score_by_bins, 1)
 fit$monotonic_trend
 
-# A feature unrelated to the target gives a single bin
+# A feature unrelated to the target gives a single bin under the evidence
 noise <- runif(2000)
-length(ob_numerical_orbe(noise, target, min_bins = 1)$bin)
+fit0 <- ob_numerical_orbe(noise, target, min_bins = 1, criterion = "evidence")
+length(fit0$bin)
 
-# The predictive score with the one-standard-error rule
-fit_p <- ob_numerical_orbe(feature, target, criterion = "predictive")
-length(fit_p$bin)
+# The evidence and the one-standard-error rule keep fewer bins
+length(ob_numerical_orbe(feature, target, criterion = "evidence")$bin)
+length(ob_numerical_orbe(feature, target, se_rule = 1)$bin)
 
-# A non-monotone relationship: the shape is chosen among the four
+# A value with less than bin_cutoff of the rows still gets a bin of its own
+flag <- rep(c(0, 1), c(1950, 50))
+ob_numerical_orbe(flag, target, bin_cutoff = 0.05)$count
+
+# A non-monotone relationship: the evidence chooses among the four shapes
 target2 <- rbinom(2000, 1, plogis(-1 - feature^2))
-fit2 <- ob_numerical_orbe(feature, target2, monotonic_trend = "auto_unimodal")
+fit2 <- ob_numerical_orbe(feature, target2,
+  monotonic_trend = "auto_unimodal", criterion = "evidence"
+)
 fit2$monotonic_trend
 round(fit2$woe, 3)
 

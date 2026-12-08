@@ -1,3 +1,24 @@
+# OptimalBinningWoE (development version)
+
+*   `ob_numerical_orbe()` and `ob_categorical_orbe()` (and `obwoe(algorithm =
+    "orbe")`) default to `criterion = "predictive"` and `se_rule = 0`, which
+    gave more accurate out-of-sample models on credit data. ORBE partitions
+    change, usually with more bins, and `log_score` is a leave-one-out
+    predictive score. `criterion = "evidence"` is the parsimonious choice, to
+    test whether a feature has any signal and with
+    `monotonic_trend = "auto_unimodal"`.
+*   ORBE: `min_bins` takes precedence over `bin_cutoff`. When no partition
+    into `min_bins` bins meets `bin_cutoff`, the fit is redone with the most
+    bins up to `min_bins` that the shape admits, at the largest minimum bin
+    size that admits them, so a two-level feature with a rare level gets two
+    bins. When the shape admits no split, two bins are returned without a
+    shape and with a warning. This also changes evidence fits:
+    `criterion = "evidence"` alone does not reproduce 1.16.0 partitions where
+    `bin_cutoff` or the atoms left fewer than `min_bins` bins. `min_bins = 1`
+    is unaffected.
+*   ORBE: grouping many distinct values into atoms keeps at least `min_bins`
+    atoms when one value holds most of the rows.
+
 # OptimalBinningWoE 1.16.0
 
 One reporting convention for every algorithm, missing values in their own bin,

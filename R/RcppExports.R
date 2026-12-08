@@ -45,7 +45,7 @@ optimal_binning_categorical_mob <- function(target, feature, min_bins = 3L, max_
     .Call(`_OptimalBinningWoE_optimal_binning_categorical_mob`, target, feature, min_bins, max_bins, bin_cutoff, max_n_prebins, bin_separator, convergence_threshold, max_iterations)
 }
 
-optimal_binning_categorical_orbe <- function(target, feature, min_bins = 2L, max_bins = 10L, bin_cutoff = 0.05, max_n_prebins = 200L, bin_separator = "%;%", prior_strength = 1.0, credible_level = 0.95, bin_penalty = 0.0, criterion = "evidence", se_rule = 1.0, partition_prior = "bins") {
+optimal_binning_categorical_orbe <- function(target, feature, min_bins = 2L, max_bins = 10L, bin_cutoff = 0.05, max_n_prebins = 200L, bin_separator = "%;%", prior_strength = 1.0, credible_level = 0.95, bin_penalty = 0.0, criterion = "predictive", se_rule = 0.0, partition_prior = "bins") {
     .Call(`_OptimalBinningWoE_optimal_binning_categorical_orbe`, target, feature, min_bins, max_bins, bin_cutoff, max_n_prebins, bin_separator, prior_strength, credible_level, bin_penalty, criterion, se_rule, partition_prior)
 }
 
@@ -137,7 +137,7 @@ optimal_binning_numerical_mrblp <- function(target, feature, min_bins = 3L, max_
     .Call(`_OptimalBinningWoE_optimal_binning_numerical_mrblp`, target, feature, min_bins, max_bins, bin_cutoff, max_n_prebins, convergence_threshold, max_iterations, laplace_smoothing)
 }
 
-optimal_binning_numerical_orbe <- function(target, feature, min_bins = 2L, max_bins = 10L, bin_cutoff = 0.05, max_n_prebins = 200L, monotonic_trend = "auto", prior_strength = 1.0, credible_level = 0.95, bin_penalty = 0.0, criterion = "evidence", se_rule = 1.0, partition_prior = "bins") {
+optimal_binning_numerical_orbe <- function(target, feature, min_bins = 2L, max_bins = 10L, bin_cutoff = 0.05, max_n_prebins = 200L, monotonic_trend = "auto", prior_strength = 1.0, credible_level = 0.95, bin_penalty = 0.0, criterion = "predictive", se_rule = 0.0, partition_prior = "bins") {
     .Call(`_OptimalBinningWoE_optimal_binning_numerical_orbe`, target, feature, min_bins, max_bins, bin_cutoff, max_n_prebins, monotonic_trend, prior_strength, credible_level, bin_penalty, criterion, se_rule, partition_prior)
 }
 

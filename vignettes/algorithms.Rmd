@@ -285,7 +285,7 @@ the choice of engine is worth close to nothing.
 | A multinomial target | `jedi_mwoe` | The only engine that accepts one |
 | A statistical stopping rule | `cm` (categorical) | The significance level decides the bin count. In numerical `cm` it does not: `max_bins` does (see below) |
 | IV-optimal bins given the ordering | `ivb`, `dp` (categorical), `sblp`, `sab` | Exact dynamic programming over the levels ordered by event rate (shrunk event rate in `sab`), each with its own smoothing of the IV |
-| The bin count decided by the data, with the shape enforced | `orbe` | Exact search on the evidence with a prior over partitions (default) or on a predictive score: `max_bins` is a limit, not a target, and the WoE is strictly monotone (or a peak or valley) by construction |
+| The bin count decided by the data, with the shape enforced | `orbe` | Exact search on a leave-one-out predictive score (default) or on the evidence with a prior over partitions: `max_bins` is a limit, not a target, and the WoE is strictly monotone (or a peak or valley) by construction, unless `min_bins` needs two bins that no shape admits (then with a warning) |
 | WoE with a measure of uncertainty | `orbe` | Posterior-mean WoE with credible intervals; finite in bins without events |
 | The bin count decided by theory | `fast_mdlp` | The only Fayyad–Irani criterion here; `max_bins`, `min_bins` and the default `force_monotonicity = TRUE` can still override it |
 | Monotone event rates by construction | `ir` | Isotonic regression pools the violating bins, so event rates are monotone; the smoothed WoE can still break that order when adjacent bins tie in event rate (two bins with no events, for example) or when a bin is tiny; `bin_cutoff` only guards against the second case |
@@ -396,37 +396,64 @@ score by dynamic programming
 partition, and a bin may follow another only when its posterior WoE respects
 the shape, so the minimum bin size, the number of bins and the shape are
 constraints of the recursion and not corrections applied afterwards. The
-number of bins is decided by the score and, in the numerical engine, the
-order-restriction factor; it is selected between `min_bins` and `max_bins`
-and not driven to `max_bins`.
+number of bins is decided by the score and, under the evidence in the
+numerical engine, the order-restriction factor; it is selected between
+`min_bins` and `max_bins` and not driven to `max_bins`.
 
-The score of a partition is chosen with `criterion`. `"evidence"`, the
-default, is the log marginal likelihood of the bins plus the log prior of the
-partition; its charge for a split into bins with equal observed rates grows as
-\(\tfrac{1}{2}\log n\), so it returns fewer bins in large samples.
-`"predictive"` is the leave-one-out log predictive probability of the rows; it
-charges about one unit for the same split, favors out-of-sample accuracy and
-returns more bins. The cuts are chosen among many candidates, so with the
-evidence `partition_prior = "bins"` (the default) gives a partition with
+The score of a partition is chosen with `criterion`. `"predictive"`, the
+default, is the leave-one-out log predictive probability of the rows; it
+charges about one unit for a split into bins with equal observed rates,
+favors out-of-sample accuracy and returns more bins. `"evidence"` is the log
+marginal likelihood of the bins plus the log prior of the partition; its
+charge for the same split grows as \(\tfrac{1}{2}\log n\), so it returns
+fewer bins. The cuts are chosen among many candidates, so with the evidence
+`partition_prior = "bins"` (the default) gives a partition with
 \(k\) bins a prior weight inversely proportional to the number of partitions
 into at most \(k\) bins; a feature unrelated to the target then gets a single
 bin with high probability (with `min_bins = 1`). `partition_prior = "uniform"`
 makes every partition equally likely. `bin_penalty` subtracts a further cost
 per additional bin under either criterion.
 
-With the predictive criterion the score is, apart from the bin penalty and
-the order-restriction factor, a sum over the rows, so the difference between
-two partitions has a standard error. `se_rule` returns
-the partition with the fewest bins among those within `se_rule` standard
-errors of the best score. The default is 1 in both engines; bins are kept
-apart only when merging them lowers the score by more than one standard
-error, and `se_rule = 0` returns the partition with the best score. It is
-used only with `criterion = "predictive"`; the evidence ignores it.
+With the predictive criterion the score is, apart from the bin penalty, a
+sum over the rows, so the difference between two partitions has a standard
+error. `se_rule` returns the partition with the fewest bins among those
+within `se_rule` standard errors of the best score. The default is 0 in both
+engines, which returns the partition with the best score; with
+`se_rule = 1` (the one-standard-error rule) bins are kept apart only when
+merging them lowers the score by more than one standard error. It is used
+only with `criterion = "predictive"`; the evidence ignores it.
+
+When the selection gives fewer than `min_bins` bins (or one bin per atom, if
+there are fewer atoms), the minimum bin size yields to `min_bins`: the fit is
+redone with the most bins, up to `min_bins`, that the shape admits at any
+size, and exactly that many, at the largest row count per bin that admits
+them, found by bisection (lowering the minimum only adds candidate bins).
+The shape takes precedence over `min_bins` above two bins: a rate that rises
+and falls over three values gives two monotone bins under `"auto"`. When the
+shape admits no split at all (two values with equal posterior WoE, or an
+`"ascending"` or `"descending"` trend against the data), two bins are
+returned without a shape, with a warning. So a feature with at least two
+atoms gets at least two bins at the default `min_bins = 2`, however rare one
+value is; `obwoe()` flags bins below `bin_cutoff` in its summary
+(`n_bins_below_cutoff`, `constraints_met`). With `min_bins = 1` nothing is
+relaxed.
+
+The predictive score has no order-restriction factor, so a turn costs it
+nothing: use `monotonic_trend = "auto_unimodal"` with
+`criterion = "evidence"`. For categorical features the levels are ordered by their
+observed rates on the same rows, which only the evidence charges for; with
+many levels and no signal the predictive score forms spurious groups, and
+`criterion = "evidence"` is the choice to test whether a feature has any
+signal. `order_probability` is computed after the selection and describes
+the fit; it is not a test.
 
 The atoms of the search are the distinct values of a numerical feature, or the
 categories ordered by observed event rate \(e/n\). With more than
 `max_n_prebins` of them (at most 1000, fewer when `max_bins` is large),
-adjacent atoms are grouped by frequency, which restricts the candidate cuts;
+adjacent atoms are grouped by frequency, which restricts the candidate cuts
+(a value holding most of the rows can absorb its neighbors, so groups are then
+split until there are at least `min_bins` atoms; `-Inf` joins
+the smallest finite value);
 `obwoe()` passes its control value, 20 by default, so raise `max_n_prebins`
 in `control.obwoe()` for a finer search. Through `obwoe()`, the shape is set
 with `control.obwoe(monotonic_trend = )` and `prior_strength`,

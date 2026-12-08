@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <string>
 #include <vector>
@@ -451,12 +452,22 @@ inline DpResult run_dp(int u, int kmax, const std::vector<double>& score,
 // Model selection across bin counts and shapes
 // ---------------------------------------------------------------------------
 
+// DP mode and sign of a shape (see run_dp).
+inline void shape_mode(Shape shape, int& mode, double& sign) {
+  mode = 1;
+  sign = 1.0;
+  if (shape == Shape::None) mode = 0;
+  if (shape == Shape::Peak || shape == Shape::Valley) mode = 2;
+  if (shape == Shape::Descending || shape == Shape::Valley) sign = -1.0;
+}
+
 struct Fit {
   std::vector<int> ends;           // bin ends as atom prefix indices
   Shape shape = Shape::None;       // shape of the selected model
   double log_score = NEG_INF;      // score of the selected partition
   double order_probability = 1.0;  // posterior probability of the shape
   std::vector<double> score_by_k;  // score of the best partition of each size
+  bool shape_dropped = false;      // two bins without a shape, for min_bins
 };
 
 // Standard error of the difference between the leave-one-out log predictive
@@ -508,6 +519,8 @@ inline double predictive_se(const std::vector<double>& cum_n, const std::vector<
 }
 
 /**
+ * Best partition for a fixed minimum bin size (see fit()).
+ *
  * @param cum_n,cum_e prefix sums of rows and events over the atoms (size u + 1)
  * @param n_min minimum number of rows in a bin
  * @param shapes candidate shapes, each with prior probability 1 / shapes.size()
@@ -521,11 +534,11 @@ inline double predictive_se(const std::vector<double>& cum_n, const std::vector<
  * @param log_prior_k with the evidence, minus the log prior weight of a
  *   partition with k bins, subtracted from its score (entry k; empty = none)
  */
-inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_e,
-               int min_bins, int max_bins, double n_min, double a, double b,
-               const std::vector<Shape>& shapes, bool order_factor,
-               double bin_penalty, bool predictive, double se_rule,
-               const std::vector<double>& log_prior_k = std::vector<double>()) {
+inline Fit fit_at(const std::vector<double>& cum_n, const std::vector<double>& cum_e,
+                  int min_bins, int max_bins, double n_min, double a, double b,
+                  const std::vector<Shape>& shapes, bool order_factor,
+                  double bin_penalty, bool predictive, double se_rule,
+                  const std::vector<double>& log_prior_k) {
   const int u = static_cast<int>(cum_n.size()) - 1;
   const int kmax = std::min(max_bins, u);
   const size_t w = static_cast<size_t>(u) + 1;
@@ -556,11 +569,9 @@ inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_
   std::vector<std::vector<std::vector<int>>> all_ends;
 
   for (Shape shape : shapes) {
-    int mode = 1;
-    double sign = 1.0;
-    if (shape == Shape::None) mode = 0;
-    if (shape == Shape::Peak || shape == Shape::Valley) mode = 2;
-    if (shape == Shape::Descending || shape == Shape::Valley) sign = -1.0;
+    int mode;
+    double sign;
+    shape_mode(shape, mode, sign);
 
     const DpResult dp = run_dp(u, kmax, score, rate, mode, sign);
     std::vector<double> by_k(static_cast<size_t>(kmax), NA_REAL);
@@ -664,6 +675,123 @@ inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_
   return best;
 }
 
+// Largest k <= kmax for which some shape admits a partition into exactly k
+// bins of at least n_min rows (1 when only the single bin is feasible).
+inline int max_feasible_bins(const std::vector<double>& cum_n, const std::vector<double>& rate,
+                             int kmax, double n_min, const std::vector<Shape>& shapes) {
+  const int u = static_cast<int>(cum_n.size()) - 1;
+  kmax = std::min(kmax, u);
+  const size_t w = static_cast<size_t>(u) + 1;
+  std::vector<double> score(w * w, NEG_INF);
+  for (int i = 0; i < u; ++i) {
+    for (int j = i + 1; j <= u; ++j) {
+      if (cum_n[static_cast<size_t>(j)] - cum_n[static_cast<size_t>(i)] >= n_min) {
+        score[static_cast<size_t>(i) * w + static_cast<size_t>(j)] = 0.0;
+      }
+    }
+  }
+  int best = 1;
+  for (Shape shape : shapes) {
+    int mode;
+    double sign;
+    shape_mode(shape, mode, sign);
+    const DpResult dp = run_dp(u, kmax, score, rate, mode, sign);
+    for (int k = kmax; k > best; --k) {
+      if (dp.best[static_cast<size_t>(k)] > NEG_INF) { best = k; break; }
+    }
+    if (best == kmax) break;
+  }
+  return best;
+}
+
+// Largest integer minimum bin size in [lo, hi] at which kt bins are feasible
+// (0 when none is). Lowering it only adds candidate bins, so feasibility is
+// monotone and a binary search applies.
+inline double largest_feasible_min_rows(const std::vector<double>& cum_n,
+                                        const std::vector<double>& rate, int kt,
+                                        const std::vector<Shape>& shapes, double lo, double hi) {
+  auto feasible = [&](double m) { return max_feasible_bins(cum_n, rate, kt, m, shapes) == kt; };
+  if (hi < lo || !feasible(lo)) return 0.0;
+  while (lo < hi) {
+    const double mid = std::floor(0.5 * (lo + hi + 1.0));
+    if (feasible(mid)) lo = mid; else hi = mid - 1.0;
+  }
+  return lo;
+}
+
+/**
+ * Selects the partition: the best one over the shapes and the bin counts
+ * between min_bins and max_bins, with at least n_min rows per bin. When that
+ * gives fewer than kt = min(min_bins, u) bins, the minimum bin size yields:
+ * k* is the largest count up to kt that a candidate shape admits at any size;
+ * if it adds bins, the fit is redone with exactly k* bins at the largest
+ * minimum size that admits them. The shape is kept, so it can leave fewer
+ * than min_bins bins; only when it admits no split at all (tied posterior
+ * logits, or a fixed direction against the data) and min_bins >= 2 is the
+ * fit redone with two bins and no shape (shape_dropped). With min_bins = 1
+ * nothing is relaxed.
+ *
+ * @param cum_n,cum_e prefix sums of rows and events over the atoms (size u + 1)
+ * @param n_min minimum number of rows in a bin, an integer in [1, rows]
+ * @param shapes candidate shapes, each with prior probability 1 / shapes.size()
+ * @param order_factor add the Bayes factor of the order restriction; used only
+ *   with the evidence, where it is a ratio of marginal likelihoods
+ * @param bin_penalty cost of each bin beyond the first, in log-score units
+ * @param predictive score bins by leave-one-out prediction, else by evidence
+ * @param se_rule with the predictive score, return the partition with the
+ *   fewest bins whose score is within se_rule standard errors of the best
+ *   (one-standard-error rule; 0 = best)
+ * @param log_prior_k with the evidence, minus the log prior weight of a
+ *   partition with k bins, subtracted from its score (entry k; empty = none)
+ */
+inline Fit fit(const std::vector<double>& cum_n, const std::vector<double>& cum_e,
+               int min_bins, int max_bins, double n_min, double a, double b,
+               const std::vector<Shape>& shapes, bool order_factor,
+               double bin_penalty, bool predictive, double se_rule,
+               const std::vector<double>& log_prior_k = std::vector<double>()) {
+  Fit best = fit_at(cum_n, cum_e, min_bins, max_bins, n_min, a, b, shapes, order_factor,
+                    bin_penalty, predictive, se_rule, log_prior_k);
+  const int u = static_cast<int>(cum_n.size()) - 1;
+  const int kt = std::min(std::min(min_bins, max_bins), u);
+  const int k0 = static_cast<int>(best.ends.size());
+  if (k0 >= kt) return best;
+
+  // Posterior logits of every candidate bin; they do not depend on n_min
+  const size_t w = static_cast<size_t>(u) + 1;
+  std::vector<double> rate(w * w, 0.0);
+  for (int i = 0; i < u; ++i) {
+    for (int j = i + 1; j <= u; ++j) {
+      const double n = cum_n[static_cast<size_t>(j)] - cum_n[static_cast<size_t>(i)];
+      const double e = cum_e[static_cast<size_t>(j)] - cum_e[static_cast<size_t>(i)];
+      rate[static_cast<size_t>(i) * w + static_cast<size_t>(j)] = posterior_logit(n, e, a, b);
+    }
+  }
+  // Scores by bin count keep their length; counts not refitted are NA
+  const size_t len = best.score_by_k.size();
+  auto pad = [len](Fit f) {
+    f.score_by_k.resize(len, NA_REAL);
+    return f;
+  };
+
+  // Most bins the shapes admit at any minimum size (one row per bin)
+  const int k_star = max_feasible_bins(cum_n, rate, kt, 1.0, shapes);
+  if (k_star >= 2) {
+    if (k_star <= k0) return best;  // relaxing the size adds no bin
+    // The first fit had no k_star bins at n_min, so the search is below it
+    const double m = largest_feasible_min_rows(cum_n, rate, k_star, shapes, 1.0, n_min - 1.0);
+    return pad(fit_at(cum_n, cum_e, k_star, k_star, m, a, b, shapes, order_factor,
+                      bin_penalty, predictive, se_rule, log_prior_k));
+  }
+  // No shape admits two bins: two bins without a shape, at the largest size
+  // that admits them (at least 1, since u >= 2 here)
+  const std::vector<Shape> none = {Shape::None};
+  const double m0 = largest_feasible_min_rows(cum_n, rate, 2, none, 1.0, n_min);
+  Fit out = pad(fit_at(cum_n, cum_e, 2, 2, std::max(m0, 1.0), a, b, none, order_factor,
+                       bin_penalty, predictive, se_rule, log_prior_k));
+  out.shape_dropped = true;
+  return out;
+}
+
 // Largest number of atoms whose back-pointer tables stay near 80 MB. A fit
 // with u atoms allocates min(max_bins, u) layers of (u + 1)^2 entries.
 inline int atom_cap(int max_n_prebins, int max_bins, bool unimodal) {
@@ -675,6 +803,57 @@ inline int atom_cap(int max_n_prebins, int max_bins, bool unimodal) {
     --cap;
   }
   return cap;
+}
+
+/**
+ * Atoms of ordered units (distinct values or categories) with row counts d_n:
+ * every unit when there are at most cap of them, otherwise runs of adjacent
+ * units of about sum(d_n) / cap rows. A dominant unit can absorb its
+ * neighbors, so the largest atom of several units is then split where its
+ * rows are best balanced, until there are min_atoms atoms (at most the units).
+ * Returns one past the last unit of each atom.
+ */
+inline std::vector<size_t> group_atoms(const std::vector<double>& d_n, size_t cap,
+                                       size_t min_atoms) {
+  const size_t n_units = d_n.size();
+  std::vector<double> pre(n_units + 1, 0.0);
+  for (size_t i = 0; i < n_units; ++i) pre[i + 1] = pre[i] + d_n[i];
+  std::vector<size_t> ends;
+  if (n_units <= cap) {
+    for (size_t i = 0; i < n_units; ++i) ends.push_back(i + 1);
+    return ends;
+  }
+  const double step = pre[n_units] / static_cast<double>(cap);
+  double next = step;
+  for (size_t i = 0; i < n_units; ++i) {
+    const double run_n = pre[i + 1];
+    if (run_n >= next - 1e-9 || i + 1 == n_units) {
+      ends.push_back(i + 1);
+      while (next <= run_n + 1e-9) next += step;
+    }
+  }
+  min_atoms = std::min(min_atoms, n_units);
+  while (ends.size() < min_atoms) {
+    // Largest atom with at least two units (first on ties)
+    size_t pick = ends.size();
+    double pick_rows = -1.0;
+    for (size_t t = 0; t < ends.size(); ++t) {
+      const size_t from = t == 0 ? 0 : ends[t - 1];
+      const double rows = pre[ends[t]] - pre[from];
+      if (ends[t] - from >= 2 && rows > pick_rows) { pick = t; pick_rows = rows; }
+    }
+    if (pick == ends.size()) break;
+    // Boundary inside the atom with the most even split of its rows
+    const size_t from = pick == 0 ? 0 : ends[pick - 1], to = ends[pick];
+    size_t cut = from + 1;
+    double gap = std::fabs(2.0 * pre[cut] - pre[from] - pre[to]);
+    for (size_t c = from + 2; c < to; ++c) {
+      const double g = std::fabs(2.0 * pre[c] - pre[from] - pre[to]);
+      if (g < gap) { gap = g; cut = c; }
+    }
+    ends.insert(ends.begin() + static_cast<std::ptrdiff_t>(pick), cut);
+  }
+  return ends;
 }
 
 // Minimum rows in a bin; the tolerance absorbs the rounding of cutoff * n.

@@ -506,7 +506,7 @@ test_that("categorical orbe merges rare categories by the evidence", {
   f <- sample(lev, 3000, replace = TRUE, prob = c(rep(0.2475, 4), rep(0.0033, 3)))
   rate <- c(0.05, 0.15, 0.30, 0.50, 0.20, 0.20, 0.20)
   y <- rbinom(3000, 1, rate[match(f, lev)])
-  fit <- ob_categorical_orbe(f, y, bin_cutoff = 0, min_bins = 1)
+  fit <- ob_categorical_orbe(f, y, bin_cutoff = 0, min_bins = 1, criterion = "evidence")
 
   # The four frequent categories are separated; no rare one stands alone
   expect_equal(length(fit$bin), 4)
@@ -735,7 +735,7 @@ test_that("orbe validates the criterion and the evidence is more parsimonious", 
   expect_error(ob_numerical_orbe(x, y, partition_prior = "flat"), "partition_prior")
   expect_error(ob_categorical_orbe(letters[1 + (x > 0)], y, partition_prior = NA), "partition_prior")
   pred <- ob_numerical_orbe(x, y, criterion = "predictive", se_rule = 0)
-  evid <- ob_numerical_orbe(x, y)
+  evid <- ob_numerical_orbe(x, y, criterion = "evidence")
   expect_equal(evid$criterion, "evidence")
   expect_gt(length(pred$bin), length(evid$bin))
   expect_gte(length(pred$bin), 5)
@@ -806,24 +806,30 @@ test_that("se_rule defaults, limits and scope", {
   y <- rbinom(800, 1, plogis(-1.2 + rnorm(8, 0, 0.5)[match(f, lev)]))
   x <- match(f, lev) + 0
 
-  # Defaults: the evidence with the "bins" prior; se_rule = 1 for the
-  # predictive score of both feature types
+  # Defaults: the predictive score with se_rule = 0 and the "bins" prior for
+  # both feature types
   expect_identical(
     ob_categorical_orbe(f, y),
-    ob_categorical_orbe(f, y, criterion = "evidence", partition_prior = "bins")
+    ob_categorical_orbe(f, y, criterion = "predictive", se_rule = 0, partition_prior = "bins")
   )
   expect_identical(
     ob_numerical_orbe(x, y),
-    ob_numerical_orbe(x, y, criterion = "evidence", partition_prior = "bins")
+    ob_numerical_orbe(x, y, criterion = "predictive", se_rule = 0, partition_prior = "bins")
   )
   expect_identical(
     ob_categorical_orbe(f, y, criterion = "predictive"),
-    ob_categorical_orbe(f, y, criterion = "predictive", se_rule = 1)
+    ob_categorical_orbe(f, y, criterion = "predictive", se_rule = 0)
   )
   expect_identical(
     ob_numerical_orbe(x, y, criterion = "predictive"),
-    ob_numerical_orbe(x, y, criterion = "predictive", se_rule = 1)
+    ob_numerical_orbe(x, y, criterion = "predictive", se_rule = 0)
   )
+  expect_identical(ob_numerical_orbe(x, y)$criterion, "predictive")
+  expect_identical(ob_categorical_orbe(f, y)$criterion, "predictive")
+  expect_identical(formals(ob_numerical_orbe)$criterion, "predictive")
+  expect_identical(formals(ob_numerical_orbe)$se_rule, 0)
+  expect_identical(formals(ob_categorical_orbe)$criterion, "predictive")
+  expect_identical(formals(ob_categorical_orbe)$se_rule, 0)
 
   # The number of bins does not increase with the tolerance
   k <- vapply(c(0, 0.5, 1, 2, 1e6), function(r) {
@@ -1030,11 +1036,15 @@ test_that("a feature unrelated to the target gives one bin under the default pri
     x <- rnorm(3000)
     y <- rbinom(3000, 1, 0.03)
     f <- sample(sprintf("L%02d", 1:15), 3000, replace = TRUE)
-    expect_equal(length(ob_numerical_orbe(x, y, min_bins = 1)$bin), 1)
-    expect_equal(length(ob_categorical_orbe(f, y, min_bins = 1, bin_cutoff = 0)$bin), 1)
+    expect_equal(length(ob_numerical_orbe(x, y, min_bins = 1, criterion = "evidence")$bin), 1)
+    expect_equal(length(ob_categorical_orbe(f, y,
+      min_bins = 1, bin_cutoff = 0,
+      criterion = "evidence"
+    )$bin), 1)
     # Every partition equally likely: the same noise is split
     flat <- ob_numerical_orbe(x, y,
-      min_bins = 1, monotonic_trend = "none", partition_prior = "uniform"
+      min_bins = 1, monotonic_trend = "none", criterion = "evidence",
+      partition_prior = "uniform"
     )
     expect_gt(length(flat$bin), 1)
   }
@@ -1045,7 +1055,10 @@ test_that("the prior over partitions subtracts log counts of partitions", {
   set.seed(11)
   x <- sample(1:12, 2000, replace = TRUE)
   y <- rbinom(2000, 1, plogis(-1 + 0.1 * x))
-  args <- list(x, y, min_bins = 1, max_bins = 8, monotonic_trend = "none")
+  args <- list(x, y,
+    min_bins = 1, max_bins = 8, monotonic_trend = "none",
+    criterion = "evidence"
+  )
   bins <- do.call(ob_numerical_orbe, args)
   flat <- do.call(ob_numerical_orbe, c(args, partition_prior = "uniform"))
   expect_equal(flat$log_score_by_bins - bins$log_score_by_bins, orbe_log_prior(12, 8),
@@ -1066,8 +1079,11 @@ test_that("the prior over partitions subtracts log counts of partitions", {
   }
   f <- sprintf("c%02d", sample(60, 6000, replace = TRUE))
   yc <- rbinom(6000, 1, 0.2)
-  bins_c <- ob_categorical_orbe(f, yc, min_bins = 1, bin_cutoff = 0)
-  flat_c <- ob_categorical_orbe(f, yc, min_bins = 1, bin_cutoff = 0, partition_prior = "uniform")
+  bins_c <- ob_categorical_orbe(f, yc, min_bins = 1, bin_cutoff = 0, criterion = "evidence")
+  flat_c <- ob_categorical_orbe(f, yc,
+    min_bins = 1, bin_cutoff = 0, criterion = "evidence",
+    partition_prior = "uniform"
+  )
   d <- flat_c$log_score_by_bins - bins_c$log_score_by_bins
   expect_true(all(is.finite(d)))
   expect_equal(d, log_stirling_cum(60, 10), tolerance = 1e-9)
@@ -1077,8 +1093,11 @@ test_that("the prior over partitions leaves the posterior summaries unchanged", 
   set.seed(12)
   x <- rnorm(1500)
   y <- rbinom(1500, 1, plogis(-1.5 + x))
-  a <- ob_numerical_orbe(x, y, min_bins = 4, max_bins = 4)
-  b <- ob_numerical_orbe(x, y, min_bins = 4, max_bins = 4, partition_prior = "uniform")
+  a <- ob_numerical_orbe(x, y, min_bins = 4, max_bins = 4, criterion = "evidence")
+  b <- ob_numerical_orbe(x, y,
+    min_bins = 4, max_bins = 4, criterion = "evidence",
+    partition_prior = "uniform"
+  )
   expect_identical(a$count, b$count)
   expect_identical(a$woe, b$woe)
   expect_identical(a$woe_lower, b$woe_lower)
@@ -1090,24 +1109,25 @@ test_that("auto_unimodal weighs the four shapes by their prior masses", {
   set.seed(13)
   x <- runif(4000, -2, 2)
   y <- rbinom(4000, 1, plogis(0.5 - 1.5 * x^2))
-  fit <- ob_numerical_orbe(x, y, monotonic_trend = "auto_unimodal")
+  fit <- ob_numerical_orbe(x, y, monotonic_trend = "auto_unimodal", criterion = "evidence")
   expect_equal(fit$monotonic_trend, "peak")
   expect_true(is_peak(fit$woe))
   # Each shape has prior 1/4: the score is the best single-shape score - log 4
   single <- vapply(c("ascending", "descending", "peak", "valley"), function(sh) {
-    ob_numerical_orbe(x, y, monotonic_trend = sh)$log_score
+    ob_numerical_orbe(x, y, monotonic_trend = sh, criterion = "evidence")$log_score
   }, 0)
   expect_equal(fit$log_score, max(single) - log(4), tolerance = 1e-9)
   expect_equal(names(which.max(single)), "peak")
   # "auto" stays monotone
-  expect_true(ob_numerical_orbe(x, y)$monotonic_trend %in% c("ascending", "descending"))
+  expect_true(ob_numerical_orbe(x, y, criterion = "evidence")$monotonic_trend %in%
+    c("ascending", "descending"))
 
   # A monotone relationship keeps a monotone shape: the peak cone has the
   # larger prior mass, 2^(k - 1) / k! against 1 / k!
   y2 <- rbinom(4000, 1, plogis(-1 + 1.2 * x))
-  fit2 <- ob_numerical_orbe(x, y2, monotonic_trend = "auto_unimodal")
+  fit2 <- ob_numerical_orbe(x, y2, monotonic_trend = "auto_unimodal", criterion = "evidence")
   expect_equal(fit2$monotonic_trend, "ascending")
-  expect_equal(fit2$count, ob_numerical_orbe(x, y2)$count)
+  expect_equal(fit2$count, ob_numerical_orbe(x, y2, criterion = "evidence")$count)
 })
 
 test_that("the categorical prior counts the categories above the atom cap", {
@@ -1117,13 +1137,19 @@ test_that("the categorical prior counts the categories above the atom cap", {
     lev <- sprintf("L%03d", 1:200)
     f <- sample(lev, 20000, replace = TRUE)
     y0 <- rbinom(20000, 1, 0.1)
-    null <- ob_categorical_orbe(f, y0, min_bins = 1, bin_cutoff = 0, max_n_prebins = 20)
+    null <- ob_categorical_orbe(f, y0,
+      min_bins = 1, bin_cutoff = 0, max_n_prebins = 20,
+      criterion = "evidence"
+    )
     expect_equal(length(null$bin), 1)
 
     # Two true groups of 100 categories each are recovered
     grp <- rep(0:1, 100)[match(f, lev)]
     y1 <- rbinom(20000, 1, plogis(qlogis(0.1) + 0.8 * (grp - 0.5)))
-    fit <- ob_categorical_orbe(f, y1, min_bins = 1, bin_cutoff = 0, max_n_prebins = 20)
+    fit <- ob_categorical_orbe(f, y1,
+      min_bins = 1, bin_cutoff = 0, max_n_prebins = 20,
+      criterion = "evidence"
+    )
     expect_equal(length(fit$bin), 2)
     members <- strsplit(fit$bin, "%;%", fixed = TRUE)
     hi <- members[[2]]
@@ -1135,10 +1161,230 @@ test_that("the categorical prior counts the categories above the atom cap", {
   set.seed(3)
   f <- sprintf("c%03d", sample(60, 6000, replace = TRUE))
   y <- rbinom(6000, 1, 0.2)
-  bins <- ob_categorical_orbe(f, y, min_bins = 1, bin_cutoff = 0, max_n_prebins = 10)
+  bins <- ob_categorical_orbe(f, y,
+    min_bins = 1, bin_cutoff = 0, max_n_prebins = 10,
+    criterion = "evidence"
+  )
   flat <- ob_categorical_orbe(f, y,
-    min_bins = 1, bin_cutoff = 0, max_n_prebins = 10, partition_prior = "uniform"
+    min_bins = 1, bin_cutoff = 0, max_n_prebins = 10, criterion = "evidence",
+    partition_prior = "uniform"
   )
   d <- flat$log_score_by_bins - bins$log_score_by_bins
   expect_equal(d[1:2], c(0, 59 * log(2)), tolerance = 1e-9)
+})
+
+# ------------------------------------------------------------------------------
+# min_bins: the minimum bin size gives way to the number of bins
+# ------------------------------------------------------------------------------
+
+orbe_trends <- c("auto", "auto_unimodal", "ascending", "descending", "peak", "valley", "none")
+
+# 963 and 37 rows: the rare value holds less than bin_cutoff = 0.05 of the
+# rows and has the lower event rate
+orbe_rare_pair <- function() {
+  x <- rep(c(1, 2), c(963, 37))
+  y <- c(rep(0:1, c(667, 296)), rep(0:1, c(33, 4)))
+  list(x = x, y = y, f = c("A201", "A202")[x])
+}
+
+test_that("two values give two bins when one is below bin_cutoff", {
+  d <- orbe_rare_pair()
+  for (cr in c("predictive", "evidence")) {
+    for (tr in setdiff(orbe_trends, "ascending")) {
+      expect_no_warning(fit <- ob_numerical_orbe(d$x, d$y, criterion = cr, monotonic_trend = tr))
+      expect_identical(fit$count, c(963L, 37L), info = paste(cr, tr))
+      expect_identical(as.numeric(fit$cutpoints), 1, info = paste(cr, tr))
+      expect_true(all(is.finite(c(fit$woe, fit$woe_lower, fit$woe_upper))))
+      expect_gt(fit$woe[1], fit$woe[2])
+    }
+    fit_c <- ob_categorical_orbe(d$f, d$y, criterion = cr)
+    expect_setequal(fit_c$bin, c("A201", "A202"))
+    expect_identical(sort(fit_c$count), c(37L, 963L), info = cr)
+  }
+
+  # Missing values keep their own bin, never merged with the rare value
+  x_na <- c(d$x, rep(NA, 20))
+  f_na <- c(d$f, rep(NA, 20))
+  y_na <- c(d$y, rep(0:1, 10))
+  for (cr in c("predictive", "evidence")) {
+    fit <- ob_numerical_orbe(x_na, y_na, criterion = cr)
+    expect_identical(fit$count, c(963L, 37L, 20L), info = cr)
+    expect_na_bin(fit, is.na(x_na), y_na, info = cr)
+    fit_c <- ob_categorical_orbe(f_na, y_na, criterion = cr)
+    expect_length(fit_c$bin, 3)
+    expect_identical(sort(fit_c$count[-3]), c(37L, 963L), info = cr)
+    expect_na_bin(fit_c, is.na(f_na), y_na, info = cr)
+  }
+})
+
+test_that("a trend against the data gives two bins without a shape and a warning", {
+  # The rates fall from the first value to the second; "ascending" admits no split
+  d <- orbe_rare_pair()
+  for (cr in c("predictive", "evidence")) {
+    for (cut in c(0.05, 0)) {
+      expect_warning(
+        fit <- ob_numerical_orbe(d$x, d$y,
+          criterion = cr, monotonic_trend = "ascending", bin_cutoff = cut
+        ),
+        "admits no split"
+      )
+      expect_identical(fit$count, c(963L, 37L), info = paste(cr, cut))
+      expect_identical(fit$monotonic_trend, "none")
+      expect_equal(fit$order_probability, 1)
+      expect_length(fit$log_score_by_bins, 2)
+    }
+  }
+  # With min_bins = 1 the shape holds and one bin is returned
+  expect_no_warning(fit1 <- ob_numerical_orbe(d$x, d$y, min_bins = 1, monotonic_trend = "ascending"))
+  expect_identical(fit1$count, 1000L)
+})
+
+test_that("obwoe() with orbe gives two bins to a feature with a rare level", {
+  d <- orbe_rare_pair()
+  df <- data.frame(worker = factor(d$f), num = d$x, target = d$y)
+  fit <- suppressWarnings(obwoe(df, target = "target", algorithm = "orbe"))
+  expect_identical(fit$summary$n_bins, c(2L, 2L))
+
+  skip_if_no_german()
+  gc <- german_credit()
+  fit_gc <- suppressWarnings(obwoe(gc, target = "target", algorithm = "orbe"))
+  s <- fit_gc$summary
+  expect_identical(s$n_bins[s$feature == "foreign_worker"], 2L)
+  expect_true(all(s$n_bins >= 2L))
+})
+
+test_that("min_bins lowers the minimum bin size when bin_cutoff leaves no partition", {
+  # Six values of 100 rows with increasing rates: at most one bin holds 90%
+  x <- rep(1:6, each = 100)
+  y <- unlist(lapply(1:6, function(i) rep(0:1, c(100 - 10 * i, 10 * i))))
+  for (cr in c("predictive", "evidence")) {
+    for (tr in setdiff(orbe_trends, "descending")) {
+      fit <- ob_numerical_orbe(x, y, bin_cutoff = 0.9, criterion = cr, monotonic_trend = tr)
+      # The largest minimum size that admits two bins: 300 rows
+      expect_identical(fit$count, c(300L, 300L), info = paste(cr, tr))
+      expect_length(fit$log_score_by_bins, 6)
+    }
+    # The refit stops at min_bins bins, whatever max_bins
+    fit3 <- ob_numerical_orbe(x, y, min_bins = 3, bin_cutoff = 0.9, criterion = cr)
+    expect_identical(fit3$count, c(200L, 200L, 200L), info = cr)
+    expect_true(all(diff(fit3$woe) > 0))
+    expect_length(fit3$log_score_by_bins, 6)
+    expect_true(all(is.finite(fit3$log_score_by_bins[1:3])))
+    expect_true(all(is.na(fit3$log_score_by_bins[4:6])))
+
+    f <- letters[x]
+    fit_c <- ob_categorical_orbe(f, y, min_bins = 3, bin_cutoff = 0.9, criterion = cr)
+    expect_identical(fit_c$count, c(200L, 200L, 200L), info = cr)
+    expect_identical(fit_c$bin, c("a%;%b", "c%;%d", "e%;%f"))
+  }
+
+  # min_bins = 1: nothing is relaxed
+  expect_identical(ob_numerical_orbe(x, y, min_bins = 1, bin_cutoff = 0.9)$count, 600L)
+})
+
+test_that("the shape takes precedence over min_bins above two bins", {
+  # Three values whose rate rises and falls: no monotone partition into three
+  x <- rep(1:3, each = 200)
+  y <- c(rep(0:1, c(180, 20)), rep(0:1, c(100, 100)), rep(0:1, c(150, 50)))
+  for (cr in c("predictive", "evidence")) {
+    expect_no_warning(fit <- ob_numerical_orbe(x, y, min_bins = 3, criterion = cr))
+    expect_length(fit$bin, 2)
+    expect_true(fit$monotonic_trend %in% c("ascending", "descending"))
+    expect_true(strictly_increasing(fit$woe) || strictly_decreasing(fit$woe))
+    # A peak admits the three bins
+    fit_u <- ob_numerical_orbe(x, y, min_bins = 3, criterion = cr, monotonic_trend = "auto_unimodal")
+    expect_identical(fit_u$count, c(200L, 200L, 200L), info = cr)
+    expect_identical(fit_u$monotonic_trend, "peak", info = cr)
+  }
+})
+
+test_that("a dominant value above the atom cap leaves enough atoms for min_bins", {
+  # 30 values of one row, then one value with 970 rows: the equal-frequency
+  # grouping alone makes a single atom
+  x <- c(seq_len(30), rep(100, 970))
+  y <- c(rep(0L, 15), rep(0:1, c(12, 3)), rep(0:1, c(679, 291)))
+  for (cr in c("predictive", "evidence")) {
+    fit <- ob_numerical_orbe(x, y, max_n_prebins = 20, criterion = cr)
+    expect_identical(fit$count, c(30L, 970L), info = cr)
+    expect_identical(as.numeric(fit$cutpoints), 30)
+    # Three atoms; the rates rise across them, so three bins under "auto"
+    fit3 <- ob_numerical_orbe(x, y, min_bins = 3, max_n_prebins = 20, criterion = cr)
+    expect_identical(fit3$count, c(15L, 15L, 970L), info = cr)
+    expect_identical(as.numeric(fit3$cutpoints), c(15, 30))
+    expect_true(strictly_increasing(fit3$woe))
+    # With min_bins = 1 the single atom is kept, so the fit has one bin
+    fit1 <- ob_numerical_orbe(x, y, min_bins = 1, max_n_prebins = 20, criterion = cr)
+    expect_identical(fit1$count, 1000L, info = cr)
+  }
+
+  # Categorical: 30 categories of one row and no event come first in the
+  # rate order, then a dominant category
+  f <- c(sprintf("r%02d", 1:30), rep("big", 970))
+  yc <- c(rep(0L, 30), rep(0:1, c(679, 291)))
+  for (cr in c("predictive", "evidence")) {
+    fit_c <- ob_categorical_orbe(f, yc, max_n_prebins = 20, criterion = cr)
+    expect_identical(fit_c$bin[2], "big")
+    expect_identical(fit_c$count, c(30L, 970L), info = cr)
+    fit_c3 <- ob_categorical_orbe(f, yc, min_bins = 3, max_n_prebins = 20, criterion = cr)
+    expect_identical(sort(fit_c3$count), c(15L, 15L, 970L), info = cr)
+    expect_true("big" %in% fit_c3$bin)
+  }
+})
+
+test_that("equal posterior rates give two bins without a shape", {
+  # Two values with the same counts: no strict shape separates them
+  x <- rep(1:2, each = 500)
+  y <- rep(rep(0:1, c(450, 50)), 2)
+  for (cr in c("predictive", "evidence")) {
+    for (tr in orbe_trends) {
+      if (tr == "none") {
+        expect_no_warning(fit <- ob_numerical_orbe(x, y, criterion = cr, monotonic_trend = tr))
+      } else {
+        expect_warning(
+          fit <- ob_numerical_orbe(x, y, criterion = cr, monotonic_trend = tr),
+          "admits no split"
+        )
+      }
+      expect_identical(fit$count, c(500L, 500L), info = paste(cr, tr))
+      expect_identical(fit$monotonic_trend, "none", info = paste(cr, tr))
+      expect_equal(fit$woe[1], fit$woe[2])
+    }
+    fit_c <- ob_categorical_orbe(c("a", "b")[x], y, criterion = cr)
+    expect_identical(fit_c$count, c(500L, 500L), info = cr)
+  }
+})
+
+test_that("min_bins = 1 still returns a single bin", {
+  set.seed(1202)
+  x <- rnorm(3000)
+  y <- rbinom(3000, 1, 0.2)
+  f <- sample(letters[1:6], 3000, replace = TRUE)
+  expect_length(ob_numerical_orbe(x, y, min_bins = 1, criterion = "evidence")$bin, 1)
+  expect_length(ob_categorical_orbe(f, y, min_bins = 1, criterion = "evidence")$bin, 1)
+  expect_length(ob_categorical_orbe(f, y,
+    min_bins = 1, criterion = "predictive", se_rule = 1e6
+  )$bin, 1)
+
+  # A rare value below bin_cutoff joins the other one
+  d <- orbe_rare_pair()
+  expect_identical(ob_numerical_orbe(d$x, d$y, min_bins = 1)$count, 1000L)
+  expect_identical(ob_categorical_orbe(d$f, d$y, min_bins = 1)$count, 1000L)
+})
+
+test_that("infinite values and tiny samples meet min_bins", {
+  # -Inf joins the smallest finite value; +Inf is a value of its own
+  x <- c(-Inf, rep(1, 40), rep(2, 950), rep(Inf, 9))
+  y <- c(1L, rep(0:1, c(30, 10)), rep(0:1, c(700, 250)), rep(0:1, c(3, 6)))
+  fit <- ob_numerical_orbe(x, y)
+  expect_gte(length(fit$bin), 2)
+  expect_equal(sum(fit$count), 1000)
+  expect_true(all(is.finite(fit$cutpoints)))
+  # -Inf and one finite value form a single atom: one bin
+  expect_identical(ob_numerical_orbe(c(-Inf, 1, 1, 1), c(1L, 0L, 1L, 0L))$count, 4L)
+
+  # Three rows, two values
+  fit_small <- ob_numerical_orbe(c(1, 1, 2), c(0L, 1L, 1L))
+  expect_identical(fit_small$count, c(2L, 1L))
+  fit_small_c <- ob_categorical_orbe(c("a", "a", "b"), c(0L, 1L, 1L))
+  expect_identical(sort(fit_small_c$count), c(1L, 2L))
 })

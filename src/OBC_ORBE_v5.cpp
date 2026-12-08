@@ -60,8 +60,8 @@ Rcpp::List optimal_binning_categorical_orbe(
     double prior_strength = 1.0,
     double credible_level = 0.95,
     double bin_penalty = 0.0,
-    std::string criterion = "evidence",
-    double se_rule = 1.0,
+    std::string criterion = "predictive",
+    double se_rule = 0.0,
     std::string partition_prior = "bins") {
 
   try {
@@ -162,27 +162,20 @@ Rcpp::List optimal_binning_categorical_orbe(
 
     // ---- Atoms: categories, grouped by frequency above the cap ------------
     const size_t cap = static_cast<size_t>(orbe::atom_cap(max_n_prebins, max_bins, false));
-    std::vector<size_t> atom_end;  // one past the last level of each atom
+    // Enough atoms for min_bins bins, within the cap
+    const size_t min_atoms = std::min(static_cast<size_t>(min_bins), cap);
+    std::vector<double> lv_n(n_levels);
+    for (size_t i = 0; i < n_levels; ++i) lv_n[i] = levels[i].n;
+    // One past the last level of each atom
+    const std::vector<size_t> atom_end = orbe::group_atoms(lv_n, cap, min_atoms);
     std::vector<double> cum_n(1, 0.0), cum_e(1, 0.0);
-    if (n_levels <= cap) {
-      for (size_t i = 0; i < n_levels; ++i) {
-        atom_end.push_back(i + 1);
-        cum_n.push_back(cum_n.back() + levels[i].n);
-        cum_e.push_back(cum_e.back() + levels[i].e);
-      }
-    } else {
-      const double step = tot_n / static_cast<double>(cap);
-      double next = step, run_n = 0.0, run_e = 0.0;
-      for (size_t i = 0; i < n_levels; ++i) {
-        run_n += levels[i].n;
-        run_e += levels[i].e;
-        if (run_n >= next - 1e-9 || i + 1 == n_levels) {
-          atom_end.push_back(i + 1);
-          cum_n.push_back(run_n);
-          cum_e.push_back(run_e);
-          while (next <= run_n + 1e-9) next += step;
-        }
-      }
+    size_t from = 0;
+    for (size_t end : atom_end) {
+      double run_n = cum_n.back(), run_e = cum_e.back();
+      for (size_t i = from; i < end; ++i) { run_n += levels[i].n; run_e += levels[i].e; }
+      cum_n.push_back(run_n);
+      cum_e.push_back(run_e);
+      from = end;
     }
     const int u = static_cast<int>(atom_end.size());
 

@@ -1,6 +1,7 @@
 # Partitions and engine outputs must match the reference values produced by
-# OptimalBinningWoE 1.15.0 (built by fixtures/make-fixtures.R). The reporting
-# layer of obwoe() may recompute WoE and IV, but never the partition.
+# OptimalBinningWoE 1.15.0, and by this version for ORBE (built by
+# fixtures/make-fixtures.R). The reporting layer of obwoe() may recompute WoE
+# and IV, but never the partition.
 # Counts, labels and level sets must be identical; doubles are compared to a
 # relative 1e-12, since math libraries differ in the last bits across platforms.
 fixture_tol <- 1e-12
