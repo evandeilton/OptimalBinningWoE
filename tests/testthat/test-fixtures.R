@@ -1,6 +1,22 @@
 # Partitions and engine outputs must match the reference values produced by
 # OptimalBinningWoE 1.15.0 (built by fixtures/make-fixtures.R). The reporting
 # layer of obwoe() may recompute WoE and IV, but never the partition.
+# Counts, labels and level sets must be identical; doubles are compared to a
+# relative 1e-12, since math libraries differ in the last bits across platforms.
+fixture_tol <- 1e-12
+
+# Engine output against its reference: the same names and types, identical
+# integer, logical and character fields, doubles to fixture_tol.
+expect_fixture_equal <- function(out, ref, info = NULL) {
+  expect_identical(names(out), names(ref), info = info)
+  for (k in names(ref)) {
+    if (is.double(ref[[k]]) && is.double(out[[k]])) {
+      expect_equal(out[[k]], ref[[k]], tolerance = fixture_tol, info = paste(info, k))
+    } else {
+      expect_identical(out[[k]], ref[[k]], info = paste(info, k))
+    }
+  }
+}
 
 fixture_path <- function(name) testthat::test_path("fixtures", name)
 
@@ -38,9 +54,15 @@ check_partitions <- function(df, reference) {
       ))
       res <- fit$results[[f]]
       expect_false(isTRUE(res$error), info = paste(a, f))
-      expect_identical(fixture_partition(res, is_num), reference[[a]][[f]],
-        info = paste(a, f)
-      )
+      if (is_num) {
+        expect_equal(fixture_partition(res, is_num), reference[[a]][[f]],
+          tolerance = fixture_tol, info = paste(a, f)
+        )
+      } else {
+        expect_identical(fixture_partition(res, is_num), reference[[a]][[f]],
+          info = paste(a, f)
+        )
+      }
     }
   }
 }
@@ -69,7 +91,7 @@ test_that("exported engine functions return the reference output", {
       args <- list(feature = gc[[f]], target = gc$bad)
       if (grepl("dmiv", fn)) args$bin_method <- "woe1"
       out <- suppressWarnings(do.call(fn, args))
-      expect_identical(out, ref[[fn]][[f]], info = paste(fn, f))
+      expect_fixture_equal(out, ref[[fn]][[f]], info = paste(fn, f))
     }
   }
 })
@@ -79,8 +101,8 @@ test_that("ORBE engine output is unchanged", {
   skip_if_no_german()
   gc <- fixture_german()
   ref <- readRDS(fixture_path("engines-1.15.0.rds"))
-  expect_identical(ob_numerical_orbe(gc$duration, gc$bad),
-                   ref$ob_numerical_orbe$duration)
-  expect_identical(ob_categorical_orbe(gc$purpose, gc$bad),
-                   ref$ob_categorical_orbe$purpose)
+  expect_fixture_equal(ob_numerical_orbe(gc$duration, gc$bad),
+                       ref$ob_numerical_orbe$duration)
+  expect_fixture_equal(ob_categorical_orbe(gc$purpose, gc$bad),
+                       ref$ob_categorical_orbe$purpose)
 })

@@ -348,7 +348,9 @@ sql_read_tolerance <- function() {
   set.seed(20260825)
   probe <- c(
     rnorm(200), 0.43675438268898403, -0.16634225323308749,
-    0.73219048278227306, -0.36497312083599037
+    0.73219048278227306, -0.36497312083599037,
+    # Large exponents expose a parser without extended precision.
+    3.8377751679319571e147, -2.8409145798825822e186, 6.9505266336652910e110
   )
   if (all(as.numeric(sprintf("%.17g", probe)) == probe)) 0 else 1e-14
 }

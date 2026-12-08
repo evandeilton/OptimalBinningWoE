@@ -805,7 +805,8 @@ test_that("DuckDB reads every cut point and WoE literal as the fitted double", {
   cp <- m$results$x$cutpoints
   # A training value equal to a cut point whose 17-digit decimal DuckDB would
   # read as DECIMAL and round to the next double.
-  hit <- which(cp == 0.22500109602697194)
+  # Matched on the printed digits: parsing the constant is inexact on some platforms.
+  hit <- which(sprintf("%.17g", cp) == "0.22500109602697194")
   expect_length(hit, 1L)
   expect_true(cp[hit] %in% x)
   nd <- data.frame(x = c(cp, x))
