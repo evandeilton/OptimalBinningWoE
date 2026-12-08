@@ -482,6 +482,208 @@
 }
 
 
+#' @title Internal: Stratified Fold Assignment
+#'
+#' @description
+#' Assigns each row to one of \code{k} folds, separately within the events
+#' and the non-events, so every fold holds \code{floor} or \code{ceiling} of
+#' \eqn{n_c / k} rows of each class \eqn{c}.
+#'
+#' @param y Integer 0/1 vector.
+#' @param k Number of folds.
+#'
+#' @return Integer vector of fold ids in \code{1:k}.
+#'
+#' @keywords internal
+#' @noRd
+.ob_strat_folds <- function(y, k) {
+  folds <- integer(length(y))
+  for (cl in c(0L, 1L)) {
+    idx <- which(y == cl)
+    ids <- rep_len(seq_len(k), length(idx))
+    # Index the permutation explicitly: sample() of one number draws from 1:n.
+    folds[idx] <- ids[sample.int(length(ids))]
+  }
+  folds
+}
+
+
+#' @title Internal: Evaluate an Expression Under a Local Seed
+#'
+#' @description
+#' Runs \code{code} after \code{set.seed(seed)} and restores the caller's
+#' random number generator state on exit. With \code{seed = NULL} the code
+#' draws from the session stream.
+#'
+#' @keywords internal
+#' @noRd
+.ob_with_seed <- function(seed, code) {
+  if (is.null(seed)) {
+    return(force(code))
+  }
+  genv <- globalenv()
+  had <- exists(".Random.seed", envir = genv, inherits = FALSE)
+  old <- if (had) get(".Random.seed", envir = genv, inherits = FALSE)
+  on.exit({
+    if (had) {
+      assign(".Random.seed", old, envir = genv)
+    } else if (exists(".Random.seed", envir = genv, inherits = FALSE)) {
+      rm(".Random.seed", envir = genv)
+    }
+  }, add = TRUE)
+  set.seed(seed)
+  force(code)
+}
+
+
+#' @title Internal: Held-Out IV of One Feature in One Fold
+#'
+#' @description
+#' Section-2 IV of the held-out rows with the training-fold WoE:
+#' \eqn{\sum_j (p_j - q_j) w_j}, where \eqn{w_j} is the WoE of training bin
+#' \eqn{j} and \eqn{p_j}, \eqn{q_j} are the held-out event and non-event
+#' shares of bin \eqn{j}, smoothed with \code{a}. Held-out rows that fall in
+#' no training bin form one extra cell with WoE 0.
+#'
+#' @param idx Training-bin index of each held-out row (\code{NA}: no bin).
+#' @param y Held-out 0/1 target.
+#' @param woe Training WoE per bin.
+#' @param a The \code{woe_smoothing} constant.
+#'
+#' @return A number, \code{NA} when undefined.
+#'
+#' @keywords internal
+#' @noRd
+.ob_heldout_iv <- function(idx, y, woe, a) {
+  J <- length(woe)
+  if (anyNA(idx)) {
+    idx[is.na(idx)] <- J + 1L
+    woe <- c(woe, 0)
+    J <- J + 1L
+  }
+  b <- tabulate(idx[y == 1L], nbins = J)
+  g <- tabulate(idx[y == 0L], nbins = J)
+  den_b <- sum(b) + a * J
+  den_g <- sum(g) + a * J
+  if (den_b <= 0 || den_g <= 0) {
+    return(NA_real_)
+  }
+  p <- (b + a) / den_b
+  q <- (g + a) / den_g
+  sum((p - q) * woe)
+}
+
+
+#' @title Internal: Out-of-Fold Information Value
+#'
+#' @description
+#' Refits the binning of \code{features} on \code{k - 1} folds with the
+#' settings stored in \code{obj}, maps the held-out fold with
+#' \code{\link{obwoe_apply}} and computes \code{.ob_heldout_iv()} per fold.
+#'
+#' @param obj An \code{"obwoe"} object with a binary target.
+#' @param data The data the IV is estimated on.
+#' @param features Features to evaluate.
+#' @param k Number of folds.
+#'
+#' @return A list with \code{iv_oof} and \code{n_folds} (named by feature),
+#'   \code{folds} (fold id of each row of \code{data}), \code{fold_iv}
+#'   (features x folds matrix) and \code{fold_errors} (error message of each
+#'   fold whose refit stopped, named by fold).
+#'
+#' @keywords internal
+#' @noRd
+.ob_iv_oof <- function(obj, data, features, k) {
+  target <- obj$target
+  y <- .ob_encode_event(data[[target]], target, obj$event_level,
+    obj$target_levels,
+    sample = "data"
+  )
+  if (anyNA(y)) {
+    stop(sprintf(
+      "The target '%s' in 'data' has %d missing value(s).", target, sum(is.na(y))
+    ), call. = FALSE)
+  }
+  n_min <- min(sum(y == 1L), sum(y == 0L))
+  if (k > n_min) {
+    stop(sprintf(
+      paste0(
+        "'iv_folds' (%d) exceeds the number of rows of the minority class ",
+        "(%d); every fold needs events and non-events."
+      ),
+      k, n_min
+    ), call. = FALSE)
+  }
+
+  a <- .ob_control_value(obj$control, "woe_smoothing")
+  # Per-feature special codes of features left out (failed in the full fit)
+  # would make every refit stop.
+  ctrl <- obj$control
+  sv <- .ob_control_value(ctrl, "special_values")
+  if (is.list(ctrl) && is.list(sv)) {
+    ctrl$special_values <- sv[intersect(names(sv), features)]
+  }
+  folds <- .ob_strat_folds(y, k)
+  fold_iv <- matrix(NA_real_,
+    nrow = length(features), ncol = k,
+    dimnames = list(features, paste0("fold", seq_len(k)))
+  )
+  x <- data[, features, drop = FALSE]
+  fold_errors <- character(0)
+  quiet <- function(expr) {
+    withCallingHandlers(expr,
+      warning = function(w) invokeRestart("muffleWarning"),
+      message = function(m) invokeRestart("muffleMessage")
+    )
+  }
+
+  for (i in seq_len(k)) {
+    tr <- folds != i
+    train <- x[tr, , drop = FALSE]
+    # The event is coded 1, so the refit needs no event level.
+    train[[target]] <- y[tr]
+    fit <- tryCatch(
+      quiet(obwoe(train,
+        target = target, feature = features,
+        min_bins = obj$min_bins, max_bins = obj$max_bins,
+        algorithm = obj$algorithm, control = ctrl,
+        algorithm_args = if (is.null(obj$algorithm_args)) list() else obj$algorithm_args
+      )),
+      error = function(e) e
+    )
+    if (inherits(fit, "error")) {
+      fold_errors[as.character(i)] <- conditionMessage(fit)
+      next
+    }
+    ok <- features[vapply(features, function(f) {
+      is.null(fit$results[[f]]$error)
+    }, logical(1))]
+    if (length(ok) == 0L) next
+    # Held-out rows are mapped as obwoe_apply() maps new data.
+    applied <- quiet(obwoe_apply(x[!tr, ok, drop = FALSE],
+      .ob_subset_binning(fit, ok),
+      keep_original = FALSE
+    ))
+    y_te <- y[!tr]
+    for (f in ok) {
+      res <- fit$results[[f]]
+      idx <- match(applied[[paste0(f, "_bin")]], as.character(res$bin))
+      fold_iv[f, i] <- .ob_heldout_iv(idx, y_te, as.numeric(res$woe), a)
+    }
+  }
+
+  n_folds <- rowSums(!is.na(fold_iv))
+  iv_oof <- ifelse(n_folds > 0L,
+    rowSums(fold_iv, na.rm = TRUE) / pmax(n_folds, 1L), NA_real_
+  )
+  list(
+    iv_oof = stats::setNames(as.numeric(iv_oof), features),
+    n_folds = stats::setNames(as.integer(n_folds), features),
+    folds = folds, fold_iv = fold_iv, fold_errors = fold_errors
+  )
+}
+
+
 #' @title Automated Variable Selection for Weight of Evidence Scorecards
 #'
 #' @description
@@ -506,10 +708,11 @@
 #'       feature-level verdict.}
 #'   }
 #' @param iv_min Numeric. Minimum admissible total Information Value
-#'   (inclusive). Default \code{0.02}, the \emph{Unpredictive}/\emph{Weak}
-#'   boundary.
+#'   (inclusive), in-sample or out-of-fold as chosen by \code{iv_use}.
+#'   Default \code{0.02}, the \emph{Unpredictive}/\emph{Weak} boundary. A
+#'   missing IV fails this rule.
 #' @param iv_max Numeric. Exclusive upper bound on the total Information
-#'   Value. Default \code{0.50}, the \emph{Suspicious} threshold: variables at
+#'   Value chosen by \code{iv_use}. Default \code{0.50}, the \emph{Suspicious} threshold: variables at
 #'   or above it are rejected because such strength usually signals target
 #'   leakage rather than genuine signal. Use \code{Inf} to disable.
 #' @param require_monotonic Character string selecting where the ordering
@@ -552,6 +755,24 @@
 #'   categorical bin label. Default \code{"\%;\%"}, matching
 #'   \code{\link{control.obwoe}}. When the argument is not supplied, the
 #'   separator recorded in \code{obj} (the one it was fitted with) is used.
+#' @param data A \code{data.frame} holding the target and the binned features,
+#'   normally the data \code{obj} was fitted on. Required when
+#'   \code{iv_folds} is set; not used otherwise.
+#' @param iv_folds \code{NULL} (default) or a whole number \eqn{k \ge 2}. When
+#'   set, the out-of-fold IV of every feature is computed by \eqn{k}-fold
+#'   cross-validation on \code{data} and reported as \code{iv_oof} (see
+#'   "Out-of-fold Information Value" in Details). \eqn{k} may not exceed the
+#'   number of rows of the minority class.
+#' @param iv_use Which IV \code{iv_min}, \code{iv_max}, the \code{"iv"}
+#'   ranking of \code{sort_by} and the \code{quality} tiers use:
+#'   \code{"in_sample"} (default, \code{total_iv}) or \code{"oof"}
+#'   (\code{iv_oof}, requires \code{iv_folds}). \code{iv_class} always
+#'   grades \code{total_iv}.
+#' @param seed \code{NULL} (default) or a whole number. When supplied, the folds are
+#'   drawn after \code{set.seed(seed)} and the session's random number
+#'   generator state is restored afterwards, so the result is reproducible and
+#'   the caller's random stream is unchanged. With \code{NULL} the folds are
+#'   drawn from the session's random stream.
 #'
 #' @return A tibble (class \code{"tbl_df"}, which inherits from
 #'   \code{data.frame}), whether or not \pkg{data.table} is installed.
@@ -566,7 +787,12 @@
 #'     \code{n_bins} \tab Number of optimised bins \cr
 #'     \code{n_obs}, \code{n_pos}, \code{n_neg} \tab Population and class counts \cr
 #'     \code{event_rate} \tab Overall event rate \cr
-#'     \code{total_iv} \tab Total Information Value, as fitted \cr
+#'     \code{total_iv} \tab Total Information Value, as fitted (in-sample) \cr
+#'     \code{iv_oof} \tab Out-of-fold Information Value; present only when
+#'       \code{iv_folds} is set \cr
+#'     \code{iv_oof_folds} \tab Number of folds averaged into \code{iv_oof}
+#'       (folds where the binning of the feature failed are left out); present
+#'       only when \code{iv_folds} is set \cr
 #'     \code{iv_class} \tab Siddiqi strength band; \code{"Undefined"} when
 #'       the IV is \code{NA} (\code{woe_smoothing = 0} with a bin lacking
 #'       events or non-events), \code{"Error"} when the binning failed \cr
@@ -616,7 +842,8 @@
 #'       \code{ks}), renamed so that \code{ks} keeps its feature-level meaning
 #'   }
 #'
-#'   The feature-level verdict (\code{iv_class}, \code{ks}, \code{gini},
+#'   The feature-level verdict (\code{iv_oof} and \code{iv_oof_folds} when
+#'   computed, \code{iv_class}, \code{ks}, \code{gini},
 #'   \code{auc}, the monotonicity flags, \code{quality}, \code{selected},
 #'   \code{reason}, \code{reason_desc}, \code{rank}) is repeated on every bin
 #'   row. Variables whose binning failed have no bins and appear as a single
@@ -649,7 +876,46 @@
 #' The IV is computed on the data the binning was fitted on. It grows with
 #' the number of bins and, for categorical variables, with the number of
 #' levels, so a fine partition or a high-cardinality variable can rank high
-#' on in-sample IV alone; confirm a selection on held-out data.
+#' on in-sample IV alone; in-sample IV overstates the predictive value of a
+#' binning. \code{iv_oof} (argument \code{iv_folds}) is the held-out
+#' estimate.
+#' }
+#'
+#' \subsection{Out-of-fold Information Value}{
+#'
+#' With \code{iv_folds = k}, the rows of \code{data} are split into \eqn{k}
+#' folds stratified by the target. For each fold \eqn{f}, the binning of every
+#' feature is refitted on the other \eqn{k - 1} folds with the settings stored
+#' in \code{obj} (algorithm, \code{min_bins}, \code{max_bins},
+#' \code{control} including \code{woe_smoothing}, \code{min_level_count} and
+#' \code{special_values}, \code{algorithm_args}, and the event level). The
+#' held-out rows are mapped to the training bins by the rules of
+#' \code{\link{obwoe_apply}}: missing values to the missing-value bin, special
+#' codes to their bins, pooled and unseen categories to the \code{"(other)"}
+#' bin. Held-out rows in no training bin (a missing value or an unseen
+#' category the training fold has no bin for) form one extra cell with WoE 0,
+#' the value \code{\link{obwoe_apply}} gives them by default. With
+#' \eqn{w_j^{train}} the training-fold WoE of bin \eqn{j}, \eqn{b_j} and
+#' \eqn{g_j} the held-out event and non-event counts of cell \eqn{j},
+#' \eqn{B} and \eqn{G} their totals, \eqn{J} the number of cells and
+#' \eqn{a} = \code{woe_smoothing},
+#'
+#' \deqn{IV_f = \sum_{j=1}^{J} (p_j - q_j)\, w_j^{train}, \qquad
+#'   p_j = \frac{b_j + a}{B + a J}, \quad q_j = \frac{g_j + a}{G + a J}}
+#'
+#' and \code{iv_oof} is the mean of \eqn{IV_f} over the folds. A binning
+#' that carries no signal gives \code{iv_oof} near zero or negative however
+#' large its in-sample IV, because the held-out shares do not follow the
+#' training WoE. Since the binning is refitted in each fold, \code{iv_oof}
+#' evaluates the binning procedure rather than the single partition in
+#' \code{obj}, and can exceed \code{total_iv} when the fit on all rows found
+#' a weaker partition than the fold fits. A fold where the binning of a
+#' feature fails is left out of that feature's mean, with a warning that
+#' quotes the error of any refit that stopped;
+#' warnings and messages of the refits themselves are not repeated. The fold
+#' assignment and the per-fold values are stored in the
+#' \code{"obwoe_criteria"} attribute (\code{fold_id}, the fold of each row
+#' of \code{data}, and \code{iv_oof_by_fold}, a features by folds matrix).
 #' }
 #'
 #' \subsection{Guaranteed ordering}{
@@ -785,6 +1051,12 @@
 #' det <- obwoe_select(model, detail = "full")
 #' head(det[, c("feature", "bin", "count", "pos_rate", "woe", "iv", "selected")])
 #'
+#' # Screen on the out-of-fold IV (5 folds) instead of the in-sample IV
+#' oof <- obwoe_select(model,
+#'   data = df, iv_folds = 5, iv_use = "oof", seed = 1
+#' )
+#' oof[, c("feature", "total_iv", "iv_oof", "selected")]
+#'
 #' # Stricter policy: monotonic everywhere, 5% minimum bin, top 10 by KS
 #' strict <- obwoe_select(model,
 #'   require_monotonic = "all", monotonicity = "strict",
@@ -807,11 +1079,16 @@ obwoe_select <- function(obj,
                          top_n = NULL,
                          sort_by = c("iv", "ks", "gini", "auc", "feature", "none"),
                          decreasing = TRUE,
-                         bin_separator = "%;%") {
+                         bin_separator = "%;%",
+                         data = NULL,
+                         iv_folds = NULL,
+                         iv_use = c("in_sample", "oof"),
+                         seed = NULL) {
   detail <- match.arg(detail)
   require_monotonic <- match.arg(require_monotonic)
   monotonicity <- match.arg(monotonicity)
   sort_by <- match.arg(sort_by)
+  iv_use <- match.arg(iv_use)
 
   # ------------------------------------------------------------------------ #
   # 1. Validation
@@ -853,6 +1130,35 @@ obwoe_select <- function(obj,
     }
   }
 
+  if (!is.null(iv_folds)) {
+    if (!is.numeric(iv_folds) || length(iv_folds) != 1L ||
+      !is.finite(iv_folds) || iv_folds != round(iv_folds) || iv_folds < 2 ||
+      iv_folds > .Machine$integer.max) {
+      stop(paste(
+        "'iv_folds' must be NULL or a single whole number >= 2, at most the",
+        "number of rows of the minority class."
+      ))
+    }
+    iv_folds <- as.integer(iv_folds)
+    if (is.null(data)) {
+      stop(
+        "'data' is required when 'iv_folds' is set: the out-of-fold IV ",
+        "refits the binning on folds of the data."
+      )
+    }
+    if (!is.data.frame(data)) {
+      stop("'data' must be a data.frame.")
+    }
+  }
+  if (identical(iv_use, "oof") && is.null(iv_folds)) {
+    stop("iv_use = \"oof\" requires 'iv_folds'.")
+  }
+  if (!is.null(seed) &&
+    (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
+      seed != round(seed) || abs(seed) > .Machine$integer.max)) {
+    stop("'seed' must be NULL or a single whole number.")
+  }
+
   # Unless the caller chose one, report grouped categories split on the
   # separator the model was actually fitted with.
   if (missing(bin_separator)) {
@@ -869,6 +1175,23 @@ obwoe_select <- function(obj,
   features <- names(obj$results)
   if (length(features) == 0L) {
     stop("'obj' contains no binning results.")
+  }
+
+  if (!is.null(iv_folds)) {
+    need <- c("min_bins", "max_bins", "algorithm", "event_level", "target_levels")
+    if (!all(vapply(need, function(nm) !is.null(obj[[nm]]), logical(1)))) {
+      stop(
+        "'obj' does not record the settings it was fitted with; refit it ",
+        "with obwoe() to compute the out-of-fold IV."
+      )
+    }
+    absent <- setdiff(c(obj$target, features), names(data))
+    if (length(absent) > 0L) {
+      stop(sprintf(
+        "Column(s) of the fitted binning not found in 'data': %s",
+        paste(absent, collapse = ", ")
+      ))
+    }
   }
 
   # ------------------------------------------------------------------------ #
@@ -893,13 +1216,54 @@ obwoe_select <- function(obj,
     field
   ))
 
+  # Out-of-fold IV beside total_iv, for the features binned in obj.
+  oof <- NULL
+  if (!is.null(iv_folds)) {
+    fit_ok <- summ$feature[!summ$error]
+    oof <- .ob_with_seed(seed, .ob_iv_oof(obj, data, fit_ok, iv_folds))
+    iv_oof <- rep(NA_real_, nrow(summ))
+    oof_n <- rep(0L, nrow(summ))
+    hit <- match(fit_ok, summ$feature)
+    iv_oof[hit] <- oof$iv_oof[fit_ok]
+    oof_n[hit] <- oof$n_folds[fit_ok]
+    at <- match("total_iv", names(summ))
+    summ <- .ob_new_df(c(
+      as.list(summ)[seq_len(at)],
+      list(iv_oof = iv_oof, iv_oof_folds = oof_n),
+      as.list(summ)[-seq_len(at)]
+    ))
+    short <- fit_ok[oof$n_folds[fit_ok] < iv_folds]
+    if (length(short) > 0L) {
+      why <- if (length(oof$fold_errors) > 0L) {
+        paste0(" ", paste(sprintf(
+          "Fold %s stopped: %s", names(oof$fold_errors),
+          sub("\\.+$", "", oof$fold_errors)
+        ), collapse = ". "), ".")
+      } else {
+        ""
+      }
+      warning(sprintf(
+        paste0(
+          "Out-of-fold IV: the binning failed in some of the %d folds for: ",
+          "%s. iv_oof averages the folds where it succeeded (iv_oof_folds).%s"
+        ),
+        iv_folds,
+        paste(sprintf("%s (%d)", short, iv_folds - oof$n_folds[short]),
+          collapse = ", "
+        ),
+        why
+      ), call. = FALSE)
+    }
+  }
+
   # ------------------------------------------------------------------------ #
   # 3. Rule evaluation (fully vectorised across features)
   # ------------------------------------------------------------------------ #
   n <- nrow(summ)
 
   fail_error <- summ$error
-  iv <- summ$total_iv
+  # The IV the thresholds apply to: in-sample or out-of-fold.
+  iv <- if (identical(iv_use, "oof")) summ$iv_oof else summ$total_iv
 
   fail_iv_low <- !fail_error & (is.na(iv) | iv < iv_min)
   fail_iv_high <- !fail_error & !is.na(iv) & iv >= iv_max
@@ -936,12 +1300,17 @@ obwoe_select <- function(obj,
     DEGENERATE_BIN = fail_degenerate
   )
 
+  iv_name <- if (identical(iv_use, "oof")) {
+    "Out-of-fold Information Value"
+  } else {
+    "Information Value"
+  }
   rule_desc <- c(
     BINNING_ERROR = "binning algorithm failed for this variable",
-    IV_BELOW_MIN = sprintf("Information Value below the %.4g minimum", iv_min),
+    IV_BELOW_MIN = sprintf("%s below the %.4g minimum", iv_name, iv_min),
     IV_SUSPICIOUS = sprintf(
-      "Information Value at or above %.4g (suspicious: possible target leakage)",
-      iv_max
+      "%s at or above %.4g (suspicious: possible target leakage)",
+      iv_name, iv_max
     ),
     NOT_MONOTONIC = sprintf(
       "event rate is not %s monotonic across the optimised bins",
@@ -967,7 +1336,7 @@ obwoe_select <- function(obj,
   # 4. Ranking and optional top_n cut
   # ------------------------------------------------------------------------ #
   rank_col <- switch(sort_by,
-    "iv" = summ$total_iv,
+    "iv" = iv,
     "ks" = summ$ks,
     "gini" = summ$gini,
     "auc" = summ$auc,
@@ -1063,8 +1432,13 @@ obwoe_select <- function(obj,
     min_bins = min_bins, max_bins = max_bins,
     min_bin_pct = min_bin_pct, allow_degenerate = allow_degenerate,
     top_n = top_n, sort_by = sort_by,
+    iv_folds = iv_folds, iv_use = iv_use, seed = seed,
     n_features = n, n_selected = sum(selected)
   )
+  if (!is.null(oof)) {
+    criteria$fold_id <- oof$folds
+    criteria$iv_oof_by_fold <- oof$fold_iv
+  }
 
   # ------------------------------------------------------------------------ #
   # 8. Optional bin-level expansion
@@ -1090,6 +1464,7 @@ obwoe_select <- function(obj,
   # Feature-level verdict columns attached to every bin. 'total_iv' is not
   # repeated here: the gains table already carries it with the same value.
   verdict_cols <- c(
+    if (!is.null(oof)) c("iv_oof", "iv_oof_folds"),
     "iv_class", "ks", "gini", "auc",
     "monotonic", "monotonic_strict", "monotonic_direction",
     "quality", "selected", "reason", "reason_desc", "rank"

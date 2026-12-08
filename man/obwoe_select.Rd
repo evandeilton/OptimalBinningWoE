@@ -18,7 +18,11 @@ obwoe_select(
   top_n = NULL,
   sort_by = c("iv", "ks", "gini", "auc", "feature", "none"),
   decreasing = TRUE,
-  bin_separator = "\%;\%"
+  bin_separator = "\%;\%",
+  data = NULL,
+  iv_folds = NULL,
+  iv_use = c("in_sample", "oof"),
+  seed = NULL
 )
 }
 \arguments{
@@ -36,11 +40,12 @@ unsupported rather than silently mis-scored.}
 }}
 
 \item{iv_min}{Numeric. Minimum admissible total Information Value
-(inclusive). Default \code{0.02}, the \emph{Unpredictive}/\emph{Weak}
-boundary.}
+(inclusive), in-sample or out-of-fold as chosen by \code{iv_use}.
+Default \code{0.02}, the \emph{Unpredictive}/\emph{Weak} boundary. A
+missing IV fails this rule.}
 
 \item{iv_max}{Numeric. Exclusive upper bound on the total Information
-Value. Default \code{0.50}, the \emph{Suspicious} threshold: variables at
+Value chosen by \code{iv_use}. Default \code{0.50}, the \emph{Suspicious} threshold: variables at
 or above it are rejected because such strength usually signals target
 leakage rather than genuine signal. Use \code{Inf} to disable.}
 
@@ -93,6 +98,28 @@ ranking used by \code{top_n}: \code{"iv"} (default), \code{"ks"},
 categorical bin label. Default \code{"\%;\%"}, matching
 \code{\link{control.obwoe}}. When the argument is not supplied, the
 separator recorded in \code{obj} (the one it was fitted with) is used.}
+
+\item{data}{A \code{data.frame} holding the target and the binned features,
+normally the data \code{obj} was fitted on. Required when
+\code{iv_folds} is set; not used otherwise.}
+
+\item{iv_folds}{\code{NULL} (default) or a whole number \eqn{k \ge 2}. When
+set, the out-of-fold IV of every feature is computed by \eqn{k}-fold
+cross-validation on \code{data} and reported as \code{iv_oof} (see
+"Out-of-fold Information Value" in Details). \eqn{k} may not exceed the
+number of rows of the minority class.}
+
+\item{iv_use}{Which IV \code{iv_min}, \code{iv_max}, the \code{"iv"}
+ranking of \code{sort_by} and the \code{quality} tiers use:
+\code{"in_sample"} (default, \code{total_iv}) or \code{"oof"}
+(\code{iv_oof}, requires \code{iv_folds}). \code{iv_class} always
+grades \code{total_iv}.}
+
+\item{seed}{\code{NULL} (default) or a whole number. When supplied, the folds are
+drawn after \code{set.seed(seed)} and the session's random number
+generator state is restored afterwards, so the result is reproducible and
+the caller's random stream is unchanged. With \code{NULL} the folds are
+drawn from the session's random stream.}
 }
 \value{
 A tibble (class \code{"tbl_df"}, which inherits from
@@ -108,7 +135,12 @@ A tibble (class \code{"tbl_df"}, which inherits from
     \code{n_bins} \tab Number of optimised bins \cr
     \code{n_obs}, \code{n_pos}, \code{n_neg} \tab Population and class counts \cr
     \code{event_rate} \tab Overall event rate \cr
-    \code{total_iv} \tab Total Information Value, as fitted \cr
+    \code{total_iv} \tab Total Information Value, as fitted (in-sample) \cr
+    \code{iv_oof} \tab Out-of-fold Information Value; present only when
+      \code{iv_folds} is set \cr
+    \code{iv_oof_folds} \tab Number of folds averaged into \code{iv_oof}
+      (folds where the binning of the feature failed are left out); present
+      only when \code{iv_folds} is set \cr
     \code{iv_class} \tab Siddiqi strength band; \code{"Undefined"} when
       the IV is \code{NA} (\code{woe_smoothing = 0} with a bin lacking
       events or non-events), \code{"Error"} when the binning failed \cr
@@ -158,7 +190,8 @@ A tibble (class \code{"tbl_df"}, which inherits from
       \code{ks}), renamed so that \code{ks} keeps its feature-level meaning
   }
 
-  The feature-level verdict (\code{iv_class}, \code{ks}, \code{gini},
+  The feature-level verdict (\code{iv_oof} and \code{iv_oof_folds} when
+  computed, \code{iv_class}, \code{ks}, \code{gini},
   \code{auc}, the monotonicity flags, \code{quality}, \code{selected},
   \code{reason}, \code{reason_desc}, \code{rank}) is repeated on every bin
   row. Variables whose binning failed have no bins and appear as a single
@@ -201,7 +234,46 @@ symptom of leakage than of a genuinely dominant predictor.
 The IV is computed on the data the binning was fitted on. It grows with
 the number of bins and, for categorical variables, with the number of
 levels, so a fine partition or a high-cardinality variable can rank high
-on in-sample IV alone; confirm a selection on held-out data.
+on in-sample IV alone; in-sample IV overstates the predictive value of a
+binning. \code{iv_oof} (argument \code{iv_folds}) is the held-out
+estimate.
+}
+
+\subsection{Out-of-fold Information Value}{
+
+With \code{iv_folds = k}, the rows of \code{data} are split into \eqn{k}
+folds stratified by the target. For each fold \eqn{f}, the binning of every
+feature is refitted on the other \eqn{k - 1} folds with the settings stored
+in \code{obj} (algorithm, \code{min_bins}, \code{max_bins},
+\code{control} including \code{woe_smoothing}, \code{min_level_count} and
+\code{special_values}, \code{algorithm_args}, and the event level). The
+held-out rows are mapped to the training bins by the rules of
+\code{\link{obwoe_apply}}: missing values to the missing-value bin, special
+codes to their bins, pooled and unseen categories to the \code{"(other)"}
+bin. Held-out rows in no training bin (a missing value or an unseen
+category the training fold has no bin for) form one extra cell with WoE 0,
+the value \code{\link{obwoe_apply}} gives them by default. With
+\eqn{w_j^{train}} the training-fold WoE of bin \eqn{j}, \eqn{b_j} and
+\eqn{g_j} the held-out event and non-event counts of cell \eqn{j},
+\eqn{B} and \eqn{G} their totals, \eqn{J} the number of cells and
+\eqn{a} = \code{woe_smoothing},
+
+\deqn{IV_f = \sum_{j=1}^{J} (p_j - q_j)\, w_j^{train}, \qquad
+  p_j = \frac{b_j + a}{B + a J}, \quad q_j = \frac{g_j + a}{G + a J}}
+
+and \code{iv_oof} is the mean of \eqn{IV_f} over the folds. A binning
+that carries no signal gives \code{iv_oof} near zero or negative however
+large its in-sample IV, because the held-out shares do not follow the
+training WoE. Since the binning is refitted in each fold, \code{iv_oof}
+evaluates the binning procedure rather than the single partition in
+\code{obj}, and can exceed \code{total_iv} when the fit on all rows found
+a weaker partition than the fold fits. A fold where the binning of a
+feature fails is left out of that feature's mean, with a warning that
+quotes the error of any refit that stopped;
+warnings and messages of the refits themselves are not repeated. The fold
+assignment and the per-fold values are stored in the
+\code{"obwoe_criteria"} attribute (\code{fold_id}, the fold of each row
+of \code{data}, and \code{iv_oof_by_fold}, a features by folds matrix).
 }
 
 \subsection{Guaranteed ordering}{
@@ -313,6 +385,12 @@ sel[, c("feature", "total_iv", "iv_class", "ks", "monotonic", "selected", "reaso
 # Full gains detail for every optimised bin
 det <- obwoe_select(model, detail = "full")
 head(det[, c("feature", "bin", "count", "pos_rate", "woe", "iv", "selected")])
+
+# Screen on the out-of-fold IV (5 folds) instead of the in-sample IV
+oof <- obwoe_select(model,
+  data = df, iv_folds = 5, iv_use = "oof", seed = 1
+)
+oof[, c("feature", "total_iv", "iv_oof", "selected")]
 
 # Stricter policy: monotonic everywhere, 5\% minimum bin, top 10 by KS
 strict <- obwoe_select(model,
