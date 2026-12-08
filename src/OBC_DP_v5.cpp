@@ -107,9 +107,9 @@ struct PreBin {
  * respecting constraints on the number of bins and other requirements.
  *
  * Based on the methodology described in:
- * - Navas-Palencia, G. (2022). OptBinning: Mathematical Optimization for Optimal Binning.
+ * - Navas-Palencia, G. (2020). Optimal binning: mathematical programming formulation. arXiv:2001.08025.
  * - Siddiqi, N. (2017). Intelligent Credit Scoring: Building and Implementing Better Credit Risk Scorecards.
- * - Thomas, L.C., Edelman, D.B., & Crook, J.N. (2017). Credit Scoring and Its Applications.
+ * - Thomas, L.C., Crook, J.N., & Edelman, D.B. (2017). Credit Scoring and Its Applications (2nd ed.).
  */
 class OBC_DP {
 public:
@@ -279,8 +279,8 @@ private:
     if (bin_cutoff <= 0 || bin_cutoff >= 1) {
       throw std::invalid_argument("bin_cutoff must be between 0 and 1 (exclusive).");
     }
-    // Documented as ">= 2". It was not checked, and max_n_prebins = 0 made
-    // ensure_max_prebins() read past the end of a one-element vector.
+    // Documented as ">= 2"; max_n_prebins = 0 would make ensure_max_prebins()
+    // read past the end of a one-element vector.
     if (max_n_prebins < 2) {
       throw std::invalid_argument("max_n_prebins must be >= 2.");
     }

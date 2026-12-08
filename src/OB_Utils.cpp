@@ -341,8 +341,8 @@ DataFrame OBGainsTableFeature(DataFrame binned_df,
    }
  } else {
    const double* val = (group_var == "woe") ? REAL(feature_woe) : idv;
-   // Exact-value key. All NaNs of one sign form one group (to_string gave
-   // "nan"/"-nan"); +0 and -0 stay apart as they did.
+   // Exact-value key. All NaNs of one sign form one group; +0 and -0 stay
+   // apart.
    struct KeyHash {
      size_t operator()(const std::pair<int, double>& k) const {
        return std::hash<double>()(k.second) ^ (static_cast<size_t>(k.first) << 1);

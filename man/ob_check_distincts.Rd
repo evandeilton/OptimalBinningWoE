@@ -11,9 +11,8 @@ ob_check_distincts(x, target)
 Accepts any R vector type that can be compared for equality.}
 
 \item{target}{Integer vector of binary target values (0/1). Must have the same
-length as \code{x}. While not used in the distinct count calculation, it is
-required for interface consistency and may be used for future extensions
-(e.g., counting distinct values per class).}
+length as \code{x}. It is not used in the distinct count and is required
+for interface consistency.}
 }
 \value{
 Integer vector of length 2: the number of distinct values of

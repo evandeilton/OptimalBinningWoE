@@ -45,7 +45,7 @@ bins (default: TRUE). When enabled, bins violating monotonicity are iteratively
 merged until global monotonicity is achieved.}
 
 \item{convergence_threshold}{Convergence threshold for iterative optimization
-(default: 1e-6). Currently used for future extensions.}
+(default: 1e-6). Accepted for interface compatibility and not used.}
 
 \item{max_iterations}{Maximum number of iterations for merging operations
 (default: 1000). Prevents infinite loops in edge cases. The \code{max_bins}

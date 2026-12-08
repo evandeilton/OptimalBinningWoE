@@ -654,8 +654,8 @@ public:
     validate_inputs();
     
     // Step 2: Compute class totals over the observations that are binned.
-    // Rows with a NaN feature are excluded from every bin, so counting their
-    // targets here made the WoE denominators disagree with the bin counts.
+    // Rows with a NaN feature are excluded from every bin, so their targets
+    // are not counted either (the WoE denominators match the bin counts).
     total_pos = 0;
     total_neg = 0;
     for (size_t i = 0; i < feature.size(); ++i) {

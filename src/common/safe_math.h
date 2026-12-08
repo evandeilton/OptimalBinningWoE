@@ -29,10 +29,9 @@ namespace OptimalBinning {
  * @param epsilon Minimum value before log (default: EPSILON)
  * @return log(max(x, epsilon))
  */
-// NOTE: These are declared inline (not constexpr) for C++11/14 compatibility.
-// std::log, std::exp, std::abs, std::isfinite are not guaranteed constexpr
-// in C++11/14; using constexpr caused compilation failures on strict compilers
-// (CRAN/SOLARIS, CLANG macOS). Changed 2026-05-16.
+// NOTE: These are inline, not constexpr: std::log, std::exp, std::abs and
+// std::isfinite are not constexpr in C++11/14, and strict compilers reject
+// constexpr functions that call them.
 
 inline double safe_log(double x, double epsilon = EPSILON) {
   return std::log(x > epsilon ? x : epsilon);

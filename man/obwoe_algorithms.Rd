@@ -52,9 +52,13 @@ A data frame with one row per algorithm id and the columns:
     \code{NA} when the feature type is unsupported. \code{TRUE} when the
     engine finds, for each number of bins it considers, the best partition
     of its ordered pre-bins into contiguous groups under its own objective;
-    the pre-bins themselves may come from a heuristic step, and the
-    objective is the engine's own, not the IV that \code{\link{obwoe}}
-    reports.}
+    the pre-bins themselves may come from a heuristic step. Categorical
+    \code{dp}, \code{sblp} (at \code{alpha = 0.5}) and numerical
+    \code{sketch} maximize the IV formula that \code{\link{obwoe}} reports,
+    over the bins they search (without the missing-value bin) and, in
+    \code{dp} and \code{sketch}, with each WoE capped at \eqn{\pm 20};
+    \code{ivb}, \code{sab} and \code{orbe} use their own smoothing or
+    score.}
   \item{\code{monotonic_control_numerical},
     \code{monotonic_control_categorical}}{The engine argument that
     \code{control.obwoe(monotonic_trend = )} sets, \code{NA} when the

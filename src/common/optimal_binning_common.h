@@ -144,7 +144,7 @@ inline KdeGrid gaussian_kde_grid(const std::vector<double>& sorted_x,
   }
 
   // A degenerate range collapses the grid to a single point; the kernel then
-  // contributes its peak there, which is what the double loop also produced.
+  // contributes its peak there, as a direct evaluation at the data would.
   if (!(span > EPSILON)) {
     out.x.assign(1, lo);
     out.density.assign(1, 1.0 / (bandwidth * std::sqrt(2.0 * M_PI)));

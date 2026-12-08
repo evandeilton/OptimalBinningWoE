@@ -342,9 +342,8 @@ void OBN_MBLP::prebin() {
   target_clean.reserve(N);
   
   for (int i = 0; i < N; ++i) {
-    // target is an IntegerVector: its NA is NA_INTEGER, which the old
-    // NumericVector::is_na() test (after promotion to double) never matched,
-    // so rows with a missing target were kept and counted as negatives.
+    // target is an IntegerVector: its NA is NA_INTEGER, which only
+    // IntegerVector::is_na() detects (NumericVector::is_na() does not).
     if (!NumericVector::is_na(feature[i]) && !IntegerVector::is_na(target[i])) {
       feature_clean.push_back(feature[i]);
       target_clean.push_back(target[i]);
@@ -412,9 +411,8 @@ void OBN_MBLP::prebin() {
       // Room for one pre-bin per distinct value: cut at every value but the
       // largest. The quantile rule below cannot express this -- with
       // n_prebins >= unique_values its last cut lands on the maximum, which
-      // pooled the two smallest values into one pre-bin and left an empty
-      // (max, +Inf] pre-bin that survived to the output whenever the rare-bin
-      // merge was blocked by min_bins.
+      // would pool the two smallest values into one pre-bin and leave an
+      // empty (max, +Inf] pre-bin whenever min_bins blocks the rare-bin merge.
       bin_edges.clear();
       bin_edges.reserve(unique_feature.size() + 1);
       bin_edges.push_back(-std::numeric_limits<double>::infinity());

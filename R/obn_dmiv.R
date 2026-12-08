@@ -1,10 +1,11 @@
 #' Optimal Binning using Metric Divergence Measures (Zeng, 2013)
 #'
 #' Performs supervised discretization of continuous numerical variables using the
-#' theoretical framework proposed by Zeng (2013). This method creates bins that
-#' maximize a specified divergence measure (e.g., Kullback-Leibler, Hellinger)
-#' between the distributions of positive and negative cases, effectively maximizing
-#' the Information Value (IV) or other discriminatory statistics.
+#' theoretical framework proposed by Zeng (2013). Starting from quantile
+#' pre-bins, it merges adjacent bins greedily, each time choosing the merge that
+#' keeps the largest total of a divergence measure (e.g., Kullback-Leibler,
+#' Hellinger) between the distributions of positive and negative cases. The
+#' search is not exact.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
 #'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit;
@@ -108,7 +109,8 @@
 #'
 #' @references
 #' Zeng, G. (2013). Metric Divergence Measures and Information Value in Credit Scoring.
-#' \emph{Journal of the Operational Research Society}, 64(5), 712-731.
+#' \emph{Journal of Mathematics}, 2013, Article ID 848271.
+#' \doi{10.1155/2013/848271}
 #'
 #' @examples
 #' # Example using the "he" (Hellinger) distance

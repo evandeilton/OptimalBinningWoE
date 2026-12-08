@@ -37,7 +37,8 @@ namespace {
 constexpr double kEvidenceM = 20.0;
 } // namespace
 
-// Class for Optimal Binning using Simulated Annealing with enhanced algorithms
+// Exact dynamic programming over categories ordered by shrunk event rate
+// (named SAB); no annealing or random search is run.
 class OBC_SAB {
 private:
   // Input data
@@ -51,7 +52,7 @@ private:
   int max_n_prebins;
   std::string bin_separator;
   
-  // Simulated Annealing parameters
+  // Interface parameters, validated but not used by the search
   double initial_temperature;
   double cooling_rate;
   int max_iterations;
@@ -60,9 +61,8 @@ private:
   
   // Category statistics
   std::vector<std::string> unique_categories;
-  // Observations and events per category, indexed like unique_categories.
-  // (Were two string-keyed hash maps queried with .at() for every category
-  // on every iteration of the search.)
+  // Observations and events per category, indexed like unique_categories,
+  // so the search does no string-keyed hash lookups.
   std::vector<int> cat_count_;
   std::vector<int> cat_pos_;
   int total_count;
@@ -90,9 +90,8 @@ private:
     }
 
     // Hash-set iteration order differs between standard libraries (and with
-    // the bucket count), and it decides which category every random move
-    // touches, so the same data and seed gave different binnings on
-    // different platforms. Sorting makes the order a function of the labels.
+    // the bucket count); sorting makes the category order a function of the
+    // labels, so results do not depend on the platform.
     unique_categories.clear();
     unique_categories.reserve(counts.size());
     for (const auto& kv : counts) {

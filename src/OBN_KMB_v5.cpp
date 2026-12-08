@@ -12,10 +12,11 @@
 
 /**
  * @file OBN_KMB.cpp
- * @brief Implementation of K-means Binning (KMB) algorithm for optimal binning of numerical variables
+ * @brief Equal-width initialization with greedy merging (named KMB)
  *
- * This implementation provides methods for supervised discretization of numerical variables
- * using a hybrid approach inspired by K-means clustering and information theory metrics.
+ * Centroids are placed uniformly over the feature range and cut at their
+ * midpoints (equal-width bins); no k-means iteration is run. The bins are then
+ * merged greedily under size, monotonicity and bin-count constraints.
  */
 
 // Include shared headers
@@ -27,12 +28,10 @@ using namespace OptimalBinning;
 
 
 /**
- * Class for Optimal Binning using K-means Binning (KMB)
+ * Equal-width initialization with greedy merging (named KMB)
  *
- * This class implements a numerical binning algorithm that partitions a continuous
- * feature into optimal bins based on its relationship with a binary target variable.
- * The approach combines elements of clustering (like K-means) with information theory
- * to maximize predictive power.
+ * Partitions a continuous feature into equal-width initial bins and merges
+ * them greedily using the binary target.
  */
 class OBN_KMB {
 private:
@@ -270,7 +269,7 @@ private:
 
   /**
    * Create regular bins for the normal case (more than 2 unique values)
-   * Uses a K-means inspired approach for initial bin boundaries
+   * Initial boundaries are midpoints of equally spaced centroids
    *
    * @param min_val Smallest finite feature value
    * @param max_val Largest finite feature value
@@ -284,7 +283,7 @@ private:
     n_bins = std::max(n_bins, min_bins);
     n_bins = std::min(n_bins, max_bins);
 
-    // K-means inspired approach: equally spaced centroids over [min, max].
+    // Equally spaced centroids over [min, max] (equal-width bins).
     //
     // With three or more distinct values the range is positive, whatever its
     // magnitude, so no absolute test such as `range < 1e-10` is applied (it

@@ -8,9 +8,8 @@
 #' @param x Vector (numeric, character, or factor) whose unique values are to be counted.
 #'   Accepts any R vector type that can be compared for equality.
 #' @param target Integer vector of binary target values (0/1). Must have the same
-#'   length as \code{x}. While not used in the distinct count calculation, it is
-#'   required for interface consistency and may be used for future extensions
-#'   (e.g., counting distinct values per class).
+#'   length as \code{x}. It is not used in the distinct count and is required
+#'   for interface consistency.
 #'
 #' @return Integer vector of length 2: the number of distinct values of
 #'   \code{x} (excluding \code{NA}, \code{NaN} and \code{Inf}; numeric values

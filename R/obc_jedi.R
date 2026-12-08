@@ -161,8 +161,8 @@
 #' Kullback, S. (1959). \emph{Information Theory and Statistics}. Wiley.
 #'
 #' Navas-Palencia, G. (2020). Optimal binning: mathematical programming
-#' formulation and solution approach. \emph{Expert Systems with Applications},
-#' 158, 113508. \doi{10.1016/j.eswa.2020.113508}
+#' formulation. \emph{arXiv preprint} arXiv:2001.08025.
+#' \doi{10.48550/arXiv.2001.08025}
 #'
 #' Good, I. J. (1965). \emph{The Estimation of Probabilities: An Essay on
 #' Modern Bayesian Methods}. MIT Press.

@@ -200,11 +200,9 @@ private:
     event_rates[bin_idx1] = (counts[bin_idx1] > 0) ?
     static_cast<double>(count_pos[bin_idx1]) / counts[bin_idx1] : 0.0;
 
-    // Recalculate WoE and IV for EVERY bin, not just the merged one. The
-    // Laplace denominators depend on the bin count K, so after a merge the
-    // untouched bins still carried the smoothing of the previous K: the
-    // returned WoE mixed several K values (none of them the final one), and
-    // the monotonicity test compared WoE values computed on different scales.
+    // Recalculate WoE and IV for EVERY bin, not just the merged one: the
+    // Laplace denominators depend on the bin count K, so all bins must use
+    // the post-merge K.
     refresh_woe_iv();
   }
 
@@ -338,7 +336,7 @@ private:
       create_bin_labels();
       converged = true;
       iterations_run = 0;
-      // This path returned total_iv = 0 whatever the bins' IV was.
+      // The total IV is the sum of the bins' IV on this path too.
       total_iv = std::accumulate(iv_values.begin(), iv_values.end(), 0.0);
       return true;
     }
@@ -360,7 +358,7 @@ private:
       create_bin_labels();
       converged = true;
       iterations_run = 0;
-      // This path returned total_iv = 0 whatever the bins' IV was.
+      // The total IV is the sum of the bins' IV on this path too.
       total_iv = std::accumulate(iv_values.begin(), iv_values.end(), 0.0);
       return true;
     }

@@ -111,8 +111,9 @@
 #' }
 #'
 #' @references
-#' Navas-Palencia, G. (2022). Optimal Binning: Mathematical Programming
-#' Formulation. \emph{arXiv preprint arXiv:2001.08025}.
+#' Navas-Palencia, G. (2020). Optimal binning: mathematical programming
+#' formulation. \emph{arXiv preprint} arXiv:2001.08025.
+#' \doi{10.48550/arXiv.2001.08025}
 #'
 #' Bellman, R. (1954). The theory of dynamic programming.
 #' \emph{Bulletin of the American Mathematical Society}, 60(6), 503-515.
@@ -120,8 +121,9 @@
 #' Siddiqi, N. (2017). \emph{Intelligent Credit Scoring: Building and
 #' Implementing Better Credit Risk Scorecards} (2nd ed.). Wiley.
 #'
-#' Thomas, L. C., Edelman, D. B., & Crook, J. N. (2017).
+#' Thomas, L. C., Crook, J. N., & Edelman, D. B. (2017).
 #' \emph{Credit Scoring and Its Applications} (2nd ed.). SIAM.
+#' \doi{10.1137/1.9781611974560}
 #'
 #' @seealso
 #' \code{\link{ob_categorical_cm}} for ChiMerge-based binning,

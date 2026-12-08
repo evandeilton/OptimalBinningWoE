@@ -15,7 +15,7 @@ Options: \code{"iv"} (default), \code{"n_bins"}, \code{"feature"}.}
 \item{decreasing}{Logical. Sort in decreasing order? Default is \code{TRUE}
 for IV, \code{FALSE} for feature names.}
 
-\item{...}{Additional arguments (currently ignored).}
+\item{...}{Ignored.}
 }
 \value{
 An S3 object of class \code{"summary.obwoe"} containing:

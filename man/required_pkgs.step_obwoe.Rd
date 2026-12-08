@@ -9,7 +9,7 @@
 \arguments{
 \item{x}{A step_obwoe object.}
 
-\item{...}{Additional arguments (currently unused).}
+\item{...}{Not used.}
 }
 \value{
 A character vector of package names.

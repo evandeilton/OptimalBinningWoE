@@ -45,8 +45,8 @@ Higher values allow finer granularity but increase computational cost. Must be
 at least 2.}
 
 \item{convergence_threshold}{Convergence threshold for iterative optimization
-(default: 1e-6). Currently used internally for future extensions; MDLP convergence
-is primarily determined by the MDL cost function.}
+(default: 1e-6). Accepted for interface compatibility and not used: the MDL
+cost function and \code{max_iterations} decide when merging stops.}
 
 \item{max_iterations}{Maximum number of iterations for bin merging operations
 (default: 1000). Prevents infinite loops in pathological cases. A warning is

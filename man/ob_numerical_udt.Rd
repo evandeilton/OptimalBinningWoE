@@ -83,7 +83,7 @@ Implements a supervised binning algorithm that uses Information Gain (Entropy)
 to identify the most informative initial split points, followed by a bottom-up
 merging process to satisfy constraints (minimum frequency, monotonicity, max bins).
 
-Although historically referred to as "Unsupervised Decision Trees" in some contexts,
+Despite the name (\code{udt}, for "Unsupervised Decision Trees"),
 this method is strictly **supervised** (uses target variable) and operates
 **bottom-up** after an initial entropy-based selection of cutpoints. It is
 particularly effective when the relationship between feature and target is

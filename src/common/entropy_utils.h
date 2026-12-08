@@ -78,9 +78,8 @@ public:
   }
 };
 
-// P4.2 fix (2026-05-16): replaced "static const EntropyLUT ENTROPY_LUT" at
-// namespace scope (one copy per TU, ~81KB each) with a function returning
-// a reference to a static local — one shared instance, C++11-safe init.
+// One shared LUT (a static local, C++11-safe initialization) instead of a
+// namespace-scope constant copied into every translation unit (~81 KB each).
 inline const EntropyLUT& entropy_lut_instance() {
   static const EntropyLUT instance;
   return instance;

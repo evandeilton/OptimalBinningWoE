@@ -207,8 +207,11 @@ The \code{algorithm} parameter provides access to 29 binning algorithms:
     monotonic WoE trends are required for regulatory compliance (Basel/IFRS 9).
   \item Use \code{algorithm = "mdlp"} for entropy-based discretization of
     numerical variables (requires \code{all_numeric_predictors()}).
-  \item Use \code{algorithm = "dp"} (Dynamic Programming) for exact optimal
-    solutions when computational cost is acceptable.
+  \item For an exact search over contiguous groups of ordered pre-bins, use
+    an engine whose \code{exact_numerical} or \code{exact_categorical}
+    column of \code{\link{obwoe_algorithms}()} is \code{TRUE}: \code{"orbe"}
+    or \code{"sketch"} for numerical variables; \code{"orbe"}, \code{"dp"},
+    \code{"ivb"}, \code{"sab"} or \code{"sblp"} for categorical variables.
 }
 
 A variable whose binning fails, for example an incompatible algorithm
@@ -259,7 +262,7 @@ parameters support \code{tune()}:
 
 \subsection{Case Weights}{
 
-This step does not currently support case weights. All observations are
+This step does not support case weights. All observations are
 treated with equal weight during binning optimization.
 }
 }
@@ -347,9 +350,9 @@ Thomas, L. C., Edelman, D. B., & Crook, J. N. (2002). Credit Scoring
 and Its Applications. \emph{SIAM Monographs on Mathematical Modeling
 and Computation}. \doi{10.1137/1.9780898718317}
 
-Navas-Palencia, G. (2020). Optimal Binning: Mathematical Programming
-Formulation and Solution Approach. \emph{Expert Systems with Applications},
-158, 113508. \doi{10.1016/j.eswa.2020.113508}
+Navas-Palencia, G. (2020). Optimal binning: mathematical programming
+formulation. \emph{arXiv preprint} arXiv:2001.08025.
+\doi{10.48550/arXiv.2001.08025}
 }
 \seealso{
 \code{\link{obwoe}} for the underlying binning engine,

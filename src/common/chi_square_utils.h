@@ -13,10 +13,8 @@
 
 namespace OptimalBinning {
 
-// P4.1 fix (2026-05-16): moved from const at namespace scope (one copy per TU)
-// to a function returning a static local (one shared copy, C++11-safe).
-// A const at namespace scope in a header causes duplicate copies in each
-// translation unit, wasting memory and initialization time.
+// The table is a static local of a function: one shared copy with C++11-safe
+// initialization, instead of one copy per translation unit.
 
 /**
  * @brief Get the chi-square critical value table (DF=1)

@@ -44,8 +44,8 @@ Controls granularity of initial equal-frequency discretization. Must be at least
 equal to \code{min_bins}.}
 
 \item{convergence_threshold}{Convergence threshold for iterative optimization
-(default: 1e-6). Reserved for future extensions; current implementation uses
-\code{max_iterations} as the primary stopping criterion.}
+(default: 1e-6). Must be positive; accepted for interface compatibility and
+not used: \code{max_iterations} is the stopping limit.}
 
 \item{max_iterations}{Maximum number of iterations for bin merging and monotonicity
 enforcement (default: 1000). Prevents infinite loops in pathological cases. When
@@ -201,10 +201,9 @@ This greedy approach continues until \eqn{k \le \text{max\_bins}}.
   \item \strong{Regulatory Compliance}: Basel II/III validation requirements
     (BCBS, 2005) explicitly require monotonic relationships between risk drivers
     and probability of default for IRB models.
-  \item \strong{Information Preservation}: While enforcing monotonicity reduces
-    model flexibility, Mironchyk & Tchistiakov (2017) demonstrate that the IV
-    loss is typically < 5\% compared to unconstrained binning for real credit
-    portfolios.
+  \item \strong{Information Preservation}: Enforcing monotonicity reduces
+    model flexibility; the IV lost against an unconstrained binning depends
+    on the data and can be measured by fitting both.
 }
 
 \strong{Comparison with Related Methods}
@@ -309,8 +308,7 @@ par(oldpar)
 \references{
 \itemize{
   \item Mironchyk, P., & Tchistiakov, V. (2017). "Monotone optimal binning algorithm
-    for credit risk modeling". \emph{Frontiers in Applied Mathematics and Statistics},
-    3, 2.
+    for credit risk modeling". Working paper. \doi{10.13140/RG.2.2.31885.44003}
   \item Zeng, G. (2014). "A Necessary Condition for a Good Binning Algorithm in
     Credit Scoring". \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
   \item Thomas, L. C., Edelman, D. B., & Crook, J. N. (2002). \emph{Credit Scoring

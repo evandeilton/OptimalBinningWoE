@@ -302,9 +302,9 @@ private:
     if (static_cast<int>(merged_bins.size()) < min_bins) {
       // Pooling each run of rare categories into one bin left fewer than
       // min_bins bins. On a high-cardinality feature whose levels are all
-      // below bin_cutoff (500 levels at 0.2% each) every level was pooled
-      // and the whole sample came back as a single bin with IV = 0. Close
-      // each pool once it reaches bin_cutoff instead, which keeps adjacent
+      // below bin_cutoff (500 levels at 0.2% each) every level would be
+      // pooled into a single bin with IV = 0. Close each pool once it
+      // reaches bin_cutoff instead, which keeps adjacent
       // (similar event rate) categories together and every pool but the last
       // above the cutoff.
       merged_bins = mergeRare(bins, total_count, true);

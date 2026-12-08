@@ -39,8 +39,8 @@ ceiling, not a target: the number of bins is chosen by BIC in
 Must be in (0, 1). Bins with fewer observations will be merged with neighbors.}
 
 \item{max_n_prebins}{Accepted for compatibility with the other binning functions
-(default: 20; must be in [2, 1000]). The candidate grid is a fixed set of about 40
-sketch quantiles.}
+(default: 20; must be in [2, 1000]). It does not bound the candidates: the
+candidate grid is a fixed set of at most 36 sketch quantiles.}
 
 \item{monotonic}{Logical flag to enforce WoE monotonicity (default: TRUE). Uses
 a monotone constraint inside the cutpoint optimization, then pools adjacent
@@ -54,7 +54,7 @@ iterative bin-count reduction is needed.}
 Prevents infinite loops in the optimization process.}
 
 \item{sketch_k}{Integer parameter controlling sketch accuracy (default: 200).
-Larger values improve quantile precision but increase memory usage.
+Larger values improve quantile precision and enlarge the sketch.
 \strong{Approximation error}: observed rank error about \eqn{1/k} of the sample
 size (200 → about 0.5\%).
 \strong{Valid range}: [10, 1000]. Typical values: 50 (fast), 200 (balanced), 500 (precise).}
@@ -95,7 +95,7 @@ points taken from a compactor quantile sketch in the style of the KLL sketch
 contiguous partition of the intervals between consecutive candidates with
 the largest smoothed Information Value (with the minimum bin size and,
 optionally, monotonicity inside the search); the number of bins is then
-chosen by BIC. The search is exact over the candidates, which are up to about 40
+chosen by BIC. The search is exact over the candidates, which are at most 36
 sketch quantiles (every boundary between distinct values when N <= 50).
 
 The sketch only proposes candidates: the whole feature is held in memory
@@ -134,13 +134,14 @@ cutpoints: every bin statistic is then computed exactly from the data.
 
 \strong{Phase 2: Candidate Extraction}
 
-Approximately 40 quantiles are extracted from the sketch using a non-uniform grid
-with higher resolution in distribution tails.
+At most 36 quantiles are extracted from the sketch, finer in the tails: the
+1\%, 2\%, ..., 10\% and 90\%, 91\%, ..., 99\% quantiles and the 10\% to 85\%
+quantiles in steps of 5\%. Duplicate values are dropped.
 
 \strong{Phase 3: Optimal Cutpoint Selection}
 
 An exact Dynamic Programming over the intervals between consecutive candidates
-(about 40 sketch quantiles; for N <= 50, the boundaries between consecutive distinct
+(at most 36 sketch quantiles; for N <= 50, the boundaries between consecutive distinct
 values) returns the partition with the largest total IV for each number of bins
 \eqn{K} between \code{min_bins} and \code{max_bins}. Among them, the one with the
 largest Schwarz (1978) BIC of the binned event-rate model,
@@ -164,17 +165,24 @@ Bins are refined through frequency constraint enforcement, monotonicity enforcem
 
 \strong{Computational Complexity}
 
+With \eqn{C} candidates (\eqn{C \le 36}, or the number of distinct values
+minus one when N <= 50) and \eqn{K_{max}} = \code{max_bins}:
 \itemize{
-  \item \strong{Time}: \eqn{O(N \log k + N \times C + k^2 \times I)}
-  \item \strong{Space}: \eqn{O(k \log N)} for large N
+  \item \strong{Time}: one pass over the data to build the sketch;
+    \eqn{O(N \log C)} to assign the rows to the \eqn{C + 1} intervals
+    between candidates; \eqn{O(K C^3)} for the dynamic program with
+    \eqn{K} bins, so about \eqn{O(K_{max}^2 C^3)} over the range
+    \code{[min_bins, max_bins]} (twice that with \code{monotonic = TRUE},
+    which searches both directions).
+  \item \strong{Space}: the feature and target are held in memory
+    (\eqn{O(N)}); the dynamic program tables take \eqn{O(K C^2)}.
 }
 
 \strong{When to Use Sketch-based Binning}
 
-\itemize{
-  \item \strong{Use}: Large datasets (N > 10^6) with memory constraints or streaming data
-  \item \strong{Avoid}: Small datasets (N < 1000) where approximation error may dominate
-}
+The cost of the search does not grow with N beyond the passes that build the
+sketch and assign the rows, which suits large samples held in memory. The
+method does not reduce memory use and does not process data streams.
 }
 \examples{
 \donttest{
@@ -215,7 +223,7 @@ cat("K=200 IV:", sum(result_k200$iv), "\n")
 \itemize{
   \item Karnin, Z., Lang, K., & Liberty, E. (2016). "Optimal Quantile Approximation in
     Streams". \emph{Proceedings of the 57th Annual IEEE Symposium on Foundations of
-    Computer Science (FOCS)}, 71-78. \doi{10.1109/FOCS.2016.20}
+    Computer Science (FOCS)}, 71-78. \doi{10.1109/FOCS.2016.17}
   \item Greenwald, M., & Khanna, S. (2001). "Space-efficient online computation of
     quantile summaries". \emph{ACM SIGMOD Record}, 30(2), 58-66.
     \doi{10.1145/376284.375670}

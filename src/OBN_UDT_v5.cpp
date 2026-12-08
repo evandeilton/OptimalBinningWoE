@@ -1005,8 +1005,7 @@ private:
     }
     
     // The sum above is the AUC of the binned score (bins by ascending WoE);
-    // Gini = 2 * AUC - 1 as documented. The "- 1" was missing, so the value
-    // reported was the Gini plus one (e.g. 1.60 for a binned AUC of 0.80).
+    // Gini = 2 * AUC - 1 as documented.
     return 2.0 * gini - 1.0;
   }
   
@@ -1189,7 +1188,7 @@ Rcpp::List handle_few_unique_values(
       (total_neg_d + laplace_smoothing * n_all_bins);
     
     // Same EPSILON floor as OBN_UDT::calculate_woe_iv: with
-    // laplace_smoothing = 0 a single-class bin gave WoE = +-Inf, IV = Inf.
+    // laplace_smoothing = 0 a single-class bin would give WoE = +-Inf.
     dist_pos = std::max(dist_pos, EPSILON);
     dist_neg = std::max(dist_neg, EPSILON);
     bin.woe = std::log(dist_pos / dist_neg);

@@ -11,7 +11,7 @@
 
 \item{width}{Maximum width for printing term names.}
 
-\item{...}{Additional arguments (currently unused).}
+\item{...}{Not used.}
 }
 \value{
 Invisibly returns \code{x}.

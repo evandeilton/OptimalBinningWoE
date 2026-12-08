@@ -369,8 +369,9 @@ The exact searches find, for each number of bins, the best contiguous
 grouping of the ordered pre-bins under the engine's own objective: `orbe`
 (both types), `ivb`, `dp`, `sblp` and `sab` on categorical features, and
 `sketch` on numerical ones, over candidate cuts from a quantile sketch.
-`orbe` maximizes a Bayesian score under a monotone, peak or valley WoE and
-selects the number of bins.
+Each also chooses the number of bins in `[min_bins, max_bins]`: `sketch` by
+BIC, `orbe` by its Bayesian score (under a monotone, peak or valley WoE), and
+the categorical dynamic programs by the largest IV.
 
 Three questions settle the choice in practice.
 
@@ -386,8 +387,9 @@ and let the data pick the shape.
 **How large is the base?** Every engine holds the feature in memory and
 counts it exactly; `sketch` takes its candidate cuts or heavy hitters from a
 sketch but does not reduce memory use. After counting, the cost of the exact
-searches depends on the number of pre-bins rather than rows, and
-`max_n_prebins` bounds it.
+searches depends on the number of pre-bins rather than rows. `max_n_prebins`
+bounds the pre-bins of the categorical searches; numerical `sketch` searches a
+fixed grid of at most 36 sketch quantiles whatever `max_n_prebins` says.
 
 ```{r algo-list}
 algos <- obwoe_algorithms()

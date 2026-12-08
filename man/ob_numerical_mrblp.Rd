@@ -71,7 +71,7 @@ A list containing:
 \description{
 Implements a greedy binning algorithm with monotonicity enforcement and
 \strong{majority-vote direction detection}. \emph{Important Note}: Despite the
-"Likelihood Ratio Pre-binning" designation in the name, the current implementation
+"Likelihood Ratio Pre-binning" designation in the name, the algorithm
 uses \strong{equal-frequency pre-binning} without likelihood ratio statistics.
 The algorithm is functionally a variant of Monotonic Optimal Binning (MOB) with
 minor differences in merge strategies.
@@ -253,7 +253,7 @@ data.frame(
     Society A}, 231(694-706), 289-337. [Theoretical foundation for likelihood ratio,
     not implemented in code]
   \item Mironchyk, P., & Tchistiakov, V. (2017). "Monotone optimal binning algorithm
-    for credit risk modeling". \emph{Frontiers in Applied Mathematics and Statistics}, 3, 2.
+    for credit risk modeling". Working paper. \doi{10.13140/RG.2.2.31885.44003}
   \item Zeng, G. (2014). "A Necessary Condition for a Good Binning Algorithm in
     Credit Scoring". \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
   \item Siddiqi, N. (2006). \emph{Credit Risk Scorecards: Developing and Implementing

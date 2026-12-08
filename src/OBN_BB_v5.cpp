@@ -74,7 +74,8 @@ inline int bb_step(double a, double b) {
 }  // namespace
 
 /**
- * Core class implementing Optimal Binning for numerical variables using Branch and Bound algorithm.
+ * Greedy minimum-IV-loss merging of quantile pre-bins (named BB); nothing is
+ * branched or bounded.
  * 
  * This class transforms continuous numerical variables into optimal discrete bins 
  * based on their relationship with a binary target variable, maximizing predictive power
@@ -134,8 +135,8 @@ private:
   
   /**
    * One bin per distinct value: (-Inf, u0], (u0, u1], ..., (u_{k-2}, +Inf].
-   * A non-finite value (-Inf) is never used as a boundary: it produced a bin
-   * "(-Inf;-Inf]" and a cutpoint vector one element shorter than the bins.
+   * A non-finite value (-Inf) is never used as a boundary: it would produce a
+   * bin "(-Inf;-Inf]" and a cutpoint vector one element shorter than the bins.
    *
    * @param unique_values Distinct values in ascending order
    */

@@ -15,11 +15,12 @@
 
 /**
  * @file OBN_LPDB.cpp
- * @brief Implementation of Local Polynomial Density Binning (LPDB) algorithm for optimal binning
+ * @brief Kernel density binning (named LPDB) for numerical variables
  *
- * This implementation provides methods for supervised discretization of numerical variables
- * using local polynomial regression for density estimation combined with information-theoretic
- * metrics to maximize predictive power.
+ * Candidate cut points are critical points of a Gaussian kernel density
+ * estimate (Silverman bandwidth) of the feature, completed by quantiles; the
+ * bins are then merged greedily under size, monotonicity and bin-count
+ * constraints. No polynomial is fitted.
  */
 
 
@@ -88,12 +89,11 @@ static inline double lpdb_midpoint(double a, double b) {
 }
 
 /**
- * Class for Optimal Binning using Local Polynomial Density Binning (LPDB)
+ * Kernel density binning (named LPDB)
  *
- * LPDB uses polynomial regression to estimate local density of the feature distribution
- * and places bin boundaries at points of interest in the density function (e.g., inflection
- * points, local minima). This enhances the binning's ability to capture natural patterns
- * in the data while optimizing predictive power.
+ * Estimates the feature density with a Gaussian kernel on a grid and places
+ * candidate bin boundaries at its critical points (extrema, inflection
+ * points), then merges bins greedily.
  */
 class OBN_LPDB {
 public:
@@ -186,9 +186,9 @@ private:
 
 
   /**
-   * Perform polynomial-based density estimation prebinning
-   * Uses local polynomial regression for density estimation and places
-   * bin boundaries at interest points of the density function
+   * Density-based prebinning: a Gaussian kernel density estimate on a grid,
+   * with bin boundaries at its critical points (quantiles fill in when there
+   * are too few)
    *
    * @param feature Feature vector
    * @param target Target vector
@@ -804,7 +804,7 @@ Rcpp::List OBN_LPDB::handle_special_cases(
 }
 
 /**
- * Perform polynomial-based density estimation and prebinning
+ * Gaussian kernel density estimation and prebinning
  */
 std::vector<NumericalBin> OBN_LPDB::polynomial_density_prebinning(
     const std::vector<double> &feature,
@@ -876,8 +876,8 @@ std::vector<NumericalBin> OBN_LPDB::polynomial_density_prebinning(
   // would open a bin with no observation in it. Critical points are grid
   // locations, not data values: in a sparse tail two of them can enclose no
   // observation at all, and a quantile cut that lands on the maximum opens an
-  // empty (max, +Inf] bin. Such bins survived to the output whenever the
-  // rare-bin merge was blocked by min_bins. Removing a cut never moves an
+  // empty (max, +Inf] bin, which would remain whenever min_bins blocks the
+  // rare-bin merge. Removing a cut never moves an
   // observation between the remaining bins.
   auto tidy_cuts = [&]() -> bool {
     std::sort(critical_points.begin(), critical_points.end());
@@ -956,8 +956,8 @@ std::vector<NumericalBin> OBN_LPDB::polynomial_density_prebinning(
   }
 
   // Centroids average the finite values only: a single +/-Inf observation
-  // made its bin's centroid infinite, the centroid/WoE correlation NaN, and
-  // the monotonicity direction arbitrary.
+  // would make its bin's centroid infinite and the centroid/WoE correlation
+  // NaN.
   std::vector<int> finite_count(bins.size(), 0);
 
   // Assign observations to bins
@@ -1358,10 +1358,8 @@ void OBN_LPDB::merge_adjacent_bins(
   // Remove the second bin
   bins.erase(bins.begin() + idx2);
 
-  // Update WoE and IV of EVERY bin. The Laplace denominators depend on the
-  // bin count K; refreshing only the merged bin left the others with the
-  // smoothing of the pre-merge K, so the returned WoE mixed several K values
-  // and the monotonicity test compared WoE computed on different scales.
+  // Update WoE and IV of EVERY bin: the Laplace denominators depend on the
+  // bin count K, so all bins must use the post-merge K.
   calculate_woe_iv(bins, total_pos, total_neg);
 }
 

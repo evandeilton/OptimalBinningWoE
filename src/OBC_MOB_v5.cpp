@@ -210,11 +210,8 @@ void OBC_MOB::calculateInitialBins() {
   // Initialize bins with category stats
   for (const auto& stats : cat_stats_vec) {
     CategoricalBin bin;
-    // count must be the number of observations. It was set to 1 (one
-    // category), which made every unmerged category look rare to
-    // handleRareCategories() -- so they were all merged down to min_bins
-    // whatever bin_cutoff said -- and turned event_rate() into count_pos,
-    // so "most similar event rate" compared raw positive counts.
+    // count is the number of observations: handleRareCategories() and
+    // event_rate() both read it.
     bin.categories.push_back(stats.category);
     bin.count_pos = stats.count_pos;
     bin.count_neg = stats.count_neg;
@@ -295,7 +292,7 @@ void OBC_MOB::handleRareCategories() {
 
 // Repeatedly merge the pair (i < j) with the most similar event rates -- the
 // first such pair in index order -- while more than `target_bins` bins remain.
-// Rescanning all pairs after every merge was O(B^2) per merge, O(B^3)
+// Rescanning all pairs after every merge would cost O(B^2) per merge, O(B^3)
 // overall. The similarity of a pair depends only on its two bins, so each bin
 // keeps its best partner among the bins after it and, after a merge, only
 // the merged bin's row and the rows that pointed at the merged or removed bin
@@ -528,7 +525,7 @@ void OBC_MOB::enforceMonotonicity() {
   }
 }
 
-// Fixed limitBins method to strictly enforce max_bins
+// Merge until exactly max_bins bins remain.
 void OBC_MOB::limitBins() {
   // Continue merging until we have EXACTLY max_bins
   while (bins.size() > static_cast<size_t>(max_bins)) {

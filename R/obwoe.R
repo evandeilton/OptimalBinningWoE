@@ -494,9 +494,15 @@
 #' Time complexity varies by algorithm:
 #' \itemize{
 #'   \item \strong{JEDI, ChiMerge, MOB}: \eqn{O(n \log n + k^2 m)} where \eqn{n} = observations, \eqn{k} = bins, \eqn{m} = iterations
-#'   \item \strong{Dynamic programming over ordered levels} (\code{ivb},
-#'     categorical \code{dp}, \code{sblp}): \eqn{O(K L^2)} where \eqn{K} =
-#'     \code{max_bins} and \eqn{L} = levels left after pre-binning
+#'   \item \strong{Dynamic programming over ordered levels}, with \eqn{L} =
+#'     pre-bins left after pre-binning and \eqn{k} bins: \code{ivb} solves
+#'     one program for every \eqn{k \le} \code{max_bins} in \eqn{O(K L^2)}
+#'     in total (\eqn{K} = \code{max_bins}); \code{sblp} and \code{sab} cost
+#'     \eqn{O(k L^2)} and categorical \code{dp} \eqn{O(k L^3)} for each
+#'     \eqn{k} in \code{[min_bins, max_bins]}
+#'   \item \strong{Numerical sketch}: \eqn{O(k C^3)} for each \eqn{k}, over
+#'     \eqn{C \le 36} candidate cut points, plus \eqn{O(n \log C)} to assign
+#'     the rows to the intervals between candidates
 #'   \item \strong{Equal Width}: \eqn{O(n)} (fastest, but unsupervised start)
 #'   \item \strong{MILP, numerical DP}: greedy merging; no integer program is
 #'     solved and no DP table is built
@@ -505,8 +511,8 @@
 #' For large datasets (\eqn{n > 10^6}), consider:
 #' \enumerate{
 #'   \item Using \code{algorithm = "sketch"}, which for numerical features
-#'     proposes cut points from a quantile sketch (the data still have to fit in
-#'     memory)
+#'     searches a fixed grid of quantile-sketch candidates, so the search cost
+#'     does not grow with \eqn{n} (the data still have to fit in memory)
 #'   \item Reducing \code{max_n_prebins} via \code{control.obwoe()}
 #'   \item Sampling the data before binning
 #' }
@@ -3248,9 +3254,13 @@ control.obwoe <- function(bin_cutoff = 0.05,
 #'     \code{NA} when the feature type is unsupported. \code{TRUE} when the
 #'     engine finds, for each number of bins it considers, the best partition
 #'     of its ordered pre-bins into contiguous groups under its own objective;
-#'     the pre-bins themselves may come from a heuristic step, and the
-#'     objective is the engine's own, not the IV that \code{\link{obwoe}}
-#'     reports.}
+#'     the pre-bins themselves may come from a heuristic step. Categorical
+#'     \code{dp}, \code{sblp} (at \code{alpha = 0.5}) and numerical
+#'     \code{sketch} maximize the IV formula that \code{\link{obwoe}} reports,
+#'     over the bins they search (without the missing-value bin) and, in
+#'     \code{dp} and \code{sketch}, with each WoE capped at \eqn{\pm 20};
+#'     \code{ivb}, \code{sab} and \code{orbe} use their own smoothing or
+#'     score.}
 #'   \item{\code{monotonic_control_numerical},
 #'     \code{monotonic_control_categorical}}{The engine argument that
 #'     \code{control.obwoe(monotonic_trend = )} sets, \code{NA} when the
@@ -3333,7 +3343,7 @@ obwoe_algorithms <- function(type = c(
 #' ranked by Information Value.
 #'
 #' @param x An object of class \code{"obwoe"}.
-#' @param ... Additional arguments (currently ignored).
+#' @param ... Ignored.
 #'
 #' @return Invisibly returns \code{x}.
 #'
@@ -3399,7 +3409,7 @@ print.obwoe <- function(x, ...) {
 #'   Options: \code{"iv"} (default), \code{"n_bins"}, \code{"feature"}.
 #' @param decreasing Logical. Sort in decreasing order? Default is \code{TRUE}
 #'   for IV, \code{FALSE} for feature names.
-#' @param ... Additional arguments (currently ignored).
+#' @param ... Ignored.
 #'
 #' @return An S3 object of class \code{"summary.obwoe"} containing:
 #' \describe{

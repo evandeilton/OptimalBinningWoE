@@ -245,8 +245,8 @@ cat("\nIVB typically achieves highest IV due to explicit optimization\n")
 }
 \references{
 Navas-Palencia, G. (2020). Optimal binning: mathematical programming
-formulation and solution approach. \emph{Expert Systems with Applications},
-158, 113508. \doi{10.1016/j.eswa.2020.113508}
+formulation. \emph{arXiv preprint} arXiv:2001.08025.
+\doi{10.48550/arXiv.2001.08025}
 
 Bellman, R. (1957). \emph{Dynamic Programming}. Princeton University Press.
 

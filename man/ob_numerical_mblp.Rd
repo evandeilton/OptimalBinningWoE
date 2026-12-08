@@ -298,8 +298,8 @@ par(oldpar)
   \item Zeng, G. (2014). "A Necessary Condition for a Good Binning Algorithm in
     Credit Scoring". \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
   \item Mironchyk, P., & Tchistiakov, V. (2017). "Monotone optimal binning
-    algorithm for credit risk modeling". \emph{Frontiers in Applied Mathematics
-    and Statistics}, 3, 2.
+    algorithm for credit risk modeling". Working paper.
+    \doi{10.13140/RG.2.2.31885.44003}
   \item Belotti, P., Bonami, P., Fischetti, M., Lodi, A., Monaci, M.,
     Nogales-Gómez, A., & Salvagnin, D. (2016). "On handling indicator constraints
     in mixed integer programming". \emph{Computational Optimization and Applications},

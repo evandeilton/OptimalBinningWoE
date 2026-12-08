@@ -18,10 +18,10 @@
 #'   Defaults to 2.
 #' @param max_bins Integer. The maximum number of bins to produce. Must be \eqn{\ge}
 #'   \code{min_bins}. Defaults to 5.
-#' @param bin_cutoff Numeric. Currently unused in this implementation (reserved for
-#'   future versions). Defaults to 0.05.
-#' @param max_n_prebins Integer. Currently unused in this implementation (reserved for
-#'   future versions). Defaults to 100.
+#' @param bin_cutoff Numeric. Accepted for interface compatibility and not used.
+#'   Defaults to 0.05.
+#' @param max_n_prebins Integer. Accepted for interface compatibility and not
+#'   used. Defaults to 100.
 #' @param convergence_threshold Numeric. The threshold for determining convergence
 #'   during the iterative monotonicity enforcement process. Defaults to 1e-6.
 #' @param max_iterations Integer. Safety limit for the maximum number of iterations

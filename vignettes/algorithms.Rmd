@@ -276,9 +276,13 @@ partition of that order that maximizes their own IV. Four are categorical
 (`ivb`, `dp`, `sblp`, `sab`) and order the levels by event rate; the fifth is
 numerical `sketch`, whose pre-bins are the intervals between candidate cut
 points. The search is exact over the pre-bins; how the pre-bins are formed
-(pooling of rare levels, the `max_n_prebins` limit) is a greedy step, and each
-engine optimizes its own smoothing of the IV, not the IV that `obwoe()`
-reports.
+(pooling of rare levels, the `max_n_prebins` limit) is a greedy step.
+Categorical `dp` and numerical `sketch` maximize the IV formula that `obwoe()`
+reports (pseudo-count 0.5 per bin), and so does `sblp` at its default
+`alpha = 0.5`; their objective covers only the bins they search, so it leaves
+out the missing-value bin that `obwoe()` adds, and `dp` and `sketch` cap each
+WoE at \(\pm 20\). `ivb` and `sab` maximize an IV whose shares are shrunk toward
+the overall event rate.
 
 **`ivb`** (`ob_categorical_ivb()`) — sorts levels by event rate, then runs an
 interval DP over cumulative counts with a segment-IV cache, so each segment IV
@@ -822,35 +826,7 @@ floor, not predictive power. Most other engines smooth the counts or clamp at
 earlier classes, so a later class's sort can reintroduce a violation in an
 earlier one.
 
-**Citation details in the help pages.** Some help pages and source comments
-cite a work with details that do not match the published record:
-
-- `?step_obwoe` and the help pages of the categorical `gmb`, `ivb`, `jedi` and
-  `jedi_mwoe` engines cite Navas-Palencia (2020) as *Expert Systems with
-  Applications* 158, 113508 (doi 10.1016/j.eswa.2020.113508). That DOI belongs
-  to an unrelated paper; the work is an arXiv preprint (arXiv:2001.08025) with
-  no journal version. `?ob_categorical_dp` and the categorical `dp` source cite
-  it under a 2022 title that matches no record in Crossref, DataCite or arXiv.
-- `?ob_categorical_gmb` and `?ob_categorical_mba` give Mironchyk and
-  Tchistiakov (2017) an SSRN DOI that belongs to an unrelated paper, and the
-  help pages of `mob`, `mrblp`, `oslp` and `mblp` (numerical) give the venue
-  *Frontiers in Applied Mathematics and Statistics* 3, 2, which is a different
-  paper. Theirs is an unpublished working paper.
-- `?ob_numerical_sketch` gives Karnin, Lang and Liberty (2016) the DOI
-  10.1109/FOCS.2016.20, which is a different FOCS paper; theirs is
-  10.1109/FOCS.2016.17.
-- `?ob_numerical_dmiv` places Zeng (2013) in the *Journal of the Operational
-  Research Society* 64(5), 712–731. No such version was found; the paper is in
-  the *Journal of Mathematics* 2013 (doi 10.1155/2013/848271).
-- `?ob_categorical_cm` gives the Chi2 author as "Liu, B." and pages 372–377; it
-  is Huan Liu, pages 388–391 (`?ob_numerical_cm` has them right).
-- `?ob_categorical_dp` lists the authors of the 2017 edition of Thomas, Crook
-  and Edelman in the order of the 2002 first edition.
-
 ## References
-
-Every entry below was verified to exist. Works the package cites that could not
-be confirmed are listed in the following section instead.
 
 Ayer, M., Brunk, H. D., Ewing, G. M., Reid, W. T., & Silverman, E. (1955). An
 empirical distribution function for sampling with incomplete information.
@@ -925,34 +901,3 @@ scoring. *Journal of Mathematics*, 2013, article 848271.
 
 Zeng, G. (2014). A necessary condition for a good binning algorithm in credit
 scoring. *Applied Mathematical Sciences*, 8(65), 3229–3242.
-
-## What could not be verified
-
-Stated so that absence of a citation is not mistaken for absence of a source.
-
-**The IV interpretation bands.** The cut-offs 0.02, 0.1 and 0.3 are credited to
-Siddiqi (2006) by secondary sources that quote the book with a page number (p. 81
-in one, pp. 79–83 in another), and Zeng (2013, §3.2) cites Siddiqi for them as
-well. The book's text was not consulted directly, and the sources disagree on
-whether a fifth band exists. Navas-Palencia (2020, Table 3) prints five bands,
-the last one "over-prediction" from 0.5, and cites Siddiqi (2005); another source
-reproduces four bands "from Siddiqi, page 81". The widely repeated
-"> 0.5 suspicious" label could not be traced to Siddiqi's own text, and none of
-the sources supports a stronger claim such as "almost always leakage".
-
-**The content of Mironchyk and Tchistiakov (2017)**, cited by `mob`, `mrblp`,
-`mblp`, `oslp`, `gmb` and `mba`. It is an unpublished working paper (2017). No
-SSRN record or journal version was found; its only DOI is a ResearchGate preprint
-DOI (10.13140/RG.2.2.31885.44003, publisher listed as "Unpublished"), and the
-SSRN and journal records that the help pages give for it belong to other papers
-(see the known limitations above). The paper itself could not be retrieved. Two
-independent descriptions of it (SESUG 2022 paper 188 and excerpts of the PDF)
-describe a merge of adjacent bins driven by a p-value, followed by a monotonicity
-merge, and nothing in either mentions PAVA. None of the six engines that cite it
-merges by p-value; `ir` is the only engine that applies PAVA to weighted event
-rates.
-
-**The error bound of this package's compactor sketch.** What it does
-differently from Karnin, Lang and Liberty (2016) is documented above; deriving
-a corrected bound for the deterministic equal-capacity variant would require a
-proof not attempted here.

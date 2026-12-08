@@ -239,8 +239,8 @@ private:
           double iv_loss_left = bins[i-1].iv + bins[i].iv;
 
           // IV of the bin that merging (i-1, i) would produce, evaluated with
-          // the post-merge bin count. Only that one bin is needed, so no copy
-          // of the whole bin vector is made per violation any more.
+          // the post-merge bin count. Only that one bin is needed, so the
+          // bin vector is not copied per violation.
           const int m_pos = bins[i-1].count_pos + bins[i].count_pos;
           const int m_neg = bins[i-1].count_neg + bins[i].count_neg;
           const double k_after = static_cast<double>(bins.size() - 1);
@@ -267,9 +267,9 @@ private:
           }
 
           // merge_bins() pools the counts only. Without this refresh the
-          // merged bin kept the WoE of its left half (and every other bin the
-          // smoothing of the previous bin count), so the next pass tested
-          // stale values and could stop on a sequence that was not monotone.
+          // merged bin would keep the WoE of its left half (and every other
+          // bin the smoothing of the pre-merge bin count), so the next pass
+          // would test stale values.
           calculate_woe_iv();
 
           monotonic = false;
@@ -325,8 +325,7 @@ private:
           // Middle bin, choose direction based on minimizing information loss
 
           // Use entropy to decide merge direction. Only the pooled class
-          // counts of each candidate are needed (the two full copies of the
-          // bin vector made here per merge were never read beyond them).
+          // counts of each candidate are needed, so no bin vector is copied.
           const NumericalBin& lo = bins[min_idx - 1];
           const NumericalBin& mid = bins[min_idx];
           const NumericalBin& hi = bins[min_idx + 1];

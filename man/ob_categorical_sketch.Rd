@@ -152,8 +152,8 @@ the platform.
   \item Accuracy of frequency estimates depends on \code{sketch_width} and
         \code{sketch_depth}. Increase these parameters for higher precision
         at the cost of memory/computation.
-  \item This algorithm is particularly beneficial when dealing with
-        high-cardinality categorical features or streaming data scenarios.
+  \item The sketch pools rare levels of high-cardinality features; all
+        data are held in memory, and data streams are not supported.
   \item For small to medium datasets, deterministic algorithms like SBLP
         or MOB may provide more accurate results.
 }
@@ -190,7 +190,7 @@ result_na <- ob_categorical_sketch(feature_with_na, target)
 Cormode, G., & Muthukrishnan, S. (2005). An improved data stream summary:
 the count-min sketch and its applications. Journal of Algorithms, 55(1), 58-75.
 
-Lin, J., & Keogh, E., Wei, L., & Lonardi, S. (2007). Experiencing SAX:
+Lin, J., Keogh, E., Wei, L., & Lonardi, S. (2007). Experiencing SAX:
 a novel symbolic representation of time series. Data Mining and Knowledge
 Discovery, 15(2), 107-144.
 

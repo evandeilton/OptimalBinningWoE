@@ -840,7 +840,7 @@ List optimal_binning_categorical_ivb(IntegerVector target, SEXP feature,
     stop("Target vector cannot be empty");
   }
   // The NA-target filter below indexes the converted feature by the target's
-  // positions, so a shorter feature was read out of bounds.
+  // positions, so the lengths must agree.
   if (Rf_xlength(feature) != target.size()) {
     stop("Feature and target vectors must have the same length");
   }

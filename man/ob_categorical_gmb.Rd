@@ -333,8 +333,8 @@ cat("  WoE range:", sprintf(
 }
 \references{
 Navas-Palencia, G. (2020). Optimal binning: mathematical programming
-formulation and solution approach. \emph{Expert Systems with Applications},
-158, 113508. \doi{10.1016/j.eswa.2020.113508}
+formulation. \emph{arXiv preprint} arXiv:2001.08025.
+\doi{10.48550/arXiv.2001.08025}
 
 Good, I. J. (1965). The Estimation of Probabilities: An Essay on Modern
 Bayesian Methods. MIT Press.
@@ -343,8 +343,8 @@ Zeng, G. (2014). A necessary condition for a good binning algorithm in
 credit scoring. \emph{Applied Mathematical Sciences}, 8(65), 3229-3242.
 
 Mironchyk, P., & Tchistiakov, V. (2017). Monotone optimal binning algorithm
-for credit risk modeling. \emph{SSRN Electronic Journal}.
-\doi{10.2139/ssrn.2978774}
+for credit risk modeling. Working paper.
+\doi{10.13140/RG.2.2.31885.44003}
 }
 \seealso{
 \code{\link{ob_categorical_dp}} for exact optimization via dynamic programming,

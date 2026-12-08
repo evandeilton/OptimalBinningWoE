@@ -198,8 +198,11 @@
 #'     monotonic WoE trends are required for regulatory compliance (Basel/IFRS 9).
 #'   \item Use \code{algorithm = "mdlp"} for entropy-based discretization of
 #'     numerical variables (requires \code{all_numeric_predictors()}).
-#'   \item Use \code{algorithm = "dp"} (Dynamic Programming) for exact optimal
-#'     solutions when computational cost is acceptable.
+#'   \item For an exact search over contiguous groups of ordered pre-bins, use
+#'     an engine whose \code{exact_numerical} or \code{exact_categorical}
+#'     column of \code{\link{obwoe_algorithms}()} is \code{TRUE}: \code{"orbe"}
+#'     or \code{"sketch"} for numerical variables; \code{"orbe"}, \code{"dp"},
+#'     \code{"ivb"}, \code{"sab"} or \code{"sblp"} for categorical variables.
 #' }
 #'
 #' A variable whose binning fails, for example an incompatible algorithm
@@ -250,7 +253,7 @@
 #'
 #' \subsection{Case Weights}{
 #'
-#' This step does not currently support case weights. All observations are
+#' This step does not support case weights. All observations are
 #' treated with equal weight during binning optimization.
 #' }
 #'
@@ -263,9 +266,9 @@
 #' and Its Applications. \emph{SIAM Monographs on Mathematical Modeling
 #' and Computation}. \doi{10.1137/1.9780898718317}
 #'
-#' Navas-Palencia, G. (2020). Optimal Binning: Mathematical Programming
-#' Formulation and Solution Approach. \emph{Expert Systems with Applications},
-#' 158, 113508. \doi{10.1016/j.eswa.2020.113508}
+#' Navas-Palencia, G. (2020). Optimal binning: mathematical programming
+#' formulation. \emph{arXiv preprint} arXiv:2001.08025.
+#' \doi{10.48550/arXiv.2001.08025}
 #'
 #' @seealso
 #' \code{\link{obwoe}} for the underlying binning engine,
@@ -609,7 +612,7 @@ step_obwoe_new <- function(terms,
 #' @param x A step_obwoe object.
 #' @param training A tibble or data frame containing the training data.
 #' @param info A tibble with column metadata from the recipe.
-#' @param ... Additional arguments (currently unused).
+#' @param ... Not used.
 #'
 #' @return A trained step_obwoe object with \code{binning_results} populated.
 #'
@@ -896,7 +899,7 @@ prep.step_obwoe <- function(x, training, info = NULL, ...) {
 #'
 #' @param object A trained step_obwoe object.
 #' @param new_data A tibble or data frame to transform.
-#' @param ... Additional arguments (currently unused).
+#' @param ... Not used.
 #'
 #' @return A tibble with transformed columns according to the \code{output}
 #'   parameter.
@@ -1078,7 +1081,7 @@ bake.step_obwoe <- function(object, new_data, ...) {
 #'
 #' @param x A step_obwoe object.
 #' @param width Maximum width for printing term names.
-#' @param ... Additional arguments (currently unused).
+#' @param ... Not used.
 #'
 #' @return Invisibly returns \code{x}.
 #'
@@ -1167,7 +1170,7 @@ print.step_obwoe <- function(x, width = max(20L, options()$width - 30L), ...) {
 #' tibble.
 #'
 #' @param x A step_obwoe object.
-#' @param ... Additional arguments (currently unused).
+#' @param ... Not used.
 #'
 #' @return A tibble with columns:
 #' \describe{
@@ -1262,7 +1265,7 @@ tidy.step_obwoe <- function(x, ...) {
 #' using the \code{tune} package.
 #'
 #' @param x A step_obwoe object.
-#' @param ... Additional arguments (currently unused).
+#' @param ... Not used.
 #'
 #' @return A tibble describing tunable parameters.
 #'
@@ -1291,7 +1294,7 @@ tunable.step_obwoe <- function(x, ...) {
 #' Lists the packages required to execute the step_obwoe transformation.
 #'
 #' @param x A step_obwoe object.
-#' @param ... Additional arguments (currently unused).
+#' @param ... Not used.
 #'
 #' @return A character vector of package names.
 #'

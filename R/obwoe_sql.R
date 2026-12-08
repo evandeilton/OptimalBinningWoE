@@ -1214,7 +1214,7 @@ obwoe_sql <- function(obj,
 #' R would print for a character vector.
 #'
 #' @param x An object of class \code{"obwoe_sql"}.
-#' @param ... Additional arguments (currently ignored).
+#' @param ... Ignored.
 #'
 #' @return Invisibly returns \code{x}.
 #'

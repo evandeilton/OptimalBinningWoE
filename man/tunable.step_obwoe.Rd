@@ -9,7 +9,7 @@
 \arguments{
 \item{x}{A step_obwoe object.}
 
-\item{...}{Additional arguments (currently unused).}
+\item{...}{Not used.}
 }
 \value{
 A tibble describing tunable parameters.

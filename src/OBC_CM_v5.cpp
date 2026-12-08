@@ -866,8 +866,8 @@ private:
 
     // Chi-square with Yates' continuity correction. The correction is
     // max(0, |O - E| - 1/2), as in R's chisq.test(): without the floor a pair
-    // whose observed counts were within 1/2 of their expectation -- i.e. two
-    // bins more alike than any others -- scored (1/2 - |O - E|)^2 / E > 0, so
+    // whose observed counts are within 1/2 of their expectation -- i.e. two
+    // bins more alike than any others -- would score (1/2 - |O - E|)^2 / E > 0, so
     // a closer pair could look *less* similar than a slightly different one.
     auto term = [](double o, double e) {
       if (!(e > EPSILON)) return 0.0;

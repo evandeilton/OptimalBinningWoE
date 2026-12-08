@@ -112,8 +112,7 @@ inline MonotonicTrend detect_trend_welford_woe(const std::vector<double>& woe_va
 
   size_t n = woe_values.size();
 
-  // P3.5 fix (2026-05-16): eliminated redundant indices[] allocation —
-  // loop index cast directly to double avoids O(n) heap allocation.
+  // The loop index is the x value, so no index vector is allocated.
   double mean_x = 0.0, mean_y = 0.0;
   double M2_x = 0.0;   // (the y spread is not needed for the slope's sign)
   double M_xy = 0.0;

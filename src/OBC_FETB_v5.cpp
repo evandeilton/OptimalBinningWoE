@@ -61,7 +61,6 @@ inline void warn_separator_hits(const std::string& sep, std::size_t hits,
 
 /********************************************************************
  *  Categorical Optimal Binning with Fisher's Exact Test
- *  Author : OB - 2025-04-17
  *  License: MIT
  *
  *  Design

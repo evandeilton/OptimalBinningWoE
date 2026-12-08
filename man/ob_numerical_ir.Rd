@@ -51,8 +51,8 @@ based on the Pearson correlation between feature values and target.
 If \code{FALSE}, defaults to increasing monotonicity.
 Defaults to \code{TRUE}.}
 
-\item{convergence_threshold}{Numeric. Reserved for future use. Currently not
-actively used by the PAVA algorithm, which has guaranteed convergence.
+\item{convergence_threshold}{Numeric. Must be positive; accepted for interface
+compatibility and not used: PAVA ends after a finite number of pooling steps.
 Defaults to 1e-6.}
 
 \item{max_iterations}{Integer. Safety limit for iterative merging operations

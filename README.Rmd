@@ -113,7 +113,7 @@ sel[, c("feature", "total_iv", "iv_class", "ks", "monotonic", "selected", "reaso
 ```
 
 `status` is the strongest variable in the file and is rejected for it: an
-in-sample IV above 0.50 is suspicious: check for leakage. Nothing is silently dropped —
+in-sample IV above 0.50 is suspicious and calls for a leakage check. Nothing is silently dropped —
 500 candidates return 500 rows, so the automatic verdict can be reviewed.
 
 **3. Transform.** Apply the fitted binning to any frame, in R or inside a
@@ -218,7 +218,7 @@ flowchart TD
 
     B --> D{Must the WoE be<br/>monotone?}
     D -->|"Yes — regulatory"| E["<b>ir</b> · <b>mrblp</b> · <b>mblp</b><br/><b>mob</b> · oslp"]
-    D -->|No| F{Millions of rows<br/>or streaming?}
+    D -->|No| F{Millions of rows<br/>held in memory?}
     F -->|Yes| G["<b>sketch</b> · ewb · kmb"]
     F -->|No| H{Need an exact search<br/>over the cut points?}
     H -->|Yes| I["<b>orbe</b> · sketch"]
@@ -274,7 +274,9 @@ knitr::kable(data.frame(
 
 Exact search over contiguous groups of the ordered pre-bins, for each number
 of bins, under each engine's own objective: `r paste(exact_ids(alg), collapse = ", ")`.
-`orbe` maximizes a Bayesian score and also selects the number of bins.
+Each of them also chooses the number of bins in `[min_bins, max_bins]`:
+`sketch` by BIC, `orbe` by its Bayesian score, and the categorical dynamic
+programs by the largest IV.
 
 `obwoe_algorithms()` lists all `r n_ids` identifiers with the feature types
 each supports; every one is also callable directly as `ob_numerical_*()` or
@@ -319,7 +321,7 @@ $\mathrm{IV} = \sum_j (p_j - q_j)\ln(p_j/q_j)$ (the constant 0.5 is
 | $[0.02,\ 0.10)$ | Weak | keep only if it adds diversity |
 | $[0.10,\ 0.30)$ | Medium | the workhorses of a scorecard |
 | $[0.30,\ 0.50)$ | Strong | strong, verify it is not a proxy |
-| $\ge 0.50$ | Suspicious | suspicious: check for leakage |
+| $\ge 0.50$ | Suspicious | check for leakage |
 
 ## Documentation
 

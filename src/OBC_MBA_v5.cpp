@@ -99,7 +99,7 @@ private:
       else
         throw std::invalid_argument("Target must contain only 0 and 1.");
       // No early exit: every value must be checked, otherwise a 2 or -1
-      // after the first 0 and 1 was silently counted as a positive.
+      // after the first 0 and 1 would be counted as a positive.
     }
 
     if (!has_zero || !has_one) {
@@ -441,11 +441,9 @@ private:
       }
 
       // No IV-convergence exit here: the loop runs only while there are
-      // more than max_bins bins, and stopping it early because one merge
-      // happened to cost less than convergence_threshold (two bins with the
-      // same event rate) left the result above max_bins, raised the warning
-      // below and made fit() call this function again -- one warning per
-      // such merge.
+      // more than max_bins bins, and stopping it because one merge costs less
+      // than convergence_threshold (two bins with the same event rate) would
+      // leave the result above max_bins.
       iterations++;
     }
 

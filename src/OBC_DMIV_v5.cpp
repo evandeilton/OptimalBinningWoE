@@ -519,8 +519,7 @@ private:
 
   /**
    * Pair of bins with the minimum divergence (best merge candidate).
-   * Falls back to {0, 1} when no pair has a divergence below double::max,
-   * which is what the matrix scan returned in that case.
+   * Falls back to {0, 1} when no pair has a divergence below double::max.
    */
   std::pair<double, std::pair<size_t, size_t>> find_most_similar_bins() const {
     double min_divergence = std::numeric_limits<double>::max();

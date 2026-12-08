@@ -520,9 +520,15 @@ and high-cardinality features. Check them on held-out data.
 Time complexity varies by algorithm:
 \itemize{
   \item \strong{JEDI, ChiMerge, MOB}: \eqn{O(n \log n + k^2 m)} where \eqn{n} = observations, \eqn{k} = bins, \eqn{m} = iterations
-  \item \strong{Dynamic programming over ordered levels} (\code{ivb},
-    categorical \code{dp}, \code{sblp}): \eqn{O(K L^2)} where \eqn{K} =
-    \code{max_bins} and \eqn{L} = levels left after pre-binning
+  \item \strong{Dynamic programming over ordered levels}, with \eqn{L} =
+    pre-bins left after pre-binning and \eqn{k} bins: \code{ivb} solves
+    one program for every \eqn{k \le} \code{max_bins} in \eqn{O(K L^2)}
+    in total (\eqn{K} = \code{max_bins}); \code{sblp} and \code{sab} cost
+    \eqn{O(k L^2)} and categorical \code{dp} \eqn{O(k L^3)} for each
+    \eqn{k} in \code{[min_bins, max_bins]}
+  \item \strong{Numerical sketch}: \eqn{O(k C^3)} for each \eqn{k}, over
+    \eqn{C \le 36} candidate cut points, plus \eqn{O(n \log C)} to assign
+    the rows to the intervals between candidates
   \item \strong{Equal Width}: \eqn{O(n)} (fastest, but unsupervised start)
   \item \strong{MILP, numerical DP}: greedy merging; no integer program is
     solved and no DP table is built
@@ -531,8 +537,8 @@ Time complexity varies by algorithm:
 For large datasets (\eqn{n > 10^6}), consider:
 \enumerate{
   \item Using \code{algorithm = "sketch"}, which for numerical features
-    proposes cut points from a quantile sketch (the data still have to fit in
-    memory)
+    searches a fixed grid of quantile-sketch candidates, so the search cost
+    does not grow with \eqn{n} (the data still have to fit in memory)
   \item Reducing \code{max_n_prebins} via \code{control.obwoe()}
   \item Sampling the data before binning
 }

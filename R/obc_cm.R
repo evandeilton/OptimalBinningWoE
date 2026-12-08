@@ -103,9 +103,10 @@
 #' \emph{Proceedings of the Tenth National Conference on Artificial Intelligence}
 #' (pp. 123-128).
 #'
-#' Liu, B., & Setiono, R. (1995). Chi2: Feature selection and discretization
+#' Liu, H., & Setiono, R. (1995). Chi2: Feature selection and discretization
 #' of numeric attributes. In \emph{Proceedings of the Seventh IEEE International
-#' Conference on Tools with Artificial Intelligence} (pp. 372-377).
+#' Conference on Tools with Artificial Intelligence} (pp. 388-391).
+#' \doi{10.1109/TAI.1995.479783}
 #'
 #' @author Developed as part of the OptimalBinningWoE package
 #'

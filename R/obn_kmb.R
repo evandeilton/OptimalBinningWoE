@@ -26,7 +26,7 @@
 #' @param enforce_monotonic Logical. If \code{TRUE}, the algorithm enforces a
 #'   monotonic relationship in the Weight of Evidence (WoE) across bins.
 #'   Defaults to \code{TRUE}.
-#' @param convergence_threshold Numeric. Currently unused: every step of this
+#' @param convergence_threshold Numeric. Not used: every step of this
 #'   algorithm stops on a bin-count or monotonicity condition. Kept for
 #'   interface compatibility. Defaults to 1e-6.
 #' @param max_iterations Integer. Safety limit for the maximum number of iterations.

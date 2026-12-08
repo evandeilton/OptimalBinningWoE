@@ -33,8 +33,8 @@
 #'   based on the Pearson correlation between feature values and target.
 #'   If \code{FALSE}, defaults to increasing monotonicity.
 #'   Defaults to \code{TRUE}.
-#' @param convergence_threshold Numeric. Reserved for future use. Currently not
-#'   actively used by the PAVA algorithm, which has guaranteed convergence.
+#' @param convergence_threshold Numeric. Must be positive; accepted for interface
+#'   compatibility and not used: PAVA ends after a finite number of pooling steps.
 #'   Defaults to 1e-6.
 #' @param max_iterations Integer. Safety limit for iterative merging operations
 #'   during pre-processing steps (e.g., rare bin merging). Defaults to 1000.

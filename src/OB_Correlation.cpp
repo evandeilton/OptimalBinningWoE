@@ -110,9 +110,8 @@ void midranks(const std::vector<double>& v, std::vector<double>& r,
 // Pearson: two-pass (centered) sums.
 //
 // The one-pass form sxx - m*mean^2 cancels catastrophically once the mean is
-// large relative to the spread: for a column like 1e9 + rnorm(n) it returned
-// NA (or garbage) instead of the correlation. Centring first is the textbook
-// fix and matches stats::cor to rounding. The result is clamped to [-1, 1] as
+// large relative to the spread (a column like 1e9 + rnorm(n)). Centering
+// first avoids it and matches stats::cor to rounding. The result is clamped to [-1, 1] as
 // stats::cor does.
 // -----------------------------------------------------------------------------
 struct Moments {

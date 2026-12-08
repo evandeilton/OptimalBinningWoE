@@ -44,7 +44,7 @@ centroids/bins; see Details. Defaults to 20.}
 monotonic relationship in the Weight of Evidence (WoE) across bins.
 Defaults to \code{TRUE}.}
 
-\item{convergence_threshold}{Numeric. Currently unused: every step of this
+\item{convergence_threshold}{Numeric. Not used: every step of this
 algorithm stops on a bin-count or monotonicity condition. Kept for
 interface compatibility. Defaults to 1e-6.}
 

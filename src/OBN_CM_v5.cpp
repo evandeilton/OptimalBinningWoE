@@ -146,9 +146,9 @@ private:
 
     // Yates continuity correction as in R's chisq.test(correct = TRUE): the
     // absolute deviation is reduced by at most 0.5 and never below zero. The
-    // unclamped form (|O - E| - 0.5)^2 grew again as |O - E| fell below 0.5,
-    // so two bins with IDENTICAL event rates (|O - E| = 0) scored as badly as a
-    // pair one full count apart and were not merged first.
+    // unclamped form (|O - E| - 0.5)^2 grows again as |O - E| falls below 0.5,
+    // so two bins with IDENTICAL event rates (|O - E| = 0) would score as
+    // badly as a pair one full count apart.
     auto cell = [](double observed, double expected) {
       if (!(expected > EPSILON)) return 0.0;
       double dev = std::fabs(observed - expected) - 0.5;

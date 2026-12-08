@@ -748,7 +748,7 @@ Rcpp::List optimal_binning_numerical_sketch(
     int max_iterations = 1000,
     int sketch_k = 200) {
   // max_n_prebins and convergence_threshold are accepted for API
-  // compatibility: the candidate grid is a fixed set of ~37 sketch quantiles
+  // compatibility: the candidate grid is a fixed set of at most 36 sketch quantiles
   // and the selected cutpoints never need an iterative reduction.
   (void)max_n_prebins;
   (void)convergence_threshold;

@@ -143,8 +143,8 @@
 #'
 #' @references
 #' Mironchyk, P., & Tchistiakov, V. (2017). Monotone optimal binning algorithm
-#' for credit risk modeling. \emph{SSRN Electronic Journal}.
-#' \doi{10.2139/ssrn.2978774}
+#' for credit risk modeling. Working paper.
+#' \doi{10.13140/RG.2.2.31885.44003}
 #'
 #' Siddiqi, N. (2017). \emph{Intelligent Credit Scoring: Building and
 #' Implementing Better Credit Risk Scorecards} (2nd ed.). Wiley.

@@ -583,8 +583,8 @@ private:
 
   // Optimized merging of adjacent bins based on IV loss
   void merge_adjacent_bins() {
-    // `<= 2` made this a no-op on exactly two bins, so with max_bins = 1 the
-    // final `while (bins_.size() > max_bins_)` loop never terminated.
+    // Two bins can still be merged, so the final
+    // `while (bins_.size() > max_bins_)` loop terminates with max_bins = 1.
     if (bins_.size() < 2) return;
 
     double min_total_iv_loss = std::numeric_limits<double>::max();

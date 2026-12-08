@@ -11,7 +11,7 @@
 
 \item{new_data}{A tibble or data frame to transform.}
 
-\item{...}{Additional arguments (currently unused).}
+\item{...}{Not used.}
 }
 \value{
 A tibble with transformed columns according to the \code{output}

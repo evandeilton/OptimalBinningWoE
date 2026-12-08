@@ -102,8 +102,8 @@
 #' attributes. \emph{Proceedings of the European Working Session on Learning on
 #' Machine Learning}, 164-178.
 #'
-#' @seealso \code{\link{ob_numerical_cm}} for Quantile/Chi-Square binning,
-#' \code{\link{ob_numerical_dp}} for Dynamic Programming approaches.
+#' @seealso \code{\link{ob_numerical_cm}} for chi-square merging,
+#' \code{\link{ob_numerical_orbe}} for an exact search over ordered pre-bins.
 #'
 #' @examples
 #' # Example 1: Uniform distribution (Ideal for Equal-Width)

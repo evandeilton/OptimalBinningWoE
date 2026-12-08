@@ -80,10 +80,10 @@ public:
 // margins whose point probability does not exceed that of the observed table
 // (up to a relative tolerance of 1e-7).
 //
-// The previous implementation returned the hypergeometric POINT probability
-// of the observed table. That is not a p-value: it shrinks as the bins grow
-// even when the two bins have identical event rates, so the merge criterion
-// systematically preferred small bins over similar ones.
+// The hypergeometric POINT probability of the observed table is not a
+// p-value: it shrinks as the bins grow even when the two bins have identical
+// event rates, so a merge criterion built on it would prefer small bins over
+// similar ones.
 //
 // Working in log space keeps the criterion meaningful for large tables, where
 // every p-value below ~1e-308 would otherwise underflow to the same 0.
