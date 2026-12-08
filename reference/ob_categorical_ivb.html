@@ -17,7 +17,7 @@ features."><meta property="og:image" content="https://evandeilton.github.io/Opti
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -30,7 +30,7 @@ features."><meta property="og:image" content="https://evandeilton.github.io/Opti
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -49,7 +49,7 @@ features."><meta property="og:image" content="https://evandeilton.github.io/Opti
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Optimal Binning for Categorical Variables using Information Value Dynamic Programming</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obc_ivb.R" class="external-link"><code>R/obc_ivb.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obc_ivb.R" class="external-link"><code>R/obc_ivb.R</code></a></small>
       <div class="d-none name"><code>ob_categorical_ivb.Rd</code></div>
     </div>
 
@@ -83,8 +83,8 @@ features.</p>
 
 <dl><dt id="arg-feature">feature<a class="anchor" aria-label="anchor" href="#arg-feature"></a></dt>
 <dd><p>A character vector or factor representing the categorical
-predictor variable to be binned. Missing values are automatically
-converted to the category <code>"NA"</code>.</p></dd>
+predictor variable. Missing values (<code>NA</code> and the level <code>"NA"</code>)
+get a bin of their own (see "Missing values").</p></dd>
 
 
 <dt id="arg-target">target<a class="anchor" aria-label="anchor" href="#arg-target"></a></dt>
@@ -123,9 +123,9 @@ cannot be split back into categories.</p></dd>
 
 
 <dt id="arg-convergence-threshold">convergence_threshold<a class="anchor" aria-label="anchor" href="#arg-convergence-threshold"></a></dt>
-<dd><p>Numeric. Convergence tolerance for the iterative
-optimization process based on IV change. Algorithm stops when
-\(|\Delta IV| &lt;\) <code>convergence_threshold</code>. Must be &gt; 0. Defaults to 1e-6.</p></dd>
+<dd><p>Numeric. Not validated, and it does not change the
+result: the dynamic program is solved once, so the IV change it is compared
+with is zero. Defaults to 1e-6.</p></dd>
 
 
 <dt id="arg-max-iterations">max_iterations<a class="anchor" aria-label="anchor" href="#arg-max-iterations"></a></dt>
@@ -170,8 +170,10 @@ Prevents excessive computation. Must be &gt; 0. Defaults to 1000.</p></dd>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The Information Value Binning (IVB) algorithm uses dynamic programming to
-find the globally optimal binning solution that maximizes total IV subject
-to constraints on bin count and monotonicity.</p>
+find the contiguous partition of the event-rate-ordered pre-bins that
+maximizes total IV subject to constraints on bin count. The search is exact
+over the pre-bins; the pooling of rare categories and the limit of
+<code>max_n_prebins</code> pre-bins are greedy steps.</p>
 <p><strong>Algorithm Workflow:</strong></p><ol><li><p>Input validation and preprocessing</p></li>
 <li><p>Single-pass category counting and statistics computation</p></li>
 <li><p>Rare category pre-merging (frequencies &lt; <code>bin_cutoff</code>); if pooling
@@ -210,10 +212,10 @@ $$IV_i = (p'_i - n'_i) \times WoE_i$$</p>
 <li><p>Identifying worst violation: \(i^* = \arg\max_i \{WoE_i - WoE_{i+1}\}\)</p></li>
 <li><p>Evaluating forward and backward merges by IV retention</p></li>
 <li><p>Selecting merge direction that maximizes total IV</p></li>
-</ol><p><strong>Computational Complexity:</strong></p><ul><li><p>Time: \(O(k^2 \cdot n)\) where \(k\) = max_bins, \(n\) = categories</p></li>
+</ol><p><strong>Computational Complexity:</strong></p><ul><li><p>Time: \(O(k \cdot n^2)\) where \(k\) = max_bins, \(n\) = pre-bins</p></li>
 <li><p>Space: \(O(k \cdot n)\) for DP tables and cumulative caches</p></li>
 <li><p>IV calculations are \(O(1)\) due to cumulative statistics caching</p></li>
-</ul><p><strong>Advantages over Alternative Methods:</strong></p><ul><li><p><strong>Global optimality</strong>: Guaranteed maximum IV (within constraint space)</p></li>
+</ul><p><strong>Advantages over Alternative Methods:</strong></p><ul><li><p><strong>Exact search</strong>: maximum IV over contiguous partitions of the ordered pre-bins</p></li>
 <li><p><strong>Bayesian regularization</strong>: Robust to sparse bins and class imbalance</p></li>
 <li><p><strong>Efficient caching</strong>: Cumulative stats and IV memoization</p></li>
 <li><p><strong>Adaptive monotonicity</strong>: Context-aware threshold for enforcement</p></li>
@@ -226,10 +228,35 @@ name, so the fitted bins do not depend on the row order of the data or on
 the platform.</p>
     </div>
     <div class="section level2">
+    <h2 id="missing-values">Missing values<a class="anchor" aria-label="anchor" href="#missing-values"></a></h2>
+
+
+<p>Missing values of <code>feature</code> (<code>NA</code>, and the level <code>"NA"</code>,
+with a warning of class <code>"obwoe_literal_na"</code>) always get a bin of
+their own, whatever their number, labeled <code>"NA"</code>, placed last and
+flagged by <code>is_na_bin</code>; it is never merged with another bin. The
+engine groups the levels of the other rows, so the other bins are those
+of the non-missing rows. With that bin present, <code>woe</code>, <code>iv</code> and
+<code>total_iv</code> of every bin are computed over all rows by the formula of
+<code><a href="obwoe.html">obwoe</a></code> (smoothing 0.5, the missing-value bin counted among the
+bins; one class against the rest for a multinomial target), the engine's
+own values are kept in <code>woe_engine</code>, <code>iv_engine</code> and
+<code>total_iv_engine</code>, and other per-bin fields are <code>NA</code> for that
+bin. An engine that reports no <code>total_iv</code>
+(<code>ob_categorical_fetb</code>) gains one, and its <code>total_iv_engine</code> is
+the sum of <code>iv_engine</code>. The engine's scalar summaries, such as
+<code>total_divergence</code>, <code>total_iv_corrected</code> and <code>log_score</code>,
+describe the non-missing rows only, while <code>total_iv</code> covers all rows.
+Without missing values the output is the engine's. A feature whose values
+are all missing, or whose non-missing rows lack a target class, is an
+error, as is a single non-missing level for <code>ob_categorical_cm</code>,
+<code>ob_categorical_dmiv</code> and <code>ob_categorical_ivb</code>, which need two.</p>
+    </div>
+    <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
     <p>Navas-Palencia, G. (2020). Optimal binning: mathematical programming
-formulation and solution approach. <em>Expert Systems with Applications</em>,
-158, 113508. <a href="https://doi.org/10.1016/j.eswa.2020.113508" class="external-link">doi:10.1016/j.eswa.2020.113508</a></p>
+formulation. <em>arXiv preprint</em> arXiv:2001.08025.
+<a href="https://doi.org/10.48550/arXiv.2001.08025" class="external-link">doi:10.48550/arXiv.2001.08025</a></p>
 <p>Bellman, R. (1957). <em>Dynamic Programming</em>. Princeton University Press.</p>
 <p>Siddiqi, N. (2017). <em>Intelligent Credit Scoring: Building and
 Implementing Better Credit Risk Scorecards</em> (2nd ed.). Wiley.</p>

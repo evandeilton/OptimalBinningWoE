@@ -16,7 +16,8 @@ obwoe_apply(
   suffix_bin = "_bin",
   suffix_woe = "_woe",
   keep_original = TRUE,
-  na_woe = 0
+  na_woe = 0,
+  unseen_woe = 0
 )
 ```
 
@@ -48,12 +49,21 @@ obwoe_apply(
 
 - na_woe:
 
-  Numeric value to assign when an observation cannot be mapped to a bin
-  (e.g., new categories not seen during training), **and** as the
-  fallback for a missing (`NA`) categorical value when the binner built
-  no dedicated missing-value bin. Default is 0. When a missing-value bin
-  *was* fitted (see Details), `NA` inputs get that bin's WoE instead of
-  `na_woe`.
+  Numeric value given to a missing value (`NA`, and the level `"NA"` of
+  a categorical feature) of a feature that has no missing-value bin.
+  Default is 0. A warning reports the features and the number of rows
+  scored this way. Features fitted with missing values have a bin
+  labeled `"NA"`, and missing values get its WoE.
+
+- unseen_woe:
+
+  Numeric value given to a category that is in no fitted bin (a level
+  not seen at fit time) when the feature has no bin holding the pooled
+  rare levels. Default is 0. When that bin exists (see `min_level_count`
+  in
+  [`control.obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/control.obwoe.md)),
+  unseen and pooled levels get its WoE. For a fitted object without the
+  `is_na_bin` column, unseen categories get `na_woe`.
 
 ## Value
 
@@ -80,31 +90,33 @@ A `data.frame` containing:
 ### Bin Assignment Logic
 
 **Numerical Features**: Observations are assigned to bins based on
-cutpoints stored in the `obwoe` object. The
-[`cut()`](https://rdrr.io/r/base/cut.html) function is used with
-intervals \\(a_i, a\_{i+1}\]\\ where \\a_0 = -\infty\\ and \\a_k =
-+\infty\\. When the binner reserved a trailing bin labelled `"NA"` for
-missing values (as
-[`ob_numerical_udt`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_udt.md)
-does), missing values are assigned to that bin; otherwise they get
-`na_woe`.
+cutpoints stored in the `obwoe` object, with intervals \\(a_i,
+a\_{i+1}\]\\ where \\a_0 = -\infty\\ and \\a_k = +\infty\\. A value
+equal to the code of a special-value bin (see `special_values` in
+[`control.obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/control.obwoe.md))
+is assigned to that bin instead.
 
 **Categorical Features**: Categories are matched directly to bin labels.
-Categories not seen during training are assigned `NA` for bin and
-`na_woe` for WoE.
+A category in no bin (a level pooled at fit time or one never seen) is
+assigned to the bin that holds the pooled label `"(other)"` when there
+is one, and gets `unseen_woe` with bin `NA` otherwise.
 
-A missing (`NA`) categorical value is routed to whichever fitted bin
-represents missing values, if the binner built one – categorical
-algorithms (e.g.
-[`ob_categorical_jedi`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_jedi.md))
-map `NA` to the token `"NA"` before fitting, so a bin containing that
-token (alone or merged with other categories) is treated as the
-missing-value bin, exactly as
-[`obwoe_sql`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md)'s
-`null_to_na_bin = TRUE` default does for `IS NULL`. `na_woe` is used for
-`NA` only when no such bin exists. **This changed in 1.13.1**: earlier
-versions always returned `na_woe` for `NA`, ignoring any fitted
-missing-value bin, which disagreed with the generated SQL.
+**Missing values**: `NA` (and `NaN`; for categorical features also the
+level `"NA"`) is assigned to the missing-value bin, labeled `"NA"`, when
+the feature had missing values at fit time, and gets `na_woe` with bin
+`NA` otherwise.
+[`step_obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/step_obwoe.md)
+follows the same rules, and so does
+[`obwoe_sql`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md)
+for `NULL`: in a database a floating-point `NaN` is not `NULL`, so it
+reaches the missing-value bin only where the database stores it as
+`NULL` (as SQLite does). Convert `NaN` to `NULL` before scoring
+elsewhere.
+
+For a fitted object without the `is_na_bin` column, a missing value goes
+to a trailing numerical bin labeled `"NA"`, or to the first categorical
+bin holding `"NA"`, `"Missing"` or `""`, and gets `na_woe` when there is
+none.
 
 ### Production Deployment
 
@@ -167,14 +179,18 @@ new_df <- data.frame(
 # Apply transformations
 scored <- obwoe_apply(new_df, model)
 print(scored)
-#>   age               age_bin     age_woe income                 income_bin
-#> 1  25      (-Inf;39.802484] -0.07802808  20000 (8069.329816;61783.844034]
-#> 2  45 (41.347493;52.361109]  0.03006841  50000 (8069.329816;61783.844034]
-#> 3  65      (52.361109;+Inf]  0.13769907  80000        (61783.844034;+Inf]
-#>    income_woe education education_bin education_woe
-#> 1 -0.03653409        HS            HS   -0.43188518
-#> 2 -0.03653409        MA            MA   -0.09570827
-#> 3 -0.04630457       PhD           PhD    0.19851891
+#>   age                             age_bin     age_woe income
+#> 1  25             (-Inf;39.8024844557176] -0.08274456  20000
+#> 2  45 (41.3474932986862;52.3611094552282]  0.02974065  50000
+#> 3  65             (52.3611094552282;+Inf]  0.13848583  80000
+#>                            income_bin  income_woe education education_bin
+#> 1 (8069.32981626715;61783.8440342189] -0.04351864        HS            HS
+#> 2 (8069.32981626715;61783.8440342189] -0.04351864        MA            MA
+#> 3             (61783.8440342189;+Inf] -0.02975203       PhD           PhD
+#>   education_woe
+#> 1   -0.42333626
+#> 2   -0.09119267
+#> 3    0.19848663
 
 # Use WoE features for downstream modeling
 woe_cols <- grep("_woe$", names(scored), value = TRUE)
@@ -187,13 +203,13 @@ print(woe_cols)
 
 scored_compact <- obwoe_apply(new_df, model, keep_original = FALSE)
 print(scored_compact)
-#>                 age_bin     age_woe                 income_bin  income_woe
-#> 1      (-Inf;39.802484] -0.07802808 (8069.329816;61783.844034] -0.03653409
-#> 2 (41.347493;52.361109]  0.03006841 (8069.329816;61783.844034] -0.03653409
-#> 3      (52.361109;+Inf]  0.13769907        (61783.844034;+Inf] -0.04630457
-#>   education_bin education_woe
-#> 1            HS   -0.43188518
-#> 2            MA   -0.09570827
-#> 3           PhD    0.19851891
+#>                               age_bin     age_woe
+#> 1             (-Inf;39.8024844557176] -0.08274456
+#> 2 (41.3474932986862;52.3611094552282]  0.02974065
+#> 3             (52.3611094552282;+Inf]  0.13848583
+#>                            income_bin  income_woe education_bin education_woe
+#> 1 (8069.32981626715;61783.8440342189] -0.04351864            HS   -0.42333626
+#> 2 (8069.32981626715;61783.8440342189] -0.04351864            MA   -0.09119267
+#> 3             (61783.8440342189;+Inf] -0.02975203           PhD    0.19848663
 # }
 ```

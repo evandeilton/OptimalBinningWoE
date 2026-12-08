@@ -15,7 +15,7 @@ and enforce monotonicity."><meta property="og:image" content="https://evandeilto
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -28,7 +28,7 @@ and enforce monotonicity."><meta property="og:image" content="https://evandeilto
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -47,7 +47,7 @@ and enforce monotonicity."><meta property="og:image" content="https://evandeilto
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Hybrid Optimal Binning using Equal-Width Initialization and IV Optimization</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obn_ewb.R" class="external-link"><code>R/obn_ewb.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obn_ewb.R" class="external-link"><code>R/obn_ewb.R</code></a></small>
       <div class="d-none name"><code>ob_numerical_ewb.Rd</code></div>
     </div>
 
@@ -80,8 +80,9 @@ and enforce monotonicity.</p>
 
 <dl><dt id="arg-feature">feature<a class="anchor" aria-label="anchor" href="#arg-feature"></a></dt>
 <dd><p>A numeric vector representing the continuous predictor variable.
-Missing values (<code>NA</code>/<code>NaN</code>) are excluded from the fit;
-<code>-Inf</code>/<code>Inf</code> fall in the first/last bin.</p></dd>
+Missing values (<code>NA</code>/<code>NaN</code>) get a bin of their own (see
+"Missing values"); <code>-Inf</code> and <code>+Inf</code> fall in the first and last
+bin and never become a cutpoint.</p></dd>
 
 
 <dt id="arg-target">target<a class="anchor" aria-label="anchor" href="#arg-target"></a></dt>
@@ -119,8 +120,8 @@ and their Weight of Evidence (WoE). Defaults to <code>TRUE</code>.</p></dd>
 
 
 <dt id="arg-convergence-threshold">convergence_threshold<a class="anchor" aria-label="anchor" href="#arg-convergence-threshold"></a></dt>
-<dd><p>Numeric. The threshold for determining convergence
-during the iterative merging process. Defaults to 1e-6.</p></dd>
+<dd><p>Numeric. Accepted for interface compatibility and
+not used. Defaults to 1e-6.</p></dd>
 
 
 <dt id="arg-max-iterations">max_iterations<a class="anchor" aria-label="anchor" href="#arg-max-iterations"></a></dt>
@@ -144,7 +145,7 @@ iterations. Defaults to 1000.</p></dd>
       monotone (in the reported direction when one is fixed), checked on the reported
       WoE and on the reference WoE <code>log((count_pos + 0.5) / (count_neg + 0.5))</code>.
       When monotonicity was requested and this is FALSE (the merges stop at
-      <code>min_bins</code>), a warning is raised. Up to version 1.14.1 nothing signalled it.</p></li>
+      <code>min_bins</code>), a warning is raised.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -165,7 +166,7 @@ implements a <strong>Hybrid Discretization Pipeline</strong>:</p>
   to ensure a strictly increasing or decreasing relationship, which is a key
   requirement for interpretable Logistic Regression scorecards. Both directions
   are tried and the one that reaches a monotone WoE (else the larger total IV)
-  is kept; up to version 1.14.1 the first two bins decided the direction.</p></li>
+  is kept.</p></li>
 <li><p><strong>Phase 4: IV-Based Optimization</strong>
   If the number of bins exceeds <code>max_bins</code>, the algorithm applies a
   hierarchical bottom-up merging strategy. It calculates the <em>Information Value Loss</em>
@@ -180,7 +181,31 @@ skewed or contains outliers, consider using <code><a href="ob_numerical_cm.html"
 or winsorizing the data before using this function. Intervals left empty are dropped;
 if that leaves fewer than <code>min_bins</code> bins, the most populous bin holding at least
 two distinct values is split at the midpoint of its values until <code>min_bins</code> is
-reached (up to version 1.14.1 a single outlier could leave 2 bins).</p>
+reached, so a single outlier cannot collapse the binning to 2 bins.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="missing-values">Missing values<a class="anchor" aria-label="anchor" href="#missing-values"></a></h2>
+
+
+<p>Missing values of <code>feature</code> (<code>NA</code> and <code>NaN</code>) always get a
+bin of their own, whatever their number, labeled <code>"NA"</code>, placed last
+and flagged by <code>is_na_bin</code>; it is never merged with another bin. The
+engine bins the other rows, so <code>cutpoints</code> and the other bins are
+those of the non-missing rows. With that bin present, <code>woe</code>,
+<code>iv</code> and <code>total_iv</code> of every bin are computed over all rows by
+the formula of <code><a href="obwoe.html">obwoe</a></code> (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in <code>woe_engine</code>,
+<code>iv_engine</code> and <code>total_iv_engine</code>, and other per-bin fields are
+<code>NA</code> for that bin. The engines that report no <code>total_iv</code>
+(<code>ob_numerical_fast_mdlp</code>, <code>ob_numerical_fetb</code>,
+<code>ob_numerical_jedi</code> and <code>ob_numerical_jedi_mwoe</code>) gain one, and
+their <code>total_iv_engine</code> is the sum of <code>iv_engine</code>. The engine's
+scalar summaries, such as <code>gini</code>, <code>ks</code>, <code>monotonic</code>,
+<code>total_divergence</code> and <code>total_iv_corrected</code>, describe the
+non-missing rows only, while <code>total_iv</code> covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
@@ -194,8 +219,8 @@ Machine Learning</em>, 164-178.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
-    <div class="dont-index"><p><code><a href="ob_numerical_cm.html">ob_numerical_cm</a></code> for Quantile/Chi-Square binning,
-<code><a href="ob_numerical_dp.html">ob_numerical_dp</a></code> for Dynamic Programming approaches.</p></div>
+    <div class="dont-index"><p><code><a href="ob_numerical_cm.html">ob_numerical_cm</a></code> for chi-square merging,
+<code><a href="ob_numerical_orbe.html">ob_numerical_orbe</a></code> for an exact search over ordered pre-bins.</p></div>
     </div>
 
     <div class="section level2">

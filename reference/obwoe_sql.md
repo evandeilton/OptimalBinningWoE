@@ -2,11 +2,18 @@
 
 Translates a fitted binning into executable SQL so the Weight of
 Evidence transformation can be applied directly inside a database, with
-no round trip through R. Every optimised bin becomes one `WHEN` branch
+no round trip through R. Every optimized bin becomes one `WHEN` branch
 of a `CASE` expression, reproducing the interval and category
 assignments of
 [`obwoe_apply`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md)
-exactly.
+exactly. The package tests run the generated SQL in SQLite and DuckDB,
+and through a `CASE` interpreter written in R, and compare the result
+with
+[`obwoe_apply`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md);
+the other dialects are checked on the emitted text. For a scorecard from
+[`obwoe_scorecard`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_scorecard.md)
+it returns the scoring SQL instead: the integer points of every model
+variable and their sum, the score.
 
 ## Usage
 
@@ -24,6 +31,7 @@ obwoe_sql(
   suffix_woe = "_woe",
   suffix_bin = "_bin",
   na_value = 0,
+  unseen_value = 0,
   null_to_na_bin = TRUE,
   na_categories = c("NA", "Missing", ""),
   explicit_bounds = TRUE,
@@ -46,7 +54,10 @@ obwoe_sql(
   [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md),
   a prepped
   [`step_obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/step_obwoe.md)
-  step, or a prepped recipes recipe containing one.
+  step, a prepped recipes recipe containing one, or an
+  `"obwoe_scorecard"` from
+  [`obwoe_scorecard`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_scorecard.md)
+  (see "Scorecards" in Details).
 
 - table:
 
@@ -102,7 +113,11 @@ obwoe_sql(
 
   `"view"`
 
-  :   A `CREATE VIEW` statement built on the `SELECT`.
+  :   A statement that creates or replaces a view built on the `SELECT`:
+      `CREATE OR REPLACE VIEW`; `CREATE OR ALTER VIEW` on SQL Server
+      (2016 SP1 and later); `DROP VIEW IF EXISTS` followed by
+      `CREATE VIEW` on SQLite and Hive, which have no `OR REPLACE` form.
+      The SQLite and Hive text therefore holds two statements.
 
 - dialect:
 
@@ -114,7 +129,7 @@ obwoe_sql(
 - view_name:
 
   Character string naming the view or CTE. Defaults to
-  `"woe_transform"`.
+  `"woe_transform"`, or `"scorecard_points"` for a scorecard.
 
 - keep_columns:
 
@@ -128,19 +143,31 @@ obwoe_sql(
 
 - na_value:
 
-  Numeric value returned for `NULL` inputs and for categories unseen
-  during training. Default `0`, matching the `na_woe` default of
+  Numeric value returned for `NULL` inputs of a feature without a
+  missing-value bin. Default `0`, matching the `na_woe` default of
+  [`obwoe_apply`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md).
+  For a fitted object without the `is_na_bin` column it is also returned
+  for categories unseen during training.
+
+- unseen_value:
+
+  Numeric value returned for a category in no fitted bin when the
+  feature has no bin holding the pooled rare levels (see
+  `min_level_count` in
+  [`control.obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/control.obwoe.md));
+  when that bin exists, such categories get its value. Default `0`,
+  matching the `unseen_woe` default of
   [`obwoe_apply`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md).
 
 - null_to_na_bin:
 
-  Logical. When `TRUE` (default) and the training data contained missing
-  values that the binner folded into a bin under one of `na_categories`,
-  `NULL` inputs are routed to that bin's value instead of `na_value`.
+  Logical. When `TRUE` (default), `NULL` inputs of a feature with a
+  missing-value bin are routed to that bin's value instead of
+  `na_value`, as
   [`obwoe_apply`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md)
-  applies the same rule to `NA` for categorical features as of 1.13.1,
-  so the two stay in agreement; keep this `TRUE` unless you have a
-  specific reason to diverge from the R-side behavior.
+  does. For a fitted object without the `is_na_bin` column, the
+  missing-value bin of a categorical feature is the first bin holding
+  one of `na_categories`.
 
 - na_categories:
 
@@ -171,12 +198,12 @@ obwoe_sql(
 
 - indent:
 
-  Integer giving the number of spaces prefixed to each `WHEN` line.
-  Default `4`.
+  Whole number between 0 and 1000 giving the number of spaces prefixed
+  to each `WHEN` line. Default `4`.
 
 - comment:
 
-  Logical. Prepend an audit header with the package version, the
+  Logical. Prepend a provenance header with the package version, the
   algorithm and the per-variable Information Value? Default `TRUE`.
 
 - class_index:
@@ -222,6 +249,33 @@ class, or [`cat()`](https://rdrr.io/r/base/cat.html) to display it.
 
 ## Details
 
+### Scorecards
+
+For an `"obwoe_scorecard"` the statement selects one column
+`<variable>_points` per model variable, holding the integer points of
+the row's bin from `obj$points`, and their sum in the column `score`,
+computed in an outer `SELECT` over a subquery aliased `t`. The score
+equals `predict(obj, type = "card")` row by row; it differs from the
+unrounded `predict(obj, type = "score")` by at most half a point per
+variable. Bins, cut points, special codes and the missing-value and
+`"(other)"` bins follow the rules described below for the WoE transform;
+a value in no fitted bin scores the variable's
+`attr(obj$points, "points_na")`, the points of the scorecard's `na_woe`,
+as [`predict()`](https://rdrr.io/r/stats/predict.html) does. The text is
+the one
+[`obwoe_report`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_report.md)
+writes to its `11_SQL_Points` sheet.
+
+`table`, `style`, `dialect`, `view_name`, `keep_columns`,
+`explicit_bounds`, `quote_identifiers`, `indent`, `comment`,
+`trim_categories` and `file` apply as for a binning; `style = "case"`
+returns the per-variable points expressions, whose sum is the score. The
+other arguments (`features`, `output`, `suffix_woe`, `suffix_bin`,
+`na_value`, `unseen_value`, `null_to_na_bin`, `na_categories`, `digits`,
+`class_index`, `bin_separator`) do not apply and are an error when
+supplied: the score uses every model variable, the points are integers,
+and the fallbacks and separator are read from the scorecard.
+
 ### Interval semantics
 
 Numerical bins are half-open on the right, the convention used
@@ -244,9 +298,9 @@ back from bin labels: label formatting varies between algorithms whereas
 `cutpoints` is the authoritative numeric boundary. Duplicated cut points
 are removed exactly as
 [`obwoe_apply`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md)
-removes them, and a variable whose de-duplicated cut points no longer
-match its bin count is skipped with a warning rather than exported with
-a wrong mapping.
+removes them, and a variable whose de-duplicated cut points do not match
+its bin count is skipped with a warning rather than exported with a
+wrong mapping.
 
 ### Numeric literals
 
@@ -256,18 +310,52 @@ zeros removed, so a value that is exact in binary still reads short.
 Rounding a boundary such as `4049.5` to fewer digits would silently move
 observations between bins, so exactness is the default; scientific
 notation is avoided because dialects differ on how they type such
-literals.
+literals. The exception is DuckDB, which reads a plain decimal literal
+as DECIMAL and converts it to DOUBLE without correct rounding, enough to
+move a value equal to a cut point into the next bin: for
+`dialect = "duckdb"` every cut point and WoE literal carries the suffix
+`e0` (`0.225e0`), which DuckDB reads as the identical DOUBLE.
 
 ### NULL handling
 
 In SQL, `NULL <= 5` evaluates to `NULL`, not to `FALSE`, so a missing
 value matches no comparison branch and would silently fall through to
 `ELSE`. Every generated expression therefore opens with an explicit
-`WHEN <col> IS NULL` branch. Categorical binners represent training
-missings as the literal category `"NA"`; when `null_to_na_bin = TRUE`
-the `IS NULL` branch returns that bin's value, so database `NULL`s are
-scored the way missings were scored during fitting. The `ELSE` branch
-catches categories never seen in training and returns `na_value`.
+`WHEN <col> IS NULL` branch. A feature fitted with missing values has a
+bin labeled `"NA"`; with `null_to_na_bin = TRUE` the `IS NULL` branch
+returns that bin's value, so database `NULL`s are scored the way missing
+values were scored during fitting. Only `NULL` is missing in the
+generated SQL. A floating-point `NaN` is missing for
+[`obwoe_apply`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md),
+but in most databases it is a value rather than `NULL`, so the
+comparison branches assign it to an interval bin or to `ELSE`; it
+reaches the missing-value bin only where the database stores it as
+`NULL` (SQLite does). Convert `NaN` to `NULL` before scoring. For a
+categorical feature the string `'NA'` shares the `IS NULL` value; the
+column is cast to the dialect's string type for that comparison
+(`VARCHAR`; `CHAR` on MySQL and MariaDB; `STRING` on Spark, Hive,
+Databricks and BigQuery; `NVARCHAR(MAX)` on SQL Server; `VARCHAR2(4000)`
+on Oracle, inside `RTRIM()` so that a blank-padded `CHAR(n)` value
+matches; `VARCHAR(MAX)` on Redshift; `TEXT` on SQLite), so a numeric
+column holding category codes does not convert `'NA'` to a number.
+BigQuery does not compare an `INT64` column with a string literal at
+all, so there every category comparison casts the column to `STRING`.
+The `ELSE` branch of a categorical feature catches categories in no bin
+and returns the value of the bin holding the pooled rare levels, or
+`unseen_value` when there is none.
+
+### Special values
+
+A numerical feature fitted with `control.obwoe(special_values = )` has
+one bin per special code present in the training data. Each becomes a
+`WHEN <col> = <value>` branch placed after the `IS NULL` branch and
+before the interval branches, so a row equal to a code is scored with
+its bin even when the code lies inside an interval or equals a cut
+point, as
+[`obwoe_apply`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md)
+scores it. The code is written as a numeric literal that reads back as
+the identical double (with the suffix `e0` for DuckDB, see "Numeric
+literals"), whatever `digits`.
 
 ### Escaping
 
@@ -323,32 +411,33 @@ sql <- obwoe_sql(model, table = "credit.applications", keep_columns = "target")
 sql
 #> -- ---------------------------------------------------------------
 #> -- Weight of Evidence transformation
-#> -- Generated by OptimalBinningWoE 1.15.0
+#> -- Generated by OptimalBinningWoE 1.16.0
 #> -- Algorithm(s): jedi
 #> -- Dialect: ansi
 #> -- Interval convention: (lower, upper]  -- upper bound inclusive
 #> -- Variables: 2
 #> --
 #> -- Variable                 Type          Bins        IV
-#> --   age                    numerical        5   0.18234
-#> --   region                 categorical      3   0.00243
+#> --   age                    numerical        5   0.17924
+#> --   region                 categorical      3   0.00240
 #> -- ---------------------------------------------------------------
 #> SELECT
 #> target,
 #> CASE
 #>     WHEN age IS NULL THEN 0
-#>     WHEN age <= 24.523799880116762 THEN -0.95366521363028378
-#>     WHEN age > 24.523799880116762 AND age <= 46.162462946905364 THEN -0.13299782213609695
-#>     WHEN age > 46.162462946905364 AND age <= 47.96651920799407 THEN 0.10785295063158508
-#>     WHEN age > 47.96651920799407 AND age <= 52.124236389425484 THEN 0.19833053559770109
-#>     WHEN age > 52.124236389425484 THEN 0.7548567775822593
+#>     WHEN age <= 24.523799880116762 THEN -0.9292034107739402
+#>     WHEN age > 24.523799880116762 AND age <= 46.162462946905364 THEN -0.13588945630508073
+#>     WHEN age > 46.162462946905364 AND age <= 47.96651920799407 THEN 0.11919341060658553
+#>     WHEN age > 47.96651920799407 AND age <= 52.124236389425484 THEN 0.20054973011287033
+#>     WHEN age > 52.124236389425484 THEN 0.7507327817770403
 #>     ELSE 0
 #> END AS age_woe,
 #> CASE
 #>     WHEN region IS NULL THEN 0
-#>     WHEN region = 'South' THEN -0.07314379909961256
-#>     WHEN region = 'North' THEN 0.024697485123917937
-#>     WHEN region = 'O''Hare' THEN 0.03923833154382199
+#>     WHEN CAST(region AS VARCHAR) = 'NA' THEN 0
+#>     WHEN region = 'South' THEN -0.07183478028864125
+#>     WHEN region = 'North' THEN 0.025595119878968144
+#>     WHEN region = 'O''Hare' THEN 0.039993910562930605
 #>     ELSE 0
 #> END AS region_woe
 #> FROM credit.applications;
@@ -361,23 +450,23 @@ obwoe_sql(model,
 )
 #> -- ---------------------------------------------------------------
 #> -- Weight of Evidence transformation
-#> -- Generated by OptimalBinningWoE 1.15.0
+#> -- Generated by OptimalBinningWoE 1.16.0
 #> -- Algorithm(s): jedi
 #> -- Dialect: ansi
 #> -- Interval convention: (lower, upper]  -- upper bound inclusive
 #> -- Variables: 1
 #> --
 #> -- Variable                 Type          Bins        IV
-#> --   age                    numerical        5   0.18234
+#> --   age                    numerical        5   0.17924
 #> -- ---------------------------------------------------------------
 #> SELECT
 #> CASE
 #>     WHEN age IS NULL THEN 0
-#>     WHEN age <= 24.523799880116762 THEN -0.95366521363028378
-#>     WHEN age > 24.523799880116762 AND age <= 46.162462946905364 THEN -0.13299782213609695
-#>     WHEN age > 46.162462946905364 AND age <= 47.96651920799407 THEN 0.10785295063158508
-#>     WHEN age > 47.96651920799407 AND age <= 52.124236389425484 THEN 0.19833053559770109
-#>     WHEN age > 52.124236389425484 THEN 0.7548567775822593
+#>     WHEN age <= 24.523799880116762 THEN -0.9292034107739402
+#>     WHEN age > 24.523799880116762 AND age <= 46.162462946905364 THEN -0.13588945630508073
+#>     WHEN age > 46.162462946905364 AND age <= 47.96651920799407 THEN 0.11919341060658553
+#>     WHEN age > 47.96651920799407 AND age <= 52.124236389425484 THEN 0.20054973011287033
+#>     WHEN age > 52.124236389425484 THEN 0.7507327817770403
 #>     ELSE 0
 #> END AS age_woe
 #> FROM credit.applications;
@@ -389,38 +478,39 @@ obwoe_sql(model,
 )
 #> -- ---------------------------------------------------------------
 #> -- Weight of Evidence transformation
-#> -- Generated by OptimalBinningWoE 1.15.0
+#> -- Generated by OptimalBinningWoE 1.16.0
 #> -- Algorithm(s): jedi
 #> -- Dialect: spark
 #> -- Interval convention: (lower, upper]  -- upper bound inclusive
 #> -- Variables: 2
 #> --
 #> -- Variable                 Type          Bins        IV
-#> --   age                    numerical        5   0.18234
-#> --   region                 categorical      3   0.00243
+#> --   age                    numerical        5   0.17924
+#> --   region                 categorical      3   0.00240
 #> -- ---------------------------------------------------------------
 #> CREATE OR REPLACE VIEW v_woe AS
 #> SELECT
 #> CASE
 #>     WHEN age IS NULL THEN NULL
-#>     WHEN age <= 24.523799880116762 THEN '(-Inf;24.523800]'
-#>     WHEN age > 24.523799880116762 AND age <= 46.162462946905364 THEN '(24.523800;46.162463]'
-#>     WHEN age > 46.162462946905364 AND age <= 47.96651920799407 THEN '(46.162463;47.966519]'
-#>     WHEN age > 47.96651920799407 AND age <= 52.124236389425484 THEN '(47.966519;52.124236]'
-#>     WHEN age > 52.124236389425484 THEN '(52.124236;+Inf]'
+#>     WHEN age <= 24.523799880116762 THEN '(-Inf;24.5237998801168]'
+#>     WHEN age > 24.523799880116762 AND age <= 46.162462946905364 THEN '(24.5237998801168;46.1624629469054]'
+#>     WHEN age > 46.162462946905364 AND age <= 47.96651920799407 THEN '(46.1624629469054;47.9665192079941]'
+#>     WHEN age > 47.96651920799407 AND age <= 52.124236389425484 THEN '(47.9665192079941;52.1242363894255]'
+#>     WHEN age > 52.124236389425484 THEN '(52.1242363894255;+Inf]'
 #>     ELSE NULL
 #> END AS age_bin,
 #> CASE
 #>     WHEN age IS NULL THEN 0
-#>     WHEN age <= 24.523799880116762 THEN -0.95366521363028378
-#>     WHEN age > 24.523799880116762 AND age <= 46.162462946905364 THEN -0.13299782213609695
-#>     WHEN age > 46.162462946905364 AND age <= 47.96651920799407 THEN 0.10785295063158508
-#>     WHEN age > 47.96651920799407 AND age <= 52.124236389425484 THEN 0.19833053559770109
-#>     WHEN age > 52.124236389425484 THEN 0.7548567775822593
+#>     WHEN age <= 24.523799880116762 THEN -0.9292034107739402
+#>     WHEN age > 24.523799880116762 AND age <= 46.162462946905364 THEN -0.13588945630508073
+#>     WHEN age > 46.162462946905364 AND age <= 47.96651920799407 THEN 0.11919341060658553
+#>     WHEN age > 47.96651920799407 AND age <= 52.124236389425484 THEN 0.20054973011287033
+#>     WHEN age > 52.124236389425484 THEN 0.7507327817770403
 #>     ELSE 0
 #> END AS age_woe,
 #> CASE
 #>     WHEN region IS NULL THEN NULL
+#>     WHEN CAST(region AS STRING) = 'NA' THEN NULL
 #>     WHEN region = 'South' THEN 'South'
 #>     WHEN region = 'North' THEN 'North'
 #>     WHEN region = 'O''Hare' THEN 'O''Hare'
@@ -428,9 +518,10 @@ obwoe_sql(model,
 #> END AS region_bin,
 #> CASE
 #>     WHEN region IS NULL THEN 0
-#>     WHEN region = 'South' THEN -0.07314379909961256
-#>     WHEN region = 'North' THEN 0.024697485123917937
-#>     WHEN region = 'O''Hare' THEN 0.03923833154382199
+#>     WHEN CAST(region AS STRING) = 'NA' THEN 0
+#>     WHEN region = 'South' THEN -0.07183478028864125
+#>     WHEN region = 'North' THEN 0.025595119878968144
+#>     WHEN region = 'O''Hare' THEN 0.039993910562930605
 #>     ELSE 0
 #> END AS region_woe
 #> FROM credit.applications;
@@ -439,35 +530,79 @@ obwoe_sql(model,
 obwoe_sql(model, style = "case")
 #> -- ---------------------------------------------------------------
 #> -- Weight of Evidence transformation
-#> -- Generated by OptimalBinningWoE 1.15.0
+#> -- Generated by OptimalBinningWoE 1.16.0
 #> -- Algorithm(s): jedi
 #> -- Dialect: ansi
 #> -- Interval convention: (lower, upper]  -- upper bound inclusive
 #> -- Variables: 2
 #> --
 #> -- Variable                 Type          Bins        IV
-#> --   age                    numerical        5   0.18234
-#> --   region                 categorical      3   0.00243
+#> --   age                    numerical        5   0.17924
+#> --   region                 categorical      3   0.00240
 #> -- ---------------------------------------------------------------
 #> -- age_woe
 #> CASE
 #>     WHEN age IS NULL THEN 0
-#>     WHEN age <= 24.523799880116762 THEN -0.95366521363028378
-#>     WHEN age > 24.523799880116762 AND age <= 46.162462946905364 THEN -0.13299782213609695
-#>     WHEN age > 46.162462946905364 AND age <= 47.96651920799407 THEN 0.10785295063158508
-#>     WHEN age > 47.96651920799407 AND age <= 52.124236389425484 THEN 0.19833053559770109
-#>     WHEN age > 52.124236389425484 THEN 0.7548567775822593
+#>     WHEN age <= 24.523799880116762 THEN -0.9292034107739402
+#>     WHEN age > 24.523799880116762 AND age <= 46.162462946905364 THEN -0.13588945630508073
+#>     WHEN age > 46.162462946905364 AND age <= 47.96651920799407 THEN 0.11919341060658553
+#>     WHEN age > 47.96651920799407 AND age <= 52.124236389425484 THEN 0.20054973011287033
+#>     WHEN age > 52.124236389425484 THEN 0.7507327817770403
 #>     ELSE 0
 #> END
 #> 
 #> -- region_woe
 #> CASE
 #>     WHEN region IS NULL THEN 0
-#>     WHEN region = 'South' THEN -0.07314379909961256
-#>     WHEN region = 'North' THEN 0.024697485123917937
-#>     WHEN region = 'O''Hare' THEN 0.03923833154382199
+#>     WHEN CAST(region AS VARCHAR) = 'NA' THEN 0
+#>     WHEN region = 'South' THEN -0.07183478028864125
+#>     WHEN region = 'North' THEN 0.025595119878968144
+#>     WHEN region = 'O''Hare' THEN 0.039993910562930605
 #>     ELSE 0
 #> END
 #> 
+
+# Scoring SQL of a scorecard: points per variable and the total score
+sc <- obwoe_scorecard(df,
+  target = "target", seed = 1,
+  screening = list(iv_min = 0, require_monotonic = "none")
+)
+obwoe_sql(sc, table = "credit.applications", keep_columns = "target")
+#> -- ---------------------------------------------------------------
+#> -- Scorecard points
+#> -- Generated by OptimalBinningWoE 1.16.0
+#> -- Engine: glm   Variables: 2
+#> -- PDO 20, 600 points at 50:1 good:bad
+#> -- The score is the sum of the integer points below.
+#> -- ---------------------------------------------------------------
+#> SELECT
+#> target,
+#> age_points,
+#> region_points,
+#> age_points + region_points AS score
+#> FROM (
+#> SELECT
+#> target,
+#> CASE
+#>     WHEN age IS NULL THEN 256
+#>     WHEN age <= 20.63707033023463 THEN 275
+#>     WHEN age > 20.63707033023463 AND age <= 25.04581526058542 THEN 265
+#>     WHEN age > 25.04581526058542 AND age <= 46.55338189995438 THEN 261
+#>     WHEN age > 46.55338189995438 AND age <= 51.85183952367609 THEN 252
+#>     WHEN age > 51.85183952367609 AND age <= 55.452102947015064 THEN 246
+#>     WHEN age > 55.452102947015064 AND age <= 58.568466708222104 THEN 236
+#>     WHEN age > 58.568466708222104 THEN 223
+#>     ELSE 256
+#> END AS age_points,
+#> CASE
+#>     WHEN region IS NULL THEN 256
+#>     WHEN CAST(region AS VARCHAR) = 'NA' THEN 256
+#>     WHEN region = 'South' THEN 258
+#>     WHEN region = 'O''Hare' THEN 256
+#>     WHEN region = 'North' THEN 254
+#>     ELSE 256
+#> END AS region_points
+#> FROM credit.applications
+#> ) AS t;
 # }
 ```

@@ -29,8 +29,10 @@ A `dials` quantitative parameter object.
 ## Details
 
 The bin cutoff specifies the minimum proportion of observations that
-each bin must contain. Bins with fewer observations are merged with
-adjacent bins. This serves as a regularization mechanism:
+each bin should contain. Engines aim for it in their own ways;
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+reports bins below it and merges them when `enforce_constraints = TRUE`.
+This serves as a regularization mechanism:
 
 - Lower values (e.g., 0.01) allow smaller bins, capturing subtle
   patterns but risking unstable WoE estimates.

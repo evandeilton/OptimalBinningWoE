@@ -21,7 +21,7 @@ print(x, width = max(20L, options()$width - 30L), ...)
 
 - ...:
 
-  Additional arguments (currently unused).
+  Not used.
 
 ## Value
 

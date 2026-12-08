@@ -19,7 +19,7 @@ print(x, ...)
 
 - ...:
 
-  Additional arguments (currently ignored).
+  Ignored.
 
 ## Value
 

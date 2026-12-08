@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -20,7 +20,7 @@
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -74,34 +74,6 @@
 
         <dt>
 
-          <code><a href="dot-categorical_only_algorithms.html">.categorical_only_algorithms()</a></code>
-
-        </dt>
-        <dd>Categorical-Only Algorithms</dd>
-
-        <dt>
-
-          <code><a href="dot-numerical_only_algorithms.html">.numerical_only_algorithms()</a></code>
-
-        </dt>
-        <dd>Numerical-Only Algorithms</dd>
-
-        <dt>
-
-          <code><a href="dot-universal_algorithms.html">.universal_algorithms()</a></code>
-
-        </dt>
-        <dd>Universal Algorithms</dd>
-
-        <dt>
-
-          <code><a href="dot-valid_algorithms.html">.valid_algorithms()</a></code>
-
-        </dt>
-        <dd>Valid Binning Algorithms</dd>
-
-        <dt>
-
           <code><a href="ob_apply_woe_cat.html">ob_apply_woe_cat()</a></code>
 
         </dt>
@@ -133,7 +105,7 @@
           <code><a href="ob_categorical_dp.html">ob_categorical_dp()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Categorical Variables using Dynamic Programming</dd>
+        <dd>Exact Dynamic Programming for Categorical Variables</dd>
 
         <dt>
 
@@ -161,14 +133,14 @@
           <code><a href="ob_categorical_jedi.html">ob_categorical_jedi()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Categorical Variables using JEDI Algorithm</dd>
+        <dd>Greedy IV-Loss Merging for Categorical Variables (named jedi)</dd>
 
         <dt>
 
           <code><a href="ob_categorical_jedi_mwoe.html">ob_categorical_jedi_mwoe()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Categorical Variables with Multinomial Target using JEDI-MWoE</dd>
+        <dd>Greedy Multiclass Merging for Categorical Variables (named jedi_mwoe)</dd>
 
         <dt>
 
@@ -182,7 +154,7 @@
           <code><a href="ob_categorical_milp.html">ob_categorical_milp()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Categorical Variables using Heuristic Algorithm</dd>
+        <dd>Greedy IV-Loss Merging for Categorical Variables (named milp)</dd>
 
         <dt>
 
@@ -203,35 +175,35 @@
           <code><a href="ob_categorical_sab.html">ob_categorical_sab()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Categorical Variables (SAB interface, exact search)</dd>
+        <dd>Exact Dynamic Programming for Categorical Variables (named sab)</dd>
 
         <dt>
 
           <code><a href="ob_categorical_sblp.html">ob_categorical_sblp()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Categorical Variables using SBLP</dd>
+        <dd>Exact Dynamic Programming for Categorical Variables (named sblp)</dd>
 
         <dt>
 
           <code><a href="ob_categorical_sketch.html">ob_categorical_sketch()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Categorical Variables using Sketch-based Algorithm</dd>
+        <dd>Count-Min Sketch Pre-binning with Greedy Merging for Categorical Variables (sketch)</dd>
 
         <dt>
 
           <code><a href="ob_categorical_swb.html">ob_categorical_swb()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Categorical Variables using Sliding Window Binning (SWB)</dd>
+        <dd>Jensen-Shannon Divergence Merging for Categorical Variables (named swb)</dd>
 
         <dt>
 
           <code><a href="ob_categorical_udt.html">ob_categorical_udt()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Categorical Variables using a User-Defined Technique (UDT)</dd>
+        <dd>Jensen-Shannon Divergence Merging for Categorical Variables (named udt)</dd>
 
         <dt>
 
@@ -252,7 +224,7 @@
           <code><a href="ob_numerical_bb.html">ob_numerical_bb()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Numerical Variables using Branch and Bound Algorithm</dd>
+        <dd>Greedy Minimum-IV Merging for Numerical Variables (named bb)</dd>
 
         <dt>
 
@@ -273,7 +245,7 @@
           <code><a href="ob_numerical_dp.html">ob_numerical_dp()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Numerical Variables using Dynamic Programming</dd>
+        <dd>Greedy WoE Merging for Numerical Variables (named dp)</dd>
 
         <dt>
 
@@ -308,21 +280,21 @@
           <code><a href="ob_numerical_jedi.html">ob_numerical_jedi()</a></code>
 
         </dt>
-        <dd>Optimal Binning using Joint Entropy-Driven Interval Discretization (JEDI)</dd>
+        <dd>Greedy IV-Loss Merging for Numerical Variables (named jedi)</dd>
 
         <dt>
 
           <code><a href="ob_numerical_jedi_mwoe.html">ob_numerical_jedi_mwoe()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Multiclass Targets using JEDI M-WOE</dd>
+        <dd>Greedy Multiclass IV-Loss Merging for Numerical Variables (named jedi_mwoe)</dd>
 
         <dt>
 
           <code><a href="ob_numerical_kmb.html">ob_numerical_kmb()</a></code>
 
         </dt>
-        <dd>Optimal Binning using K-means Inspired Initialization (KMB)</dd>
+        <dd>Equal-Width Initialization with Greedy Merging for Numerical Variables (named kmb)</dd>
 
         <dt>
 
@@ -336,21 +308,21 @@
           <code><a href="ob_numerical_lpdb.html">ob_numerical_lpdb()</a></code>
 
         </dt>
-        <dd>Optimal Binning using Local Polynomial Density Binning (LPDB)</dd>
+        <dd>Kernel Density Binning for Numerical Variables (named lpdb)</dd>
 
         <dt>
 
           <code><a href="ob_numerical_mblp.html">ob_numerical_mblp()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Numerical Features Using Monotonic Binning via Linear Programming</dd>
+        <dd>Greedy IV Merging with Monotonicity for Numerical Features (named mblp)</dd>
 
         <dt>
 
           <code><a href="ob_numerical_mdlp.html">ob_numerical_mdlp()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Numerical Features using Minimum Description Length Principle</dd>
+        <dd>Bottom-Up MDL-Cost Merging for Numerical Features (mdlp)</dd>
 
         <dt>
 
@@ -364,7 +336,7 @@
           <code><a href="ob_numerical_mrblp.html">ob_numerical_mrblp()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Numerical Features using Monotonic Risk Binning with Likelihood Ratio Pre-binning</dd>
+        <dd>Greedy IV Merging with Monotonicity for Numerical Features (named mrblp)</dd>
 
         <dt>
 
@@ -378,14 +350,14 @@
           <code><a href="ob_numerical_oslp.html">ob_numerical_oslp()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Numerical Variables using Optimal Supervised Learning Partitioning</dd>
+        <dd>Greedy IV Merging for Numerical Variables (named oslp)</dd>
 
         <dt>
 
           <code><a href="ob_numerical_sketch.html">ob_numerical_sketch()</a></code>
 
         </dt>
-        <dd>Optimal Binning for Numerical Variables using Sketch-based Algorithm</dd>
+        <dd>Exact Dynamic Programming over Quantile-Sketch Candidates for Numerical Variables (sketch)</dd>
 
         <dt>
 

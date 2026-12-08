@@ -24,7 +24,8 @@ obwoe_scorecard(
   engine_args = list(),
   control = control.obwoe_scorecard(),
   seed = NULL,
-  verbose = FALSE
+  verbose = FALSE,
+  event_level = c("second", "first")
 )
 ```
 
@@ -36,9 +37,13 @@ obwoe_scorecard(
 
 - target:
 
-  Character string naming the target column. Binary; a factor's
-  **second** level is the event, and which level that was is recorded in
-  the result.
+  Character string naming the target column. Binary: numeric `0`/`1`
+  (event `1`), or a factor, character or logical vector with two
+  distinct values whose event is chosen by `event_level` (character
+  values are ordered as `sort(unique(target))`, logical values as
+  `FALSE`, `TRUE`). The event label is recorded in the result, and
+  announced in a message for a factor or character target. See
+  [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md).
 
 - feature:
 
@@ -91,14 +96,21 @@ obwoe_scorecard(
 
   Named list of arguments for
   [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
-  — typically `min_bins`, `max_bins`, `algorithm`, `control`.
+  — typically `min_bins`, `max_bins`, `algorithm`, `control` (where
+  [`control.obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/control.obwoe.md)`(monotonic_trend = )`
+  requests a WoE shape) and `algorithm_args` (arguments of the engine
+  function).
 
 - screening:
 
   Named list of arguments for
   [`obwoe_select`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_select.md)
   — typically `iv_min`, `iv_max`, `require_monotonic`, `min_bin_pct`,
-  `top_n`.
+  `top_n`. The degenerate-bin rule (`allow_degenerate = FALSE`, a bin
+  without events or without non-events) and the bin-size rule
+  (`min_bin_pct`) check the engine's bins only: the missing-value and
+  special-value bins are exempt, so a feature is not screened out
+  because its few missing values are all of one class or few in number.
 
 - engine:
 
@@ -122,6 +134,12 @@ obwoe_scorecard(
 - verbose:
 
   Logical. Report progress? Default `FALSE`.
+
+- event_level:
+
+  Which of the two ordered values of a factor, character or logical
+  target is the event: `"second"` (default) or `"first"`. Ignored for a
+  numeric `0`/`1` target. Set it here, not in `binning`.
 
 ## Value
 
@@ -155,8 +173,7 @@ An object of class `"obwoe_scorecard"`: a list with
 
 - `control`:
 
-  the resolved `"obwoe_scorecard_control"` this object was actually
-  built with (as of 1.13.1) –
+  the resolved `"obwoe_scorecard_control"` this object was built with –
   [`predict()`](https://rdrr.io/r/stats/predict.html) and
   [`obwoe_report`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_report.md)
   read `na_woe` from here so every output agrees on the fallback for an
@@ -234,7 +251,9 @@ everyone, because a bin whose value depended on who was being scored
 would not be a scorecard. Rounding \\k\\ terms moves the total by at
 most \\k/2\\ points against the unrounded model score; that drift is
 measured and reported rather than hidden, and the card — the sum of the
-integers — is the deployed definition.
+integers — is the deployed definition. `obwoe_sql(sc)` returns the SQL
+that computes it in a database: the points of each variable and their
+sum, equal to `predict(sc, type = "card")` row by row.
 
 ### Engines
 
@@ -278,7 +297,8 @@ to score new data,
 [`obwoe_select`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_select.md)
 for the screening rules,
 [`obwoe_sql`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md)
-for the deployment SQL,
+for the deployment SQL (the points SQL of a scorecard, or the WoE
+transform of its binning),
 [`obwoe_scale`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_scale.md)
 and
 [`obwoe_psi`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_psi.md).
@@ -297,6 +317,7 @@ german$default <- 1L - german$credit_risk
 german$credit_risk <- NULL
 
 sc <- obwoe_scorecard(german, target = "default", seed = 42)
+#> Warning: 6 feature(s) do not meet the binning constraints (see summary columns min_bin_pct, n_bins_below_cutoff, monotonic, constraints_met; control.obwoe(enforce_constraints = TRUE) merges bins below bin_cutoff): credit_history, savings, other_debtors, other_installment_plans, job, foreign_worker.
 #> Warning: 210 events for 15 variables (14.0 per variable): below the 20-events-per-variable rule of thumb, so the coefficients are unstable.
 sc
 #> Scorecard
@@ -309,21 +330,21 @@ sc
 #> 
 #> Performance:
 #>   sample   n events     ks   gini    auc
-#>    train 699    210 0.5354 0.6257 0.8129
-#>  holdout 301     90 0.3338 0.4231 0.7115
+#>    train 699    210 0.5265 0.6246 0.8123
+#>  holdout 301     90 0.3735 0.4443 0.7222
 #> 
-#> Points      : 64 rows; max card-vs-model drift 2.60 (bound 7.5)
+#> Points      : 64 rows; max card-vs-model drift 3.28 (bound 7.5)
 #> 
 #> 1 warning(s); see $warnings.
 
 head(sc$points[, c("variable", "bin", "woe", "points")])
-#>   variable                   bin         woe points
-#> 1 duration       (-Inf;7.000000] -1.81150195     79
-#> 2 duration  (7.000000;11.000000] -0.56165869     48
-#> 3 duration (11.000000;16.000000] -0.25335733     40
-#> 4 duration (16.000000;27.000000]  0.08396997     32
-#> 5 duration (27.000000;36.000000]  0.61699631     19
-#> 6 duration      (36.000000;+Inf]  0.91194633     12
+#>   variable       bin         woe points
+#> 1 duration  (-Inf;7] -1.71052100     77
+#> 2 duration    (7;11] -0.53905747     48
+#> 3 duration   (11;16] -0.25423146     41
+#> 4 duration   (16;27]  0.07930182     32
+#> 5 duration   (27;36]  0.61151455     19
+#> 6 duration (36;+Inf]  0.90278383     11
 sc$samples$train$metrics
 #> $n
 #> [1] 699
@@ -335,13 +356,13 @@ sc$samples$train$metrics
 #> [1] 0.3004292
 #> 
 #> $auc
-#> [1] 0.8128542
+#> [1] 0.8122992
 #> 
 #> $gini
-#> [1] 0.6257084
+#> [1] 0.6245983
 #> 
 #> $ks
-#> [1] 0.5353783
+#> [1] 0.5265264
 #> 
 
 # write the workbook

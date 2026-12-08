@@ -11,7 +11,7 @@ values using pre-computed binning results from an optimal binning algorithm
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -24,7 +24,7 @@ values using pre-computed binning results from an optimal binning algorithm
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -43,7 +43,7 @@ values using pre-computed binning results from an optimal binning algorithm
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Apply Optimal Weight of Evidence (WoE) to a Numerical Feature</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/ob_apply_woe_num.R" class="external-link"><code>R/ob_apply_woe_num.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/ob_apply_woe_num.R" class="external-link"><code>R/ob_apply_woe_num.R</code></a></small>
       <div class="d-none name"><code>ob_apply_woe_num.Rd</code></div>
     </div>
 
@@ -87,9 +87,19 @@ coerced to numeric if provided in another type.</p></dd>
 
 
 <dt id="arg-missing-values">missing_values<a class="anchor" aria-label="anchor" href="#arg-missing-values"></a></dt>
-<dd><p>Numeric vector of values to be treated as missing
-(default: <code>c(-999)</code>). These values are assigned the WoE of the special
-missing bin if it exists in <code>obresults</code>, or <code>NA</code> otherwise.</p></dd>
+<dd><p>Numeric vector of codes treated as missing
+(default: <code>c(-999)</code>). <code>NA</code>/<code>NaN</code> inputs and inputs equal
+to a code are scored with the missing-value bin when <code>obresults</code>
+has one, or as <code>"Special"</code> with WoE <code>NA</code> otherwise. The
+<code>ob_numerical_*</code> functions fitted on data with missing values place
+that bin last, labeled <code>"NA"</code> and flagged by <code>is_na_bin</code>; it
+holds the <code>NA</code>/<code>NaN</code> training rows only, because the engine
+bins a code such as <code>-999</code> as an ordinary value, often in an
+interval of its own such as <code>(-Inf;-999]</code>. With the default, an
+input of <code>-999</code> therefore receives the WoE of the <code>"NA"</code> bin
+(or <code>NA</code> for a fit without that bin), not the WoE of its interval.
+Pass <code>missing_values = numeric(0)</code> to score every non-missing value
+by its interval and only <code>NA</code>/<code>NaN</code> with the <code>"NA"</code> bin.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -112,8 +122,8 @@ For <code>k</code> cutpoints \(c_1 &lt; c_2 &lt; \cdots &lt; c_k\), values are a
 <li><p>Bin k+1: \(x &gt; c_k\)</p></li>
 </ul><p><strong>Handling of Edge Cases</strong>:</p><ul><li><p><code>obresults$woe</code> and <code>obresults$id</code> may carry
     <code>length(cutpoints) + 2</code> entries when the fit has a dedicated
-    missing-value bin (e.g. <code><a href="ob_numerical_udt.html">ob_numerical_udt</a></code> on data with
-    <code>NA</code>): that bin is the one labelled <code>"NA"</code> or
+    missing-value bin (the <code>ob_numerical_*</code> functions on data with
+    <code>NA</code>): that bin is the one labeled <code>"NA"</code> or
     <code>"Missing"</code> in <code>obresults$bin</code> (the last one when no label
     says so), and missing values are scored with it.</p></li>
 <li><p>With no cut points at all (a single bin) every non-missing value

@@ -9,7 +9,7 @@ not be called directly by users."><meta property="og:image" content="https://eva
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -22,7 +22,7 @@ not be called directly by users."><meta property="og:image" content="https://eva
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -41,7 +41,7 @@ not be called directly by users."><meta property="og:image" content="https://eva
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Internal Constructor for step_obwoe</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/step_obwoe.R" class="external-link"><code>R/step_obwoe.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/step_obwoe.R" class="external-link"><code>R/step_obwoe.R</code></a></small>
       <div class="d-none name"><code>step_obwoe_new.Rd</code></div>
     </div>
 
@@ -68,7 +68,12 @@ not be called directly by users.</p>
 <span>  <span class="va">control</span>,</span>
 <span>  <span class="va">binning_results</span>,</span>
 <span>  <span class="va">skip</span>,</span>
-<span>  <span class="va">id</span></span>
+<span>  <span class="va">id</span>,</span>
+<span>  event_level <span class="op">=</span> <span class="st">"second"</span>,</span>
+<span>  event_label <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  monotonic_trend <span class="op">=</span> <span class="st">"engine"</span>,</span>
+<span>  algorithm_args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  unseen_woe <span class="op">=</span> <span class="fl">0</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -91,12 +96,21 @@ not be called directly by users.</p>
 
 
 <dt id="arg-outcome">outcome<a class="anchor" aria-label="anchor" href="#arg-outcome"></a></dt>
-<dd><p>A character string specifying the name of the binary or
-multinomial response variable. This argument is <strong>required</strong> as all
+<dd><p>A character string specifying the name of the binary
+response variable. This argument is <strong>required</strong> as all
 binning algorithms are supervised. The outcome must exist in the training
-data provided to <code><a href="https://recipes.tidymodels.org/reference/prep.html" class="external-link">prep()</a></code>. The outcome should be encoded as a factor
-(standard for tidymodels classification) or as integers 0/1 for binary,
-0/1/2/... for multinomial.</p></dd>
+data provided to <code><a href="https://recipes.tidymodels.org/reference/prep.html" class="external-link">prep()</a></code>. It is coded as in <code><a href="obwoe.html">obwoe</a></code>:
+numeric <code>0</code>/<code>1</code> (event <code>1</code>), or a factor, character or
+logical vector with two values (event chosen by <code>event_level</code>).
+Character values are ordered as <code>sort(unique(outcome))</code>; logical
+values as <code>FALSE</code>, <code>TRUE</code>. Other numeric codings (such as
+<code>1</code>/<code>2</code>) are an error at <code><a href="https://recipes.tidymodels.org/reference/prep.html" class="external-link">prep()</a></code>, and so is an outcome
+with three or more classes: <code><a href="https://recipes.tidymodels.org/reference/bake.html" class="external-link">bake()</a></code> writes one WoE column per
+variable, while a multinomial outcome has one WoE per class (use
+<code><a href="obwoe.html">obwoe</a></code> and <code><a href="obwoe_sql.html">obwoe_sql</a></code> with
+<code>class_index</code> for those). The event level is not
+announced during <code><a href="https://recipes.tidymodels.org/reference/prep.html" class="external-link">prep()</a></code>; <code><a href="https://generics.r-lib.org/reference/tidy.html" class="external-link">tidy()</a></code> reports it in the column
+<code>event_level</code>.</p></dd>
 
 
 <dt id="arg-algorithm">algorithm<a class="anchor" aria-label="anchor" href="#arg-algorithm"></a></dt>
@@ -126,14 +140,16 @@ Must be at least 2. Default is 2. This parameter is tunable with
 
 <dt id="arg-max-bins">max_bins<a class="anchor" aria-label="anchor" href="#arg-max-bins"></a></dt>
 <dd><p>Integer specifying the maximum number of bins to create.
-Must be greater than or equal to <code>min_bins</code>. Default is 10. This
-parameter is tunable with <code>tune()</code>.</p></dd>
+Must be greater than or equal to <code>min_bins</code>. Default is 7, as in
+<code><a href="obwoe.html">obwoe</a></code>. This parameter is tunable with <code>tune()</code>.</p></dd>
 
 
 <dt id="arg-bin-cutoff">bin_cutoff<a class="anchor" aria-label="anchor" href="#arg-bin-cutoff"></a></dt>
 <dd><p>Numeric value between 0 and 1 (exclusive) specifying the
-minimum proportion of total observations that each bin must contain. Bins
-with fewer observations are merged with adjacent bins. This serves as a
+minimum proportion of the non-missing observations that each bin should
+contain. Engines aim for it in their own ways; <code><a href="obwoe.html">obwoe</a></code>
+reports bins below it and merges them when
+<code>control = list(enforce_constraints = TRUE)</code>. This serves as a
 regularization mechanism to prevent overfitting and ensure statistical
 stability of WoE estimates. Default is 0.05 (5%). This parameter is
 tunable with <code>tune()</code>.</p></dd>
@@ -152,7 +168,7 @@ tunable with <code>tune()</code>.</p></dd>
   <dt><code>"both"</code></dt>
 <dd><p>Keeps the original column and adds two new columns
     with suffixes <code>_woe</code> and <code>_bin</code>. Useful for model comparison
-    or audit trails.</p></dd>
+    or for tracing each score back to its bin.</p></dd>
 
 
 </dl></dd>
@@ -169,10 +185,10 @@ when <code>output = "both"</code>. Default is <code>"_bin"</code>.</p></dd>
 
 
 <dt id="arg-na-woe">na_woe<a class="anchor" aria-label="anchor" href="#arg-na-woe"></a></dt>
-<dd><p>Numeric value to assign to observations that cannot be mapped
-to a bin during <code><a href="https://recipes.tidymodels.org/reference/bake.html" class="external-link">bake()</a></code>. This includes missing values (<code>NA</code>) and
-unseen categories not present in the training data. Default is 0, which
-represents neutral evidence (neither good nor bad).</p></dd>
+<dd><p>Numeric value given during <code><a href="https://recipes.tidymodels.org/reference/bake.html" class="external-link">bake()</a></code> to a missing value
+of a variable that had no missing values in training, and so has no
+missing-value bin. Default is 0, which represents neutral evidence
+(neither good nor bad). <code><a href="https://recipes.tidymodels.org/reference/bake.html" class="external-link">bake()</a></code> warns when it uses it.</p></dd>
 
 
 <dt id="arg-control">control<a class="anchor" aria-label="anchor" href="#arg-control"></a></dt>
@@ -180,7 +196,9 @@ represents neutral evidence (neither good nor bad).</p></dd>
 <code><a href="control.obwoe.html">control.obwoe</a></code>. These provide fine-grained control over
 algorithm behavior such as convergence thresholds and maximum pre-bins.
 Parameters specified directly in <code><a href="step_obwoe.html">step_obwoe()</a></code> (e.g.,
-<code>bin_cutoff</code>) take precedence over values in this list.</p></dd>
+<code>bin_cutoff</code>) take precedence over values in this list. A
+<code>special_values</code> list names selected numerical variables; naming
+another variable is an error at <code><a href="https://recipes.tidymodels.org/reference/prep.html" class="external-link">prep()</a></code>.</p></dd>
 
 
 <dt id="arg-binning-results">binning_results<a class="anchor" aria-label="anchor" href="#arg-binning-results"></a></dt>
@@ -198,6 +216,42 @@ workflows.</p></dd>
 <dt id="arg-id">id<a class="anchor" aria-label="anchor" href="#arg-id"></a></dt>
 <dd><p>A unique character string to identify this step. If not provided,
 a random identifier is generated.</p></dd>
+
+
+<dt id="arg-event-level">event_level<a class="anchor" aria-label="anchor" href="#arg-event-level"></a></dt>
+<dd><p>Which of the two ordered values of a factor, character
+or logical binary outcome is the event: <code>"second"</code> (default) or
+<code>"first"</code>. Ignored for numeric <code>0</code>/<code>1</code> and multinomial
+outcomes. See <code><a href="obwoe.html">obwoe</a></code>.</p></dd>
+
+
+<dt id="arg-event-label">event_label<a class="anchor" aria-label="anchor" href="#arg-event-label"></a></dt>
+<dd><p>Label of the event resolved at <code><a href="https://recipes.tidymodels.org/reference/prep.html" class="external-link">prep()</a></code>, or
+<code>NULL</code> before it.</p></dd>
+
+
+<dt id="arg-monotonic-trend">monotonic_trend<a class="anchor" aria-label="anchor" href="#arg-monotonic-trend"></a></dt>
+<dd><p>Character string passed to
+<code><a href="control.obwoe.html">control.obwoe</a>(monotonic_trend = )</code>: <code>"engine"</code>
+(default), <code>"auto"</code>, <code>"ascending"</code>, <code>"descending"</code>,
+<code>"none"</code>, <code>"peak"</code> or <code>"valley"</code>. A value set in
+<code>control</code> is used when this argument is <code>"engine"</code>; two
+different values other than <code>"engine"</code> are an error. <code><a href="https://recipes.tidymodels.org/reference/prep.html" class="external-link">prep()</a></code>
+stops when the algorithm cannot honor the value for a selected
+variable. See the "Monotonic trend" section of <code><a href="obwoe.html">obwoe</a></code>.
+Not tunable.</p></dd>
+
+
+<dt id="arg-algorithm-args">algorithm_args<a class="anchor" aria-label="anchor" href="#arg-algorithm-args"></a></dt>
+<dd><p>Named list of arguments of the engine function,
+forwarded by <code><a href="obwoe.html">obwoe</a>(algorithm_args = )</code>; see there for the
+rules. Not tunable.</p></dd>
+
+
+<dt id="arg-unseen-woe">unseen_woe<a class="anchor" aria-label="anchor" href="#arg-unseen-woe"></a></dt>
+<dd><p>Numeric value given during <code><a href="https://recipes.tidymodels.org/reference/bake.html" class="external-link">bake()</a></code> to a category
+in no fitted bin when the variable has no bin holding the pooled rare
+levels. Default is 0.</p></dd>
 
 </dl></div>
     <div class="section level2">

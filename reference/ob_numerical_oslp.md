@@ -1,4 +1,4 @@
-# Optimal Binning for Numerical Variables using Optimal Supervised Learning Partitioning
+# Greedy IV Merging for Numerical Variables (named oslp)
 
 Implements a greedy binning algorithm with quantile-based pre-binning
 and monotonicity enforcement. **Important Note**: Despite "Optimal
@@ -9,10 +9,9 @@ optimization. The method is functionally equivalent to
 with minor differences in pre-binning strategy and bin reduction
 criteria.
 
-Users seeking true optimization-based binning should consider
-Mixed-Integer Programming (MIP) implementations (e.g., via `ompr` or
-`lpSolve` packages), though these scale poorly beyond N \> 10,000
-observations.
+For an exact search over contiguous partitions of numerical pre-bins,
+see
+[`ob_numerical_orbe`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_orbe.md).
 
 ## Usage
 
@@ -34,11 +33,10 @@ ob_numerical_oslp(
 
 - feature:
 
-  Numeric vector of feature values. Missing values (NA/NaN) are dropped
-  silently: those rows are counted in no bin and the counts add up to
-  the number of non-missing rows. `-Inf` and `+Inf` are kept as extreme
-  values in the first and last bin and never become cutpoints. A feature
-  whose values are all missing is an error.
+  A numeric vector representing the continuous predictor variable.
+  Missing values (`NA`/`NaN`) get a bin of their own (see "Missing
+  values"); `-Inf` and `+Inf` fall in the first and last bin and never
+  become a cutpoint.
 
 - target:
 
@@ -69,8 +67,8 @@ ob_numerical_oslp(
 - convergence_threshold:
 
   Convergence threshold (default: 1e-6). Must be positive; accepted for
-  compatibility. Monotonicity enforcement merges violations until none
-  is left (or `min_bins` / `max_iterations` is reached).
+  compatibility and not used. Monotonicity enforcement merges violations
+  until none is left (or `min_bins` / `max_iterations` is reached).
 
 - max_iterations:
 
@@ -177,13 +175,12 @@ always respecting `min_bins`:
     test of zero occurrences under the overall event rate \\r_0\\
     rejects chance, \$\$P_0 = (1 - r_0)^{n} \le 0.01\$\$ (\\r_0^{n}\\
     for a bin without non-events), roughly \\n r_0 \ge 4.6\\. Otherwise
-    the least supported pure bin is merged with the neighbour whose
-    merge keeps the largest total IV, and the test is repeated.
+    the least supported pure bin is merged with the neighbor whose merge
+    keeps the largest total IV, and the test is repeated.
 
 With rare events (a handful of training events) this keeps blocks that
 are empty of events only by chance from staying as separate bins; a
-perfect separator (\\n r_0\\ large) is unaffected. Versions up to 1.14.1
-had no such rule.
+perfect separator (\\n r_0\\ large) is unaffected.
 
 **Phase 3: Initial WoE/IV Calculation**
 
@@ -214,10 +211,10 @@ i+1\right)\$\$
 
 where the total is computed exactly as reported (`laplace_smoothing` per
 bin, all \\k-1\\ bins renormalized), i.e. a greedy step on the reported
-objective. (Versions up to 1.14.1 merged the pair with the smallest
-*sum* \\\text{IV}\_i + \text{IV}\_{i+1}\\, which never merges two
-neighbours with the same extreme WoE.) The same IV change chooses the
-neighbour of a rare bin in Phase 2.
+objective. The pair is not chosen by the smallest *sum* \\\text{IV}\_i +
+\text{IV}\_{i+1}\\, which never merges two neighbors with the same
+extreme WoE. The same IV change chooses the neighbor of a rare bin in
+Phase 2.
 
 **Theoretical Foundations**
 
@@ -251,26 +248,53 @@ Gurobi) and is intractable for \\N \> 10^4\\.
 | **Method** | **Pre-binning** | **Direction** | **Merge (max_bins)** | **Target Type** |
 | OSLP | Quantile (unique vals) | Majority vote | Min IV loss | double |
 | MRBLP | Equal-frequency | Majority vote | Min IV loss | int |
-| MOB | Equal-frequency | First two bins | Min IV loss | int |
+| MOB | Equal-frequency | Majority vote | Min IV loss | int |
 | MBLP | Quantile (data) | Correlation | Min IV loss | int |
 
 **When to Use OSLP**
 
-- **Use OSLP**: Never. Use MBLP or MOB instead for better pre-binning
-  and merge strategies.
+- **OSLP**: greedy merging of quantile pre-bins (majority-vote
+  monotonicity, merges that keep the largest total IV), with results
+  close to MRBLP. Not recommended when a globally optimal partition is
+  required (each merge is chosen myopically) or when a
+  linear-programming solution is expected from the name: no LP is
+  solved.
 
 - **Use MBLP**: For robust direction detection via correlation.
 
 - **Use MDLP**: For information-theoretic stopping criteria.
 
-- **Use True LP**: For small datasets (N \< 1000) where global
-  optimality is critical and computational cost is acceptable.
+- **Use ORBE**: For an exact search over contiguous partitions of the
+  pre-bins
+  ([`ob_numerical_orbe`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_orbe.md)).
+
+## Missing values
+
+Missing values of `feature` (`NA` and `NaN`) always get a bin of their
+own, whatever their number, labeled `"NA"`, placed last and flagged by
+`is_na_bin`; it is never merged with another bin. The engine bins the
+other rows, so `cutpoints` and the other bins are those of the
+non-missing rows. With that bin present, `woe`, `iv` and `total_iv` of
+every bin are computed over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. The engines that report no
+`total_iv` (`ob_numerical_fast_mdlp`, `ob_numerical_fetb`,
+`ob_numerical_jedi` and `ob_numerical_jedi_mwoe`) gain one, and their
+`total_iv_engine` is the sum of `iv_engine`. The engine's scalar
+summaries, such as `gini`, `ks`, `monotonic`, `total_divergence` and
+`total_iv_corrected`, describe the non-missing rows only, while
+`total_iv` covers all rows. Without missing values the output is the
+engine's. A feature whose values are all missing, or whose non-missing
+rows lack a target class, is an error.
 
 ## References
 
 - Mironchyk, P., & Tchistiakov, V. (2017). "Monotone optimal binning
-  algorithm for credit risk modeling". *Frontiers in Applied Mathematics
-  and Statistics*, 3, 2.
+  algorithm for credit risk modeling". Working paper.
+  [doi:10.13140/RG.2.2.31885.44003](https://doi.org/10.13140/RG.2.2.31885.44003)
 
 - Zeng, G. (2014). "A Necessary Condition for a Good Binning Algorithm
   in Credit Scoring". *Applied Mathematical Sciences*, 8(65), 3229-3242.
@@ -299,7 +323,7 @@ for nearly identical algorithm with better pre-binning,
 [`ob_numerical_mblp`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_mblp.md)
 for correlation-based direction detection,
 [`ob_numerical_mdlp`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_mdlp.md)
-for information-theoretic optimality.
+for merging by an MDL cost.
 
 ## Author
 

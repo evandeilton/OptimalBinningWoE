@@ -1,4 +1,4 @@
-# Internal: Normalise Supported Inputs to a Binning Specification
+# Internal: Normalize Supported Inputs to a Binning Specification
 
 Accepts an `"obwoe"` object, a prepped `"step_obwoe"` step, or a prepped
 recipes recipe containing one, and returns a uniform list of per-feature
@@ -18,5 +18,6 @@ binning specifications.
 
 ## Value
 
-A named list; each element holds `type`, `bin`, `woe`, `cutpoints` and
-`error`.
+A named list; each element holds `type`, `bin`, `woe`, `iv`, `total_iv`,
+`cutpoints`, `is_na_bin`, `is_special_bin`, `special_value`,
+`other_label` and `error`.

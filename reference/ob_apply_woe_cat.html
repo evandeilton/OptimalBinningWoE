@@ -11,7 +11,7 @@ values using pre-computed binning results from an optimal binning algorithm
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -24,7 +24,7 @@ values using pre-computed binning results from an optimal binning algorithm
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -43,7 +43,7 @@ values using pre-computed binning results from an optimal binning algorithm
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Apply Optimal Weight of Evidence (WoE) to a Categorical Feature</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/ob_apply_woe_cat.R" class="external-link"><code>R/ob_apply_woe_cat.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/ob_apply_woe_cat.R" class="external-link"><code>R/ob_apply_woe_cat.R</code></a></small>
       <div class="d-none name"><code>ob_apply_woe_cat.Rd</code></div>
     </div>
 
@@ -86,15 +86,26 @@ within a single bin label (default: <code>"%;%"</code>). For example, a bin
 
 
 <dt id="arg-missing-values">missing_values<a class="anchor" aria-label="anchor" href="#arg-missing-values"></a></dt>
-<dd><p>Character vector specifying which values should be treated
-as missing (default: <code>c("NA", "Missing", "")</code>). <code>NA</code> inputs and
-these values (after trimming surrounding whitespace) are scored with the
-missing-value bin: the first bin of <code>obresults</code> whose categories include
-one of them (the categorical binners store <code>NA</code> as the category
-<code>"NA"</code>), which is also the bin <code><a href="obwoe_sql.html">obwoe_sql</a></code> and
-<code><a href="obwoe_apply.html">obwoe_apply</a></code> use for missing values. A value that is itself a
-category of a bin (e.g. <code>"NA"</code>) is scored with that bin. Without a
-missing-value bin they are scored as <code>"Special"</code> with WoE <code>NA</code>.</p></dd>
+<dd><p>Character vector of tokens treated as missing
+(default: <code>c("NA", "Missing", "")</code>). The missing-value bin is the
+first bin of <code>obresults</code>, in stored order, whose categories include
+one of these tokens (compared after trimming surrounding whitespace).
+<code>NA</code> inputs, and inputs equal to a token that are not a category of
+any bin, are scored with it; an input that is a category of a bin is
+scored with that bin, with <code>ismissing = 1</code> when it is a token.
+Inputs are also trimmed, so a whitespace-only input such as <code>"  "</code>
+counts as the token <code>""</code>: it is scored with the bin of the category
+<code>""</code> when the training data held that level, and with the
+missing-value bin otherwise, with <code>ismissing = 1</code> either way.
+The <code>ob_categorical_*</code> functions fitted on data with missing values
+place the missing-value bin last, labeled <code>"NA"</code> and flagged by
+<code>is_na_bin</code>. If the training data also held a real level
+<code>""</code> or <code>"Missing"</code>, the bin of that level comes earlier and
+matches the default tokens, so <code>NA</code> inputs receive its WoE instead
+of the WoE of the <code>"NA"</code> bin. Pass <code>missing_values = "NA"</code> to
+score <code>NA</code> inputs with the <code>"NA"</code> bin and each real level with
+its own bin. Without a missing-value bin, <code>NA</code> inputs and tokens
+are scored as <code>"Special"</code> with WoE <code>NA</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -118,7 +129,7 @@ that appears in more than one bin label is scored with the first of those
 bins, as in the <code>CASE</code> expression generated by <code><a href="obwoe_sql.html">obwoe_sql</a></code>.
 A value that only matches once leading and trailing whitespace is removed is
 still accepted, and a category whose own name contains <code>bin_separator</code>
-is recognised as a run of consecutive components of a bin label. Each
+is recognized as a run of consecutive components of a bin label. Each
 distinct value is resolved once, so scoring takes \(O(n)\) hash lookups
 whatever the number of categories.</p>
     </div>

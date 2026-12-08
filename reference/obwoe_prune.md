@@ -63,8 +63,8 @@ A list with:
 The pass is iterative on purpose. Evaluating every pair independently
 removes both \\B\\ and \\C\\ from a chain \\A \sim B \sim C\\ even when
 \\B\\ and \\C\\ are unrelated to each other: once \\B\\ is gone, the
-pair \\(B, C)\\ no longer exists. Each iteration therefore drops one
-variable — the worst-ranked member of the strongest surviving pair — and
+pair \\(B, C)\\ is gone too. Each iteration therefore drops one variable
+— the worst-ranked member of the strongest surviving pair — and
 recomputes what is left.
 
 ## See also

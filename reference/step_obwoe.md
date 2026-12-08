@@ -5,8 +5,8 @@ discretizes predictor variables using one of 29 state-of-the-art optimal
 binning algorithms and transforms them into Weight of Evidence (WoE)
 values. This step fully integrates the **OptimalBinningWoE** package
 into the `tidymodels` framework, supporting supervised discretization
-for both binary and multinomial classification targets with extensive
-hyperparameter tuning capabilities.
+for binary classification targets with extensive hyperparameter tuning
+capabilities.
 
 ## Usage
 
@@ -17,15 +17,19 @@ step_obwoe(
   role = "predictor",
   trained = FALSE,
   outcome = NULL,
+  event_level = c("second", "first"),
   algorithm = "auto",
   min_bins = 2L,
-  max_bins = 10L,
+  max_bins = 7L,
   bin_cutoff = 0.05,
   output = c("woe", "bin", "both"),
   suffix_woe = "_woe",
   suffix_bin = "_bin",
   na_woe = 0,
+  unseen_woe = 0,
   control = list(),
+  monotonic_trend = "engine",
+  algorithm_args = list(),
   binning_results = NULL,
   skip = FALSE,
   id = recipes::rand_id("obwoe")
@@ -64,14 +68,35 @@ step_obwoe(
 
 - outcome:
 
-  A character string specifying the name of the binary or multinomial
-  response variable. This argument is **required** as all binning
-  algorithms are supervised. The outcome must exist in the training data
-  provided to
-  [`prep()`](https://recipes.tidymodels.org/reference/prep.html). The
-  outcome should be encoded as a factor (standard for tidymodels
-  classification) or as integers 0/1 for binary, 0/1/2/... for
-  multinomial.
+  A character string specifying the name of the binary response
+  variable. This argument is **required** as all binning algorithms are
+  supervised. The outcome must exist in the training data provided to
+  [`prep()`](https://recipes.tidymodels.org/reference/prep.html). It is
+  coded as in
+  [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md):
+  numeric `0`/`1` (event `1`), or a factor, character or logical vector
+  with two values (event chosen by `event_level`). Character values are
+  ordered as `sort(unique(outcome))`; logical values as `FALSE`, `TRUE`.
+  Other numeric codings (such as `1`/`2`) are an error at
+  [`prep()`](https://recipes.tidymodels.org/reference/prep.html), and so
+  is an outcome with three or more classes:
+  [`bake()`](https://recipes.tidymodels.org/reference/bake.html) writes
+  one WoE column per variable, while a multinomial outcome has one WoE
+  per class (use
+  [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+  and
+  [`obwoe_sql`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md)
+  with `class_index` for those). The event level is not announced during
+  [`prep()`](https://recipes.tidymodels.org/reference/prep.html);
+  [`tidy()`](https://generics.r-lib.org/reference/tidy.html) reports it
+  in the column `event_level`.
+
+- event_level:
+
+  Which of the two ordered values of a factor, character or logical
+  binary outcome is the event: `"second"` (default) or `"first"`.
+  Ignored for numeric `0`/`1` and multinomial outcomes. See
+  [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md).
 
 - algorithm:
 
@@ -101,14 +126,18 @@ step_obwoe(
 - max_bins:
 
   Integer specifying the maximum number of bins to create. Must be
-  greater than or equal to `min_bins`. Default is 10. This parameter is
-  tunable with `tune()`.
+  greater than or equal to `min_bins`. Default is 7, as in
+  [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md).
+  This parameter is tunable with `tune()`.
 
 - bin_cutoff:
 
   Numeric value between 0 and 1 (exclusive) specifying the minimum
-  proportion of total observations that each bin must contain. Bins with
-  fewer observations are merged with adjacent bins. This serves as a
+  proportion of the non-missing observations that each bin should
+  contain. Engines aim for it in their own ways;
+  [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+  reports bins below it and merges them when
+  `control = list(enforce_constraints = TRUE)`. This serves as a
   regularization mechanism to prevent overfitting and ensure statistical
   stability of WoE estimates. Default is 0.05 (5%). This parameter is
   tunable with `tune()`.
@@ -130,7 +159,8 @@ step_obwoe(
   `"both"`
 
   :   Keeps the original column and adds two new columns with suffixes
-      `_woe` and `_bin`. Useful for model comparison or audit trails.
+      `_woe` and `_bin`. Useful for model comparison or for tracing each
+      score back to its bin.
 
 - suffix_woe:
 
@@ -144,11 +174,20 @@ step_obwoe(
 
 - na_woe:
 
-  Numeric value to assign to observations that cannot be mapped to a bin
-  during [`bake()`](https://recipes.tidymodels.org/reference/bake.html).
-  This includes missing values (`NA`) and unseen categories not present
-  in the training data. Default is 0, which represents neutral evidence
-  (neither good nor bad).
+  Numeric value given during
+  [`bake()`](https://recipes.tidymodels.org/reference/bake.html) to a
+  missing value of a variable that had no missing values in training,
+  and so has no missing-value bin. Default is 0, which represents
+  neutral evidence (neither good nor bad).
+  [`bake()`](https://recipes.tidymodels.org/reference/bake.html) warns
+  when it uses it.
+
+- unseen_woe:
+
+  Numeric value given during
+  [`bake()`](https://recipes.tidymodels.org/reference/bake.html) to a
+  category in no fitted bin when the variable has no bin holding the
+  pooled rare levels. Default is 0.
 
 - control:
 
@@ -157,7 +196,29 @@ step_obwoe(
   These provide fine-grained control over algorithm behavior such as
   convergence thresholds and maximum pre-bins. Parameters specified
   directly in `step_obwoe()` (e.g., `bin_cutoff`) take precedence over
-  values in this list.
+  values in this list. A `special_values` list names selected numerical
+  variables; naming another variable is an error at
+  [`prep()`](https://recipes.tidymodels.org/reference/prep.html).
+
+- monotonic_trend:
+
+  Character string passed to
+  [`control.obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/control.obwoe.md)`(monotonic_trend = )`:
+  `"engine"` (default), `"auto"`, `"ascending"`, `"descending"`,
+  `"none"`, `"peak"` or `"valley"`. A value set in `control` is used
+  when this argument is `"engine"`; two different values other than
+  `"engine"` are an error.
+  [`prep()`](https://recipes.tidymodels.org/reference/prep.html) stops
+  when the algorithm cannot honor the value for a selected variable. See
+  the "Monotonic trend" section of
+  [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md).
+  Not tunable.
+
+- algorithm_args:
+
+  Named list of arguments of the engine function, forwarded by
+  [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)`(algorithm_args = )`;
+  see there for the rules. Not tunable.
 
 - binning_results:
 
@@ -212,13 +273,22 @@ The `algorithm` parameter provides access to 29 binning algorithms:
   variables (requires
   [`all_numeric_predictors()`](https://recipes.tidymodels.org/reference/has_role.html)).
 
-- Use `algorithm = "dp"` (Dynamic Programming) for exact optimal
-  solutions when computational cost is acceptable.
+- For an exact search over contiguous groups of ordered pre-bins, use an
+  engine whose `exact_numerical` or `exact_categorical` column of
+  [`obwoe_algorithms()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_algorithms.md)
+  is `TRUE`: `"orbe"` or `"sketch"` for numerical variables; `"orbe"`,
+  `"dp"`, `"ivb"`, `"sab"` or `"sblp"` for categorical variables.
 
-If an incompatible algorithm is applied to a variable (e.g., `"mdlp"` on
-a factor), the step will issue a warning during
-[`prep()`](https://recipes.tidymodels.org/reference/prep.html) and skip
-that variable, leaving it untransformed.
+A variable whose binning fails, for example an incompatible algorithm
+(`"mdlp"` on a factor) or a variable with only missing values, is left
+untransformed;
+[`prep()`](https://recipes.tidymodels.org/reference/prep.html) names
+every such variable and the reason in one warning,
+`"Binning failed for <k> feature(s): ..."` (condition class
+`"obwoe_binning_failed"`). Variables whose bins miss the binning
+constraints are named in one warning as well (see "Binning constraints"
+in
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)).
 
 ### Handling New Data
 
@@ -227,13 +297,25 @@ observations are mapped to bins learned during
 [`prep()`](https://recipes.tidymodels.org/reference/prep.html):
 
 - **Numerical variables**: Values are assigned to bins based on the
-  learned cutpoints using interval notation.
+  learned cutpoints using interval notation. A value equal to the code
+  of a special-value bin goes to that bin instead.
 
 - **Categorical variables**: Categories are matched to their
-  corresponding bins. Categories not seen during training receive the
-  `na_woe` value.
+  corresponding bins. Levels pooled at
+  [`prep()`](https://recipes.tidymodels.org/reference/prep.html) (see
+  `min_level_count` in
+  [`control.obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/control.obwoe.md))
+  and categories not seen during training go to the bin holding the
+  pooled label `"(other)"`, or receive `unseen_woe` when there is none.
 
-- **Missing values**: Always receive the `na_woe` value.
+- **Missing values**: `NA` (and the level `"NA"` of a categorical
+  variable) goes to the missing-value bin, labeled `"NA"`, when the
+  training data had missing values, and receives `na_woe` otherwise.
+
+These are the rules of
+[`obwoe_apply`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md).
+Steps prepped without the `is_na_bin` column in their results give
+`na_woe` to missing values and unseen categories.
 
 ### Tuning with tune
 
@@ -254,8 +336,8 @@ parameters support `tune()`:
 
 ### Case Weights
 
-This step does not currently support case weights. All observations are
-treated with equal weight during binning optimization.
+This step does not support case weights. All observations are treated
+with equal weight during binning optimization.
 
 ## References
 
@@ -268,10 +350,9 @@ Its Applications. *SIAM Monographs on Mathematical Modeling and
 Computation*.
 [doi:10.1137/1.9780898718317](https://doi.org/10.1137/1.9780898718317)
 
-Navas-Palencia, G. (2020). Optimal Binning: Mathematical Programming
-Formulation and Solution Approach. *Expert Systems with Applications*,
-158, 113508.
-[doi:10.1016/j.eswa.2020.113508](https://doi.org/10.1016/j.eswa.2020.113508)
+Navas-Palencia, G. (2020). Optimal binning: mathematical programming
+formulation. *arXiv preprint* arXiv:2001.08025.
+[doi:10.48550/arXiv.2001.08025](https://doi.org/10.48550/arXiv.2001.08025)
 
 ## See also
 
@@ -335,35 +416,35 @@ rec_prepped <- prep(rec_basic)
 baked_data <- bake(rec_prepped, new_data = NULL)
 head(baked_data)
 #> # A tibble: 6 × 5
-#>        age income employment education default
-#>      <dbl>  <dbl>      <dbl>     <dbl> <fct>  
-#> 1   0.0599 -0.115    0.00761   -0.0945 No     
-#> 2   0.0599 -0.115    0.00761   -0.0979 Yes    
-#> 3   0.0599  0.230    0.00761   -0.0945 No     
-#> 4   0.0599  0.230    0.00761   -0.0504 No     
-#> 5   0.0599 -0.310    0.00761   -0.0979 No     
-#> 6 -20.2     0        0.00761   -0.0979 No     
+#>       age  income employment education default
+#>     <dbl>   <dbl>      <dbl>     <dbl> <fct>  
+#> 1  0.0539 -0.128     0.00416   -0.0827 No     
+#> 2  0.0539 -0.128     0.00416   -0.0938 Yes    
+#> 3  0.0539  0.218     0.00416   -0.0827 No     
+#> 4  0.0539  0.218     0.00416   -0.0521 No     
+#> 5  0.0539 -0.292     0.00416   -0.0938 No     
+#> 6 -2.13    0.0224    0.00416   -0.0938 No     
 
 # View binning details
 tidy(rec_prepped, number = 1)
-#> # A tibble: 15 × 5
-#>    terms      bin                               woe        iv id         
-#>    <chr>      <chr>                           <dbl>     <dbl> <chr>      
-#>  1 age        (-Inf;65.213228]              0.0599  0.00348   obwoe_sOPpR
-#>  2 age        (65.213228;+Inf]            -20.2     1.17      obwoe_sOPpR
-#>  3 income     (-Inf;11272.824005]          -0.310   0.0129    obwoe_sOPpR
-#>  4 income     (11272.824005;20785.031269]  -0.115   0.00384   obwoe_sOPpR
-#>  5 income     (20785.031269;24008.757553]   0       0         obwoe_sOPpR
-#>  6 income     (24008.757553;32373.582575]   0       0         obwoe_sOPpR
-#>  7 income     (32373.582575;59462.758585]   0.230   0.0114    obwoe_sOPpR
-#>  8 income     (59462.758585;+Inf]           0.429   0.0107    obwoe_sOPpR
-#>  9 employment Self-Employed                -0.0873  0.00136   obwoe_sOPpR
-#> 10 employment Employed                      0.00761 0.0000409 obwoe_sOPpR
-#> 11 employment Unemployed                    0.0382  0.000164  obwoe_sOPpR
-#> 12 education  HighSchool                   -0.0979  0.00273   obwoe_sOPpR
-#> 13 education  Master                       -0.0945  0.00187   obwoe_sOPpR
-#> 14 education  Bachelor                     -0.0504  0.000965  obwoe_sOPpR
-#> 15 education  PhD                           0.490   0.0298    obwoe_sOPpR
+#> # A tibble: 15 × 8
+#>    terms      bin         woe      iv is_na_bin is_special_bin event_level id   
+#>    <chr>      <chr>     <dbl>   <dbl> <lgl>     <lgl>          <chr>       <chr>
+#>  1 age        (-Inf…  0.0539  2.81e-3 FALSE     FALSE          Yes         obwo…
+#>  2 age        (65.2… -2.13    1.11e-1 FALSE     FALSE          Yes         obwo…
+#>  3 income     (-Inf… -0.292   1.15e-2 FALSE     FALSE          Yes         obwo…
+#>  4 income     (1127… -0.128   4.69e-3 FALSE     FALSE          Yes         obwo…
+#>  5 income     (2078…  0.0224  5.11e-5 FALSE     FALSE          Yes         obwo…
+#>  6 income     (2400… -0.00572 6.51e-6 FALSE     FALSE          Yes         obwo…
+#>  7 income     (3237…  0.218   1.02e-2 FALSE     FALSE          Yes         obwo…
+#>  8 income     (5946…  0.465   1.30e-2 FALSE     FALSE          Yes         obwo…
+#>  9 employment Self-… -0.0650  7.62e-4 FALSE     FALSE          Yes         obwo…
+#> 10 employment Emplo…  0.00416 1.22e-5 FALSE     FALSE          Yes         obwo…
+#> 11 employment Unemp…  0.0769  6.77e-4 FALSE     FALSE          Yes         obwo…
+#> 12 education  HighS… -0.0938  2.50e-3 FALSE     FALSE          Yes         obwo…
+#> 13 education  Master -0.0827  1.44e-3 FALSE     FALSE          Yes         obwo…
+#> 14 education  Bache… -0.0521  1.02e-3 FALSE     FALSE          Yes         obwo…
+#> 15 education  PhD     0.508   3.24e-2 FALSE     FALSE          Yes         obwo…
 
 # Example 2: Numerical-only algorithm on numeric predictors
 rec_mdlp <- recipe(default ~ age + income, data = credit_data) %>%

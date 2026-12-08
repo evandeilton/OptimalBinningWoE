@@ -1,10 +1,12 @@
-# Optimal Binning for Multiclass Targets using JEDI M-WOE
+# Greedy Multiclass IV-Loss Merging for Numerical Variables (named jedi_mwoe)
 
 Performs supervised discretization of continuous numerical variables for
-**multiclass** target variables (e.g., 0, 1, 2). It extends the Joint
-Entropy-Driven Interval (JEDI) discretization framework to calculate and
-optimize the Multinomial Weight of Evidence (M-WOE) for each class
-simultaneously.
+**multiclass** target variables (e.g., 0, 1, 2) by greedy merging: it
+extends
+[`ob_numerical_jedi`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_jedi.md)
+to the one-vs-rest Multinomial Weight of Evidence (M-WOE) of each class,
+merging the adjacent pair that loses the least IV summed over classes.
+No entropy is computed and the search is not exact.
 
 ## Usage
 
@@ -25,11 +27,10 @@ ob_numerical_jedi_mwoe(
 
 - feature:
 
-  A numeric vector representing the continuous predictor variable. Rows
-  whose value is missing (`NA`/`NaN`) are excluded from the fit
-  silently, so the bin counts sum to the number of non-missing rows;
-  `-Inf` and `+Inf` are kept as extreme values of the first and last bin
-  and never become a cutpoint.
+  A numeric vector representing the continuous predictor variable.
+  Missing values (`NA`/`NaN`) get a bin of their own (see "Missing
+  values"); `-Inf` and `+Inf` fall in the first and last bin and never
+  become a cutpoint.
 
 - target:
 
@@ -104,19 +105,18 @@ Y=k)}{P(X \in bin_i \| Y \neq k)}\right)\$\$
     \\K\\ classes.
 
 2.  **Monotonicity (binary target only):** With \\K = 2\\ classes the
-    WoE is made monotonic by merging violating neighbours (the two
+    WoE is made monotonic by merging violating neighbors (the two
     one-vs-rest curves mirror each other). With \\K \ge 3\\ no
     monotonicity is imposed: the one-vs-rest WoE of a middle class of an
     ordinal target is typically unimodal, and forcing all \\K\\ curves
-    to be monotone at once (as versions up to 1.14.1 did) merged bins
-    until one held most of the data.
+    to be monotone at once would merge bins until one held most of the
+    data.
 
-3.  **Global IV Optimization:** When reducing the number of bins to
+3.  **Greedy IV Merging:** When reducing the number of bins to
     `max_bins`, the algorithm repeatedly merges the adjacent pair of
     bins whose fusion loses the least IV summed over all classes,
-    \\\sum\_{k=0}^{K-1} (IV\_{i,k} + IV\_{i+1,k} - IV\_{i \cup i+1,k})\\
-    (versions up to 1.14.1 used the smallest combined IV, without
-    subtracting the merged bin).
+    \\\sum\_{k=0}^{K-1} (IV\_{i,k} + IV\_{i+1,k} - IV\_{i \cup
+    i+1,k})\\.
 
 This method is ideal for use cases like:
 
@@ -125,6 +125,28 @@ This method is ideal for use cases like:
 - customer churn levels (Active, Dormant, Churned)
 
 - ordinal survey responses.
+
+## Missing values
+
+Missing values of `feature` (`NA` and `NaN`) always get a bin of their
+own, whatever their number, labeled `"NA"`, placed last and flagged by
+`is_na_bin`; it is never merged with another bin. The engine bins the
+other rows, so `cutpoints` and the other bins are those of the
+non-missing rows. With that bin present, `woe`, `iv` and `total_iv` of
+every bin are computed over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. The engines that report no
+`total_iv` (`ob_numerical_fast_mdlp`, `ob_numerical_fetb`,
+`ob_numerical_jedi` and `ob_numerical_jedi_mwoe`) gain one, and their
+`total_iv_engine` is the sum of `iv_engine`. The engine's scalar
+summaries, such as `gini`, `ks`, `monotonic`, `total_divergence` and
+`total_iv_corrected`, describe the non-missing rows only, while
+`total_iv` covers all rows. Without missing values the output is the
+engine's. A feature whose values are all missing, or whose non-missing
+rows lack a target class, is an error.
 
 ## See also
 

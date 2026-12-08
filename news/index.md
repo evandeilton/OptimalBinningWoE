@@ -1,6 +1,181 @@
 # Changelog
 
+## OptimalBinningWoE 1.16.0
+
+One reporting convention for every algorithm, missing values in their
+own bin, and engine options reachable from
+[`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md).
+**Reported WoE and IV change for every algorithm.** With the default
+settings of
+[`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md),
+the cut points and level groups that the engines find are unchanged on
+complete data without rare levels.
+
+### Breaking changes and numerical results
+
+- [`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+  recounts every bin from the data and reports WoE, IV and `total_iv`
+  with one convention for all algorithms: Laplace smoothing with
+  `control.obwoe(woe_smoothing = 0.5)`, the missing-value bin included.
+  [`summary()`](https://rdrr.io/r/base/summary.html),
+  [`print()`](https://rdrr.io/r/base/print.html),
+  [`plot()`](https://rdrr.io/r/graphics/plot.default.html),
+  [`obwoe_select()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_select.md),
+  [`obwoe_gains()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_gains.md),
+  [`obwoe_sql()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md),
+  [`step_obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/step_obwoe.md)
+  and the scorecard report the same values. Each engine’s own values are
+  kept in `woe_engine`, `iv_engine` and `total_iv_engine`.
+- [`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md):
+  missing values always form a bin of their own (`"NA"`, flagged by
+  `is_na_bin`), whatever its size, with estimated WoE and IV, for every
+  algorithm and feature type. It is never merged with another bin, and
+  [`obwoe_apply()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md),
+  [`obwoe_sql()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md),
+  [`step_obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/step_obwoe.md)
+  and the scorecard score missing values with its WoE.
+- `ob_numerical_*()` and `ob_categorical_*()`: missing values of
+  `feature` (`NA`, `NaN`, and the level `"NA"` of a categorical feature)
+  get their own trailing bin `"NA"` (flagged by `is_na_bin`), never
+  merged; the engine bins the other rows. With that bin, WoE, IV and
+  `total_iv` are recomputed with the package formula, and the engine’s
+  values are kept in `woe_engine`, `iv_engine` and `total_iv_engine`.
+  Outputs without missing values are unchanged.
+  `ob_apply_woe_cat(missing_values = "NA")` and
+  `ob_apply_woe_num(missing_values = numeric(0))` score only missing
+  values with that bin.
+- [`ob_preprocess()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_preprocess.md):
+  its `num_miss_value` code (default -999) is an ordinary value to the
+  binning engines; declare it in `control.obwoe(special_values = )` to
+  give it a bin of its own.
+- Categorical levels with fewer than
+  `control.obwoe(min_level_count = 20)` rows are pooled into an
+  `"(other)"` bin before binning; unseen levels are scored with that
+  bin.
+- Numerical bins share one label format, e.g. `"(-Inf;7]"`; categorical
+  levels are converted to UTF-8 at fit and at scoring.
+- Numeric targets must be coded 0/1, or 0, …, K - 1 with K \>= 3 for a
+  multinomial target; other codings such as 1/2 are an error. A missing
+  outcome in
+  [`step_obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/step_obwoe.md)
+  is an error at
+  [`prep()`](https://recipes.tidymodels.org/reference/prep.html).
+- [`step_obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/step_obwoe.md)
+  defaults to `max_bins = 7`, as
+  [`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+  does, and stops with an error on a multinomial outcome.
+- [`ob_numerical_dmiv()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_dmiv.md)
+  and
+  [`ob_categorical_dmiv()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_dmiv.md)
+  default to `bin_method = "woe"`.
+- `jedi_mwoe` requires a target with three or more classes.
+- [`control.obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/control.obwoe.md)
+  rejects unknown or partially matched argument names and checks the
+  type and range of every value.
+- [`obwoe_select()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_select.md)
+  always returns a tibble, and so do the screening tables of
+  [`obwoe_scorecard()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_scorecard.md).
+- [`obwoe_gains()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_gains.md)
+  reports the AUC, Gini and KS of the WoE score, whatever the row order
+  of the table, with Gini = 100 (2 AUC - 1) in percent. On a data frame
+  it computes WoE and IV with the same convention (new argument
+  `woe_smoothing`), so grouping by a fitted `_bin` column reproduces the
+  fit.
+- [`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+  warns when a feature misses `min_bins`, `max_bins`, `bin_cutoff` or
+  the requested monotonic trend, when the events or non-events are few
+  for `max_bins` (class `obwoe_few_events`), when a categorical feature
+  has many levels (`obwoe_many_levels`), and when a categorical level is
+  the string `"NA"`, which goes to the missing-value bin
+  (`obwoe_literal_na`). For a factor or character target it names the
+  event level in a message (class `obwoe_event_message`;
+  [`suppressMessages()`](https://rdrr.io/r/base/message.html) silences
+  it).
+- [`obwoe_apply()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md)
+  warns, naming the features and row counts, when missing values of a
+  feature without a missing-value bin are scored at `na_woe`.
+- The default value set of
+  [`obwoe_algorithm()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_algorithm.md)
+  leaves out `"oslp"`.
+- `.valid_algorithms()`, `.numerical_only_algorithms()`,
+  `.categorical_only_algorithms()` and `.universal_algorithms()` are no
+  longer exported; `obwoe_algorithms(type = )` returns the same sets.
+
+### New features
+
+- `control.obwoe(monotonic_trend = )` sets the WoE shape of every engine
+  that has a shape argument, and `algorithm_args` passes any other
+  engine argument, from
+  [`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md),
+  [`step_obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/step_obwoe.md)
+  and
+  [`obwoe_scorecard()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_scorecard.md).
+- `event_level = c("second", "first")` selects the event of a factor,
+  character or logical target in
+  [`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md),
+  [`step_obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/step_obwoe.md)
+  and
+  [`obwoe_scorecard()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_scorecard.md).
+- The summary reports bin sizes, empty cells, monotonicity, missing and
+  special values, and whether the binning constraints are met
+  (`constraints_met`); `control.obwoe(enforce_constraints = TRUE)`
+  merges bins below `bin_cutoff` after the search.
+- `control.obwoe(special_values = )` gives codes such as -1 or 999999
+  bins of their own, labeled `"special:<value>"`.
+- `unseen_woe`
+  ([`obwoe_apply()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md),
+  [`step_obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/step_obwoe.md))
+  and `unseen_value`
+  ([`obwoe_sql()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md))
+  set the score of levels without a bin.
+- [`obwoe_algorithms()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_algorithms.md)
+  reports each engine’s mechanism, whether its search is exact and its
+  monotonic-trend argument, and filters by `type`.
+- [`obwoe_sql()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md)
+  on an `obwoe_scorecard` returns the points SQL.
+- `obwoe_select(data = , iv_folds = )` estimates the out-of-fold IV of
+  each feature (`iv_oof`); `iv_use = "oof"` screens on it.
+- [`obwoe_algorithm()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_algorithm.md)
+  gains `outcome_type`.
+
+### Bug fixes
+
+- [`obwoe_sql()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md):
+  DuckDB reads numeric literals as the exact `DOUBLE`, so a value equal
+  to a cut point stays in its bin; BigQuery compares categorical levels
+  as `STRING`, so integer-coded columns work; Oracle trims `CHAR`
+  padding and gets the subquery alias it requires; `style = "view"`
+  writes statements that SQLite, Hive and SQL Server accept; `indent` is
+  validated.
+- Features whose binning fails are named, with the reason, in one
+  warning from
+  [`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+  and
+  [`step_obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/step_obwoe.md).
+- [`summary()`](https://rdrr.io/r/base/summary.html),
+  [`obwoe_gains()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_gains.md)
+  and
+  [`obwoe_select()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_select.md)
+  report the same IV as
+  [`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md).
+- [`obwoe_select()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_select.md)
+  and
+  [`obwoe_scorecard()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_scorecard.md)
+  keep features whose missing-value or special-value bin lacks events or
+  non-events or is small: `DEGENERATE_BIN`, `SMALL_BIN`, the Excellent
+  tier, `n_degenerate_bins`, `min_bin_pct` and `min_bin_count` check the
+  other bins, and `min_bin_pct` equals the one in the
+  [`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+  summary. A feature whose IV is `NA` or infinite is rejected with the
+  new reason code `IV_UNDEFINED`.
+- [`obwoe_gains()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_gains.md)
+  stops with a clear error on a multinomial fit, and
+  [`plot()`](https://rdrr.io/r/graphics/plot.default.html) draws
+  multinomial fits.
+
 ## OptimalBinningWoE 1.15.0
+
+CRAN release: 2026-12-06
 
 New binning method and correctness fixes for the C++ binning engines.
 **Results change for the engines listed below; every other engine gives

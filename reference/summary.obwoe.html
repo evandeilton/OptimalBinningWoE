@@ -11,7 +11,7 @@ including predictive power classification based on established IV thresholds
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -24,7 +24,7 @@ including predictive power classification based on established IV thresholds
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -43,7 +43,7 @@ including predictive power classification based on established IV thresholds
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Summary Method for obwoe Objects</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obwoe.R" class="external-link"><code>R/obwoe.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obwoe.R" class="external-link"><code>R/obwoe.R</code></a></small>
       <div class="d-none name"><code>summary.obwoe.Rd</code></div>
     </div>
 
@@ -78,14 +78,16 @@ for IV, <code>FALSE</code> for feature names.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Additional arguments (currently ignored).</p></dd>
+<dd><p>Ignored.</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An S3 object of class <code>"summary.obwoe"</code> containing:</p><dl><dt><code>feature_summary</code></dt>
 <dd><p>Data frame with per-feature statistics including
-    IV classification (Unpredictive/Weak/Medium/Strong/Suspicious)</p></dd>
+    IV classification (Unpredictive/Weak/Medium/Strong/Suspicious;
+    Undefined for a missing IV of a successful feature, Error for a
+    failed feature)</p></dd>
 
   <dt><code>aggregate</code></dt>
 <dd><p>Named list of aggregate statistics:</p><dl><dt><code>n_features</code></dt>
@@ -97,14 +99,19 @@ for IV, <code>FALSE</code> for feature names.</p></dd>
       <dt><code>n_errors</code></dt>
 <dd><p>Features with errors</p></dd>
 
+      <dt><code>n_undefined_iv</code></dt>
+<dd><p>Successful features whose IV is
+        undefined (<code>woe_smoothing = 0</code> with a bin lacking events or
+        non-events)</p></dd>
+
       <dt><code>total_iv_sum</code></dt>
-<dd><p>Sum of all feature IVs</p></dd>
+<dd><p>Sum of the defined feature IVs</p></dd>
 
       <dt><code>mean_iv</code></dt>
-<dd><p>Mean IV across features</p></dd>
+<dd><p>Mean of the defined feature IVs</p></dd>
 
       <dt><code>median_iv</code></dt>
-<dd><p>Median IV across features</p></dd>
+<dd><p>Median of the defined feature IVs</p></dd>
 
       <dt><code>mean_bins</code></dt>
 <dd><p>Mean number of bins</p></dd>
@@ -170,10 +177,10 @@ Intelligent Credit Scoring. <em>John Wiley &amp; Sons</em>.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Aggregate Statistics:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Features: 3 total, 3 successful, 0 errors</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Total IV: 0.0930</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Mean IV: 0.0310 (SD: 0.0423)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Median IV: 0.0109</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   IV Range: [0.0025, 0.0796]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Total IV: 0.0908</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Mean IV: 0.0303 (SD: 0.0394)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Median IV: 0.0134</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   IV Range: [0.0021, 0.0753]</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Mean Bins: 5.0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> IV Classification (Siddiqi, 2006):</span>
@@ -182,9 +189,9 @@ Intelligent Credit Scoring. <em>John Wiley &amp; Sons</em>.
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Feature Details:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  feature      type n_bins    total_iv     iv_class</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       x3 numerical      5 0.079623601         Weak</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       x1 numerical      5 0.010895822 Unpredictive</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       x2 numerical      5 0.002463832 Unpredictive</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       x3 numerical      5 0.075345201         Weak</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       x1 numerical      5 0.013377673 Unpredictive</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       x2 numerical      5 0.002066363 Unpredictive</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

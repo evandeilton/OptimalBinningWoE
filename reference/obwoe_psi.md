@@ -44,7 +44,7 @@ and `flag`, one of `"stable"`, `"watch"` or `"act"` at the conventional
 
 \$\$\mathrm{PSI} = \sum_i (p_i - q_i)\\\ln\frac{p_i}{q_i}\$\$
 
-which is the same symmetrised Kullback-Leibler divergence that defines
+which is the same symmetrized Kullback-Leibler divergence that defines
 Information Value, applied to two vintages of one variable instead of to
 two classes of one sample. The conventional reading is \\\<0.10\\
 stable, \\0.10\\–\\0.25\\ worth watching, \\\>0.25\\ act.

@@ -28,8 +28,8 @@ ob_categorical_gmb(
 - feature:
 
   A character vector or factor representing the categorical predictor
-  variable to be binned. Missing values are automatically converted to
-  the category `"NA"`.
+  variable. Missing values (`NA` and the level `"NA"`) get a bin of
+  their own (see "Missing values").
 
 - target:
 
@@ -136,7 +136,7 @@ cost.
 2.  Initial bin creation (one category per bin)
 
 3.  Rare category merging (frequencies \< `bin_cutoff`); if this would
-    leave fewer than `min_bins` bins, rare neighbours are pooled only
+    leave fewer than `min_bins` bins, rare neighbors are pooled only
     until each pool reaches `bin_cutoff`
 
 4.  Pre-bin limitation (if bins \> `max_n_prebins`)
@@ -215,12 +215,34 @@ ascending count, then by category name (byte-wise), and equal counts by
 name, so the fitted bins do not depend on the row order of the data or
 on the platform.
 
+## Missing values
+
+Missing values of `feature` (`NA`, and the level `"NA"`, with a warning
+of class `"obwoe_literal_na"`) always get a bin of their own, whatever
+their number, labeled `"NA"`, placed last and flagged by `is_na_bin`; it
+is never merged with another bin. The engine groups the levels of the
+other rows, so the other bins are those of the non-missing rows. With
+that bin present, `woe`, `iv` and `total_iv` of every bin are computed
+over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. An engine that reports no
+`total_iv` (`ob_categorical_fetb`) gains one, and its `total_iv_engine`
+is the sum of `iv_engine`. The engine's scalar summaries, such as
+`total_divergence`, `total_iv_corrected` and `log_score`, describe the
+non-missing rows only, while `total_iv` covers all rows. Without missing
+values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error, as
+is a single non-missing level for `ob_categorical_cm`,
+`ob_categorical_dmiv` and `ob_categorical_ivb`, which need two.
+
 ## References
 
 Navas-Palencia, G. (2020). Optimal binning: mathematical programming
-formulation and solution approach. *Expert Systems with Applications*,
-158, 113508.
-[doi:10.1016/j.eswa.2020.113508](https://doi.org/10.1016/j.eswa.2020.113508)
+formulation. *arXiv preprint* arXiv:2001.08025.
+[doi:10.48550/arXiv.2001.08025](https://doi.org/10.48550/arXiv.2001.08025)
 
 Good, I. J. (1965). The Estimation of Probabilities: An Essay on Modern
 Bayesian Methods. MIT Press.
@@ -229,8 +251,8 @@ Zeng, G. (2014). A necessary condition for a good binning algorithm in
 credit scoring. *Applied Mathematical Sciences*, 8(65), 3229-3242.
 
 Mironchyk, P., & Tchistiakov, V. (2017). Monotone optimal binning
-algorithm for credit risk modeling. *SSRN Electronic Journal*.
-[doi:10.2139/ssrn.2978774](https://doi.org/10.2139/ssrn.2978774)
+algorithm for credit risk modeling. Working paper.
+[doi:10.13140/RG.2.2.31885.44003](https://doi.org/10.13140/RG.2.2.31885.44003)
 
 ## See also
 
@@ -331,9 +353,9 @@ cat("\nPerformance comparison (high cardinality):\n")
 cat("  GMB time:", round(time_gmb[3], 3), "seconds\n")
 #>   GMB time: 0.001 seconds
 cat("  DP time:", round(time_dp[3], 3), "seconds\n")
-#>   DP time: 0.001 seconds
+#>   DP time: 0 seconds
 cat("  Speedup:", round(time_dp[3] / time_gmb[3], 1), "x\n")
-#>   Speedup: 1 x
+#>   Speedup: 0 x
 cat("\n  GMB IV:", round(result_gmb_hc$total_iv, 4), "\n")
 #> 
 #>   GMB IV: 0.0431 

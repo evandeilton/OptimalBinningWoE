@@ -8,14 +8,6 @@
   : Control Parameters for Optimal Binning Algorithms
 - [`control.obwoe_scorecard()`](https://evandeilton.github.io/OptimalBinningWoE/reference/control.obwoe_scorecard.md)
   : Control Parameters for the Scorecard Pipeline
-- [`.categorical_only_algorithms()`](https://evandeilton.github.io/OptimalBinningWoE/reference/dot-categorical_only_algorithms.md)
-  : Categorical-Only Algorithms
-- [`.numerical_only_algorithms()`](https://evandeilton.github.io/OptimalBinningWoE/reference/dot-numerical_only_algorithms.md)
-  : Numerical-Only Algorithms
-- [`.universal_algorithms()`](https://evandeilton.github.io/OptimalBinningWoE/reference/dot-universal_algorithms.md)
-  : Universal Algorithms
-- [`.valid_algorithms()`](https://evandeilton.github.io/OptimalBinningWoE/reference/dot-valid_algorithms.md)
-  : Valid Binning Algorithms
 - [`ob_apply_woe_cat()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_apply_woe_cat.md)
   : Apply Optimal Weight of Evidence (WoE) to a Categorical Feature
 - [`ob_apply_woe_num()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_apply_woe_num.md)
@@ -26,7 +18,7 @@
 - [`ob_categorical_dmiv()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_dmiv.md)
   : Optimal Binning for Categorical Variables using Divergence Measures
 - [`ob_categorical_dp()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_dp.md)
-  : Optimal Binning for Categorical Variables using Dynamic Programming
+  : Exact Dynamic Programming for Categorical Variables
 - [`ob_categorical_fetb()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_fetb.md)
   : Optimal Binning for Categorical Variables using Fisher's Exact Test
 - [`ob_categorical_gmb()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_gmb.md)
@@ -36,15 +28,15 @@
   : Optimal Binning for Categorical Variables using Information Value
   Dynamic Programming
 - [`ob_categorical_jedi()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_jedi.md)
-  : Optimal Binning for Categorical Variables using JEDI Algorithm
+  : Greedy IV-Loss Merging for Categorical Variables (named jedi)
 - [`ob_categorical_jedi_mwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_jedi_mwoe.md)
-  : Optimal Binning for Categorical Variables with Multinomial Target
-  using JEDI-MWoE
+  : Greedy Multiclass Merging for Categorical Variables (named
+  jedi_mwoe)
 - [`ob_categorical_mba()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_mba.md)
   : Optimal Binning for Categorical Variables using Monotonic Binning
   Algorithm
 - [`ob_categorical_milp()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_milp.md)
-  : Optimal Binning for Categorical Variables using Heuristic Algorithm
+  : Greedy IV-Loss Merging for Categorical Variables (named milp)
 - [`ob_categorical_mob()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_mob.md)
   : Optimal Binning for Categorical Variables using Monotonic Optimal
   Binning (MOB)
@@ -52,33 +44,31 @@
   : Optimal Binning for Categorical Variables using Order-Restricted
   Bayesian Evidence
 - [`ob_categorical_sab()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_sab.md)
-  : Optimal Binning for Categorical Variables (SAB interface, exact
-  search)
+  : Exact Dynamic Programming for Categorical Variables (named sab)
 - [`ob_categorical_sblp()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_sblp.md)
-  : Optimal Binning for Categorical Variables using SBLP
+  : Exact Dynamic Programming for Categorical Variables (named sblp)
 - [`ob_categorical_sketch()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_sketch.md)
-  : Optimal Binning for Categorical Variables using Sketch-based
-  Algorithm
+  : Count-Min Sketch Pre-binning with Greedy Merging for Categorical
+  Variables (sketch)
 - [`ob_categorical_swb()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_swb.md)
-  : Optimal Binning for Categorical Variables using Sliding Window
-  Binning (SWB)
+  : Jensen-Shannon Divergence Merging for Categorical Variables (named
+  swb)
 - [`ob_categorical_udt()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_udt.md)
-  : Optimal Binning for Categorical Variables using a User-Defined
-  Technique (UDT)
+  : Jensen-Shannon Divergence Merging for Categorical Variables (named
+  udt)
 - [`ob_cutpoints_cat()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_cutpoints_cat.md)
   : Binning Categorical Variables using Custom Cutpoints
 - [`ob_cutpoints_num()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_cutpoints_num.md)
   : Binning Numerical Variables using Custom Cutpoints
 - [`ob_numerical_bb()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_bb.md)
-  : Optimal Binning for Numerical Variables using Branch and Bound
-  Algorithm
+  : Greedy Minimum-IV Merging for Numerical Variables (named bb)
 - [`ob_numerical_cm()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_cm.md)
   : Optimal Binning for Numerical Variables using Enhanced ChiMerge
   Algorithm
 - [`ob_numerical_dmiv()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_dmiv.md)
   : Optimal Binning using Metric Divergence Measures (Zeng, 2013)
 - [`ob_numerical_dp()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_dp.md)
-  : Optimal Binning for Numerical Variables using Dynamic Programming
+  : Greedy WoE Merging for Numerical Variables (named dp)
 - [`ob_numerical_ewb()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_ewb.md)
   : Hybrid Optimal Binning using Equal-Width Initialization and IV
   Optimization
@@ -89,36 +79,36 @@
 - [`ob_numerical_ir()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_ir.md)
   : Optimal Binning using Isotonic Regression (PAVA)
 - [`ob_numerical_jedi()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_jedi.md)
-  : Optimal Binning using Joint Entropy-Driven Interval Discretization
-  (JEDI)
+  : Greedy IV-Loss Merging for Numerical Variables (named jedi)
 - [`ob_numerical_jedi_mwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_jedi_mwoe.md)
-  : Optimal Binning for Multiclass Targets using JEDI M-WOE
+  : Greedy Multiclass IV-Loss Merging for Numerical Variables (named
+  jedi_mwoe)
 - [`ob_numerical_kmb()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_kmb.md)
-  : Optimal Binning using K-means Inspired Initialization (KMB)
+  : Equal-Width Initialization with Greedy Merging for Numerical
+  Variables (named kmb)
 - [`ob_numerical_ldb()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_ldb.md)
   : Optimal Binning for Numerical Variables using Local Density Binning
 - [`ob_numerical_lpdb()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_lpdb.md)
-  : Optimal Binning using Local Polynomial Density Binning (LPDB)
+  : Kernel Density Binning for Numerical Variables (named lpdb)
 - [`ob_numerical_mblp()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_mblp.md)
-  : Optimal Binning for Numerical Features Using Monotonic Binning via
-  Linear Programming
+  : Greedy IV Merging with Monotonicity for Numerical Features (named
+  mblp)
 - [`ob_numerical_mdlp()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_mdlp.md)
-  : Optimal Binning for Numerical Features using Minimum Description
-  Length Principle
+  : Bottom-Up MDL-Cost Merging for Numerical Features (mdlp)
 - [`ob_numerical_mob()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_mob.md)
   : Optimal Binning for Numerical Features using Monotonic Optimal
   Binning
 - [`ob_numerical_mrblp()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_mrblp.md)
-  : Optimal Binning for Numerical Features using Monotonic Risk Binning
-  with Likelihood Ratio Pre-binning
+  : Greedy IV Merging with Monotonicity for Numerical Features (named
+  mrblp)
 - [`ob_numerical_orbe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_orbe.md)
   : Optimal Binning for Numerical Variables using Order-Restricted
   Bayesian Evidence
 - [`ob_numerical_oslp()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_oslp.md)
-  : Optimal Binning for Numerical Variables using Optimal Supervised
-  Learning Partitioning
+  : Greedy IV Merging for Numerical Variables (named oslp)
 - [`ob_numerical_sketch()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_sketch.md)
-  : Optimal Binning for Numerical Variables using Sketch-based Algorithm
+  : Exact Dynamic Programming over Quantile-Sketch Candidates for
+  Numerical Variables (sketch)
 - [`ob_numerical_ubsd()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_ubsd.md)
   : Optimal Binning for Numerical Variables using Unsupervised Binning
   with Standard Deviation

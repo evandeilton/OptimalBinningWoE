@@ -2,15 +2,27 @@
 
 Reuses the
 [`obwoe_sql`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md)
-machinery — the same interval convention, the same escaping, the same
-explicit `IS NULL` branch — but emits the integer points of each bin
-instead of its Weight of Evidence, and sums them into the score. This is
-what a deployment engineer actually runs: the card, not the model.
+machinery (the same interval convention, escaping and explicit `IS NULL`
+branch) but emits the integer points of each bin instead of its Weight
+of Evidence, and sums them into the score. The total equals
+`predict(x, type = "card")`.
 
 ## Usage
 
 ``` r
-.ob_points_sql(x, table, dialect, keep_columns = NULL)
+.ob_points_sql(
+  x,
+  table,
+  dialect,
+  keep_columns = NULL,
+  quote = "auto",
+  indent = "    ",
+  explicit_bounds = TRUE,
+  trim_categories = FALSE,
+  comment = TRUE,
+  style = "select",
+  view_name = "scorecard_points"
+)
 ```
 
 ## Arguments
@@ -31,6 +43,33 @@ what a deployment engineer actually runs: the card, not the model.
 
   Columns carried through unchanged.
 
+- quote:
+
+  Identifier quoting mode: `"auto"`, `"always"` or `"never"`.
+
+- indent:
+
+  String prefixed to each `WHEN` line.
+
+- explicit_bounds, trim_categories:
+
+  As in
+  [`obwoe_sql`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md).
+
+- comment:
+
+  Prepend the header comment?
+
+- style:
+
+  `"select"`, `"cte"`, `"view"`, or `"case"` for the named per-variable
+  points expressions.
+
+- view_name:
+
+  Name of the view or CTE.
+
 ## Value
 
-A character scalar holding the statement.
+A character scalar holding the statement, or for `style = "case"` a
+named character vector with a `"header"` attribute.

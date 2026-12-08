@@ -13,7 +13,7 @@ of Evidence shows as an unstable or sign-flipped coefficient."><meta property="o
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -26,7 +26,7 @@ of Evidence shows as an unstable or sign-flipped coefficient."><meta property="o
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -45,7 +45,7 @@ of Evidence shows as an unstable or sign-flipped coefficient."><meta property="o
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Prune Redundant Variables by Correlation</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obwoe_score.R" class="external-link"><code>R/obwoe_score.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obwoe_score.R" class="external-link"><code>R/obwoe_score.R</code></a></small>
       <div class="d-none name"><code>obwoe_prune.Rd</code></div>
     </div>
 
@@ -110,7 +110,7 @@ is a <code>data.frame</code> of columns. Default <code>"pearson"</code>.</p></dd
     <p>The pass is iterative on purpose. Evaluating every pair independently
 removes both \(B\) and \(C\) from a chain \(A \sim B \sim C\) even
 when \(B\) and \(C\) are unrelated to each other: once \(B\) is gone,
-the pair \((B, C)\) no longer exists. Each iteration therefore drops one
+the pair \((B, C)\) is gone too. Each iteration therefore drops one
 variable — the worst-ranked member of the strongest surviving pair — and
 recomputes what is left.</p>
     </div>

@@ -17,7 +17,7 @@ required_pkgs(x, ...)
 
 - ...:
 
-  Additional arguments (currently unused).
+  Not used.
 
 ## Value
 

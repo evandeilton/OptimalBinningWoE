@@ -13,7 +13,7 @@ and optimization limits."><meta property="og:image" content="https://evandeilton
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -26,7 +26,7 @@ and optimization limits."><meta property="og:image" content="https://evandeilton
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -45,7 +45,7 @@ and optimization limits."><meta property="og:image" content="https://evandeilton
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Control Parameters for Optimal Binning Algorithms</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obwoe.R" class="external-link"><code>R/obwoe.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obwoe.R" class="external-link"><code>R/obwoe.R</code></a></small>
       <div class="d-none name"><code>control.obwoe.Rd</code></div>
     </div>
 
@@ -65,6 +65,11 @@ and optimization limits.</p>
 <span>  max_iterations <span class="op">=</span> <span class="fl">1000</span>,</span>
 <span>  bin_separator <span class="op">=</span> <span class="st">"%;%"</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  monotonic_trend <span class="op">=</span> <span class="st">"engine"</span>,</span>
+<span>  woe_smoothing <span class="op">=</span> <span class="fl">0.5</span>,</span>
+<span>  min_level_count <span class="op">=</span> <span class="fl">20L</span>,</span>
+<span>  enforce_constraints <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  special_values <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -75,10 +80,13 @@ and optimization limits.</p>
 
 <dl><dt id="arg-bin-cutoff">bin_cutoff<a class="anchor" aria-label="anchor" href="#arg-bin-cutoff"></a></dt>
 <dd><p>Numeric value in \((0, 1)\) specifying the minimum
-proportion of total observations that a bin must contain. Bins with
-fewer observations are merged with adjacent bins. Serves as a regularization
-mechanism to prevent overfitting and ensure statistical stability of
-WoE estimates. Recommended range: 0.02 to 0.10 for numerical features. For
+proportion of the observations the engine bins (neither missing nor
+special) that a bin should contain.
+Engines aim for it in their own ways and some return smaller bins;
+<code><a href="obwoe.html">obwoe</a></code> reports such bins (see "Binning constraints" there)
+and merges them when <code>enforce_constraints = TRUE</code>. Serves as a
+regularization mechanism to prevent overfitting and ensure statistical
+stability of WoE estimates. Recommended range: 0.02 to 0.10 for numerical features. For
 categorical features with many levels the default can cost predictive
 power: compare lower values on held-out data (see Details).
 Default is 0.05 (5%).</p></dd>
@@ -120,9 +128,99 @@ feature processing. Useful for debugging or monitoring long-running jobs.
 Default is <code>FALSE</code>.</p></dd>
 
 
+<dt id="arg-monotonic-trend">monotonic_trend<a class="anchor" aria-label="anchor" href="#arg-monotonic-trend"></a></dt>
+<dd><p>Character string. Shape requested for the WoE
+across bins, translated into each engine's own argument:</p><dl><dt><code>"engine"</code></dt>
+<dd><p>(default) passes nothing, so every engine runs
+    with its own default.</p></dd>
+
+  <dt><code>"auto"</code></dt>
+<dd><p>monotone, in the direction the engine chooses
+    from the data.</p></dd>
+
+  <dt><code>"ascending"</code>, <code>"descending"</code></dt>
+<dd><p>monotone in the given
+    direction (WoE increasing or decreasing along the bins).</p></dd>
+
+  <dt><code>"none"</code></dt>
+<dd><p>no shape constraint.</p></dd>
+
+  <dt><code>"peak"</code>, <code>"valley"</code></dt>
+<dd><p>increasing then decreasing, or
+    decreasing then increasing.</p></dd>
+
+
+</dl><p>A value other than <code>"engine"</code> that the chosen engine cannot honor
+is an error; it is never replaced by a different request. The table of
+engines and the values they honor is in the "Monotonic trend" section of
+<code><a href="obwoe.html">obwoe</a></code>.</p></dd>
+
+
+<dt id="arg-woe-smoothing">woe_smoothing<a class="anchor" aria-label="anchor" href="#arg-woe-smoothing"></a></dt>
+<dd><p>Single finite number \(a \ge 0\). Smoothing
+constant of the reported WoE and IV. With \(b_j\) events and
+\(g_j\) non-events in bin \(j\) of \(J\) (the special-value and
+missing-value bins included), \(B = \sum b_j\) and \(G = \sum g_j\),
+\(p_j = (b_j + a)/(B + aJ)\), \(q_j = (g_j + a)/(G + aJ)\),
+\(WoE_j = \ln(p_j/q_j)\) and \(IV_j = (p_j - q_j) WoE_j\). The
+value 0 gives the unsmoothed definition: a bin without events or
+without non-events then has <code>NA</code> WoE and IV, the feature has
+<code>NA</code> total IV, and a warning names it. Negative values are an
+error. Default is 0.5.</p></dd>
+
+
+<dt id="arg-min-level-count">min_level_count<a class="anchor" aria-label="anchor" href="#arg-min-level-count"></a></dt>
+<dd><p>Single non-negative integer. Levels of a
+categorical feature with fewer non-missing rows than this are pooled
+into one level labeled <code>"(other)"</code> before the engine runs (a suffix
+is added if a real level already has that label); the pooled level takes
+part in the search as a normal level. <code><a href="obwoe_apply.html">obwoe_apply</a></code>,
+<code>bake()</code> and <code><a href="obwoe_sql.html">obwoe_sql</a></code> map the pooled levels and
+levels unseen at fit time to the bin that holds <code>"(other)"</code>.
+<code>0</code> disables pooling. Numerical features are not affected, and
+missing values are never pooled: they keep a bin of their own.
+Default is 20.</p></dd>
+
+
+<dt id="arg-enforce-constraints">enforce_constraints<a class="anchor" aria-label="anchor" href="#arg-enforce-constraints"></a></dt>
+<dd><p>Single logical. If <code>TRUE</code>, after the
+engine returns, the smallest engine bin holding less than
+<code>bin_cutoff</code> of the rows the engine binned (the first one on ties)
+is merged into the bin with the closest event rate: one of its two neighbors for a
+numerical feature, any other bin for a categorical one. Ties go to the
+smaller bin, then to the earlier one; for a multinomial target the
+distance is the total variation distance between the class shares. This
+repeats until no bin is below the cutoff or <code>min_bins</code> bins remain.
+The special-value and missing-value bins are never merged. A merge
+drops the cut point
+between the two bins (numerical) or joins their level sets
+(categorical); labels, counts, WoE and IV are then recomputed, the
+engine's per-bin values (<code>woe_engine</code>, <code>iv_engine</code> and the
+other engine fields) are <code>NA</code> for merged bins, <code>total_iv_engine</code>
+keeps the engine's total, and the number of merges is reported as
+<code>n_post_merges</code>. <code>FALSE</code> (default) keeps the engine's
+partition.</p></dd>
+
+
+<dt id="arg-special-values">special_values<a class="anchor" aria-label="anchor" href="#arg-special-values"></a></dt>
+<dd><p>Special codes of numerical features, such as
+<code>-1</code> for "not applicable" or <code>999999</code> for "not informed".
+<code>NULL</code> (default) declares none; a numeric vector declares the same
+codes for every numerical feature; a named list of numeric vectors
+declares codes per feature (features not named get none); a named
+vector is an error. Codes must be finite, not missing and distinct; the names of a list must be features
+of the <code><a href="obwoe.html">obwoe()</a></code> call, and naming a categorical feature is an
+error (a numeric vector is not applied to categorical features). Rows
+whose value equals a code (exact equality of doubles) are set aside
+before the engine runs, like missing values, and each code present in
+the data gets a bin of its own, labeled <code>"special:&lt;value&gt;"</code>, that
+is never merged. See "Missing and special values" in
+<code><a href="obwoe.html">obwoe</a></code>.</p></dd>
+
+
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Additional named parameters reserved for algorithm-specific
-extensions. Currently unused but included for forward compatibility.</p></dd>
+<dd><p>Not used. Any argument not listed above is an error; arguments
+of a specific engine go through <code>obwoe(algorithm_args = list(...))</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -141,8 +239,13 @@ extensions. Currently unused but included for forward compatibility.</p></dd>
 <p><strong>bin_cutoff</strong>: Lower values allow smaller bins, which may capture
 subtle patterns but risk unstable WoE estimates. The variance of WoE
 estimates increases as \(1/n_i\) where \(n_i\) is the bin size.
-For bins with fewer than ~30 observations, consider using Laplace or
-Bayesian smoothing (applied automatically by most algorithms).</p>
+<code><a href="obwoe.html">obwoe()</a></code> reports every WoE with the Laplace smoothing set by
+<code>woe_smoothing</code>, which keeps small bins finite. A larger
+<code>woe_smoothing</code> pulls the event and non-event shares of every bin toward
+\(1/J\), so all WoE values tend to 0 as it grows, although a single bin's
+WoE need not move toward 0 at every step. The smoothing each
+engine applies internally affects only <code>woe_engine</code> and
+<code>iv_engine</code>.</p>
 <p><strong>bin_cutoff and high-cardinality categorical features</strong>: the default of
 0.05 is not neutral for a categorical feature with many levels. In
 <code>jedi</code>, the default engine, levels that hold less than <code>bin_cutoff</code>
@@ -153,22 +256,23 @@ merging a rare level with the level of closest event rate. The pooled bin can
 be very heterogeneous, and it costs IV, in-sample as well as on new data.</p>
 <p>In a census-income case study (UCI Census-Income (KDD) data,
 <a href="https://doi.org/10.24432/C5N30T" class="external-link">doi:10.24432/C5N30T</a>
-; target income above 50,000, 143,531 adults used to
-fit, IV measured on the held-out file, <code>jedi</code> with <code>min_bins = 2</code>
+; target income above 50,000, 143,531 adults in the
+fitting sample, IV measured on the held-out file, <code>jedi</code> with <code>min_bins = 2</code>
 and <code>max_bins = 6</code>), 11 of the 16 education levels were pooled into one
 bin, putting "Less than 1st grade" (0.1% events) together with "Doctorate
 degree" (52%). Held-out IV for education was 0.67 at <code>bin_cutoff = 0.05</code>
 and 1.27 at 0.005; for the 47-level detailed occupation it was 0.97 and 1.64.</p>
-<p>The default is unchanged because another cutoff moves fitted cut points. For
-a categorical feature with many levels, fit at a few cutoffs (for example 0.05,
-0.02 and 0.005) and compare the IV on held-out data. In-sample IV cannot warn
+<p>Any other default would move the fitted cut points of every feature, so the
+cutoff is a per-feature choice: for a categorical feature with many levels,
+fit at a few cutoffs (for example 0.05, 0.02 and 0.005) and compare the IV on
+held-out data. In-sample IV cannot warn
 you off a cutoff that is too low, because smaller bins never lower it. Stop
-lowering the cutoff once the held-out IV no longer improves: bins of fewer
+lowering the cutoff once the held-out IV stops improving: bins of fewer
 than ~30 observations give unstable WoE estimates.</p>
 <p><strong>max_n_prebins</strong>: Critical for categorical features with many levels.
 If a feature has 100 categories, setting <code>max_n_prebins = 20</code> will
 pre-merge similar categories into 20 groups before optimization.</p>
-<p>For <em>numerical</em> features this parameter is a modelling decision, not an
+<p>For <em>numerical</em> features this parameter is a modeling decision, not an
 implementation detail, and the default of 20 is not neutral. Pre-binning runs
 before any algorithm sees the data, so a heavy-tailed variable whose signal
 sits in the upper tail can have that tail smeared across a single quantile
@@ -181,8 +285,8 @@ held-out IV of heavy-tailed numerical predictors by <strong>+129%</strong> and
 <strong>+39%</strong> respectively, while leaving discrete and categorical
 predictors untouched. The bin count barely moved, so this is the placement
 of cut points changing, not extra splits.</p>
-<p>It moves results in <strong>both</strong> directions, which is why the default is
-left alone. On one of the two benchmarks, raising it improved the portfolio
+<p>It moves results in <strong>both</strong> directions, so no larger default is
+better for every predictor. On one of the two benchmarks, raising it improved the portfolio
 but cost 15% of held-out IV on the twenty-five strongest predictors –
 exactly the ones a scorecard would keep – while inflating IV on weak
 predictors no model would select. No cheap rule separated the two cases:
@@ -191,7 +295,7 @@ nothing on the other, and for roughly half of all predictors the default of
 20 was already the best value tested.</p>
 <p>The practical advice is therefore per-variable rather than global: leave the
 default, and tune it against <em>held-out</em> data for continuous predictors
-with a long tail. Tuning on in-sample IV will always favour more resolution
+with a long tail. Tuning on in-sample IV will always favor more resolution
 and is not evidence of anything.</p>
 <p><strong>convergence_threshold</strong>: Trade-off between precision and speed.
 For exploratory analysis, \(10^{-4}\) is sufficient. For production
@@ -226,6 +330,21 @@ models requiring reproducibility, use \(10^{-8}\) or smaller.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $verbose</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $monotonic_trend</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "engine"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $woe_smoothing</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.5</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $min_level_count</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 20</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $enforce_constraints</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] FALSE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $special_values</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> NULL</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"class")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "obwoe_control"</span>

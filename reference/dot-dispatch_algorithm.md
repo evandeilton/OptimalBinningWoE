@@ -13,6 +13,7 @@ Internal Algorithm Dispatcher
   min_bins,
   max_bins,
   control,
-  target_type = "binary"
+  target_type = "binary",
+  algorithm_args = list()
 )
 ```

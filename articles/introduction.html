@@ -27,7 +27,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -42,7 +42,7 @@
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
@@ -75,9 +75,9 @@
                         <h4 data-toc-skip class="author">José
 Evandeilton Lopes</h4>
             
-            <h4 data-toc-skip class="date">2026-12-01</h4>
+            <h4 data-toc-skip class="date">2026-12-08</h4>
       
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/vignettes/introduction.Rmd" class="external-link"><code>vignettes/introduction.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/vignettes/introduction.Rmd" class="external-link"><code>vignettes/introduction.Rmd</code></a></small>
       <div class="d-none name"><code>introduction.Rmd</code></div>
     </div>
 
@@ -91,7 +91,7 @@ extra downloads.</p>
 <p>The companion vignette, <a href="industrial-pipeline.html">An
 Industrial Scorecard Pipeline</a>, takes the same machinery to a wide
 production base with out-of-time validation, a <code>recipes</code>
-pipeline and deployment artefacts.</p>
+pipeline and deployment artifacts.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/evandeilton/OptimalBinningWoE" class="external-link">OptimalBinningWoE</a></span><span class="op">)</span></span></code></pre></div>
 <div class="section level2">
@@ -107,7 +107,7 @@ skew stop mattering; the relationship with risk becomes a step function
 you can plot on one page.</li>
 <li>
 <strong>Missing values as first-class citizens.</strong> A missing
-income is a level, not an imputation problem.</li>
+income gets a bin and a WoE of its own, not an imputation.</li>
 <li>
 <strong>A linear-in-the-logit predictor.</strong> After the WoE
 transform, logistic regression coefficients are directly interpretable
@@ -189,7 +189,7 @@ package grades it with the usual rule-of-thumb bands (the 0.02, 0.10 and
 </tbody>
 </table>
 <p>IV never decreases when you split a bin, so it cannot be used on its
-own to choose the number of bins — that is what the optimisation
+own to choose the number of bins — that is what the optimization
 algorithms are for.</p>
 </div>
 <div class="section level3">
@@ -207,7 +207,7 @@ functions of the bin odds
 across bins” are the same statement, and checking either one suffices.
 For a numerical variable this is a genuine constraint — the bin order is
 the interval order. For a nominal variable it is not: the bins can
-always be relabelled in WoE order, so monotonicity there is free.</p>
+always be relabeled in WoE order, so monotonicity there is free.</p>
 </div>
 </div>
 <div class="section level2">
@@ -256,12 +256,13 @@ right algorithm and returns a fitted binning.</p>
 <span><span class="co">#&gt; ===================================</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Target: default ( binary )</span></span>
+<span><span class="co">#&gt; Event: 1</span></span>
 <span><span class="co">#&gt; Features processed: 1 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Results:  1  successful</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Top features by IV:</span></span>
-<span><span class="co">#&gt;   duration: IV = 0.2641 (6 bins, jedi)</span></span></code></pre></div>
+<span><span class="co">#&gt;   duration: IV = 0.2567 (6 bins, jedi)</span></span></code></pre></div>
 <p>The per-variable result carries everything the transformation
 needs.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
@@ -274,18 +275,18 @@ needs.</p>
 <span>  woe   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">woe</span>, <span class="fl">4</span><span class="op">)</span>,</span>
 <span>  iv    <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">res</span><span class="op">$</span><span class="va">iv</span>, <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt;                     bin count pos   rate     woe     iv</span></span>
-<span><span class="co">#&gt; 1       (-Inf;7.000000]    87   9 0.1034 -1.3122 0.1068</span></span>
-<span><span class="co">#&gt; 2  (7.000000;10.000000]    84  18 0.2143 -0.4520 0.0155</span></span>
-<span><span class="co">#&gt; 3 (10.000000;16.000000]   262  63 0.2405 -0.3029 0.0225</span></span>
-<span><span class="co">#&gt; 4 (16.000000;24.000000]   337 108 0.3205  0.0957 0.0031</span></span>
-<span><span class="co">#&gt; 5 (24.000000;33.000000]    60  20 0.3333  0.1542 0.0015</span></span>
-<span><span class="co">#&gt; 6      (33.000000;+Inf]   170  82 0.4824  0.7767 0.1147</span></span></code></pre></div>
-<p>Two things to read here. The event rate climbs from 10% to 54% across
-the bins — longer loans default more, and the ordering never reverses.
-And the IV column shows where the information sits: the two extreme bins
-carry 73% of it between them, while the largest bin, holding 40% of the
-portfolio, contributes almost nothing.</p>
+<span><span class="co">#&gt;         bin count pos   rate     woe     iv</span></span>
+<span><span class="co">#&gt; 1  (-Inf;7]    87   9 0.1034 -1.2702 0.1020</span></span>
+<span><span class="co">#&gt; 2    (7;10]    84  18 0.2143 -0.4378 0.0147</span></span>
+<span><span class="co">#&gt; 3   (10;16]   262  63 0.2405 -0.3032 0.0225</span></span>
+<span><span class="co">#&gt; 4   (16;24]   337 108 0.3205  0.0925 0.0029</span></span>
+<span><span class="co">#&gt; 5   (24;33]    60  20 0.3333  0.1607 0.0016</span></span>
+<span><span class="co">#&gt; 6 (33;+Inf]   170  82 0.4824  0.7714 0.1129</span></span></code></pre></div>
+<p>Two things to read here. The event rate climbs from 10.3% to 48.2%
+across the bins — longer loans default more, and the ordering never
+reverses. And the IV column shows where the information sits: the two
+extreme bins carry 83.7% of it between them, while the largest bin,
+holding 33.7% of the portfolio, contributes 1.1%.</p>
 <p><code>cutpoints</code> is the authoritative boundary vector; bin
 labels are for humans.</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
@@ -311,20 +312,20 @@ credit analyst actually reviews: cumulative capture, KS, lift.</p>
 <span><span class="co">#&gt; ================================================== </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Observations: 1000  |  Bins: 6</span></span>
-<span><span class="co">#&gt; Total IV: 0.2641</span></span>
+<span><span class="co">#&gt; Total IV: 0.2567</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Performance Metrics:</span></span>
 <span><span class="co">#&gt;   KS Statistic: 19.00%</span></span>
 <span><span class="co">#&gt;   Gini Coefficient: 26.41%</span></span>
 <span><span class="co">#&gt;   AUC: 0.6321</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt;                    bin count pos_rate     woe     iv cum_pos_pct    ks lift</span></span>
-<span><span class="co">#&gt;       (33.000000;+Inf]   170   48.24%  0.7767 0.1147       27.3% 14.8% 1.61</span></span>
-<span><span class="co">#&gt;  (24.000000;33.000000]    60   33.33%  0.1542 0.0015       34.0% 15.7% 1.11</span></span>
-<span><span class="co">#&gt;  (16.000000;24.000000]   337   32.05%  0.0957 0.0031       70.0% 19.0% 1.07</span></span>
-<span><span class="co">#&gt;  (10.000000;16.000000]   262   24.05% -0.3029 0.0225       91.0% 11.6% 0.80</span></span>
-<span><span class="co">#&gt;   (7.000000;10.000000]    84   21.43% -0.4520 0.0155       97.0%  8.1% 0.71</span></span>
-<span><span class="co">#&gt;        (-Inf;7.000000]    87   10.34% -1.3122 0.1068      100.0%  0.0% 0.34</span></span></code></pre></div>
+<span><span class="co">#&gt;        bin count pos_rate     woe     iv cum_pos_pct    ks lift</span></span>
+<span><span class="co">#&gt;  (33;+Inf]   170   48.24%  0.7714 0.1129       27.3% 14.8% 1.61</span></span>
+<span><span class="co">#&gt;    (24;33]    60   33.33%  0.1607 0.0016       34.0% 15.7% 1.11</span></span>
+<span><span class="co">#&gt;    (16;24]   337   32.05%  0.0925 0.0029       70.0% 19.0% 1.07</span></span>
+<span><span class="co">#&gt;    (10;16]   262   24.05% -0.3032 0.0225       91.0% 11.6% 0.80</span></span>
+<span><span class="co">#&gt;     (7;10]    84   21.43% -0.4378 0.0147       97.0%  8.1% 0.71</span></span>
+<span><span class="co">#&gt;   (-Inf;7]    87   10.34% -1.2702 0.1020      100.0%  0.0% 0.34</span></span></code></pre></div>
 <p>The three headline numbers:</p>
 <ul>
 <li>
@@ -363,16 +364,17 @@ Numerical and categorical variables are routed automatically.</p>
 <span><span class="co">#&gt; ===================================</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Target: default ( binary )</span></span>
+<span><span class="co">#&gt; Event: 1</span></span>
 <span><span class="co">#&gt; Features processed: 20 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Results:  20  successful</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Top features by IV:</span></span>
-<span><span class="co">#&gt;   status: IV = 0.6640 (4 bins, jedi)</span></span>
+<span><span class="co">#&gt;   status: IV = 0.6591 (4 bins, jedi)</span></span>
 <span><span class="co">#&gt;   credit_history: IV = 0.2908 (5 bins, jedi)</span></span>
-<span><span class="co">#&gt;   duration: IV = 0.2641 (6 bins, jedi)</span></span>
-<span><span class="co">#&gt;   savings: IV = 0.1946 (5 bins, jedi)</span></span>
-<span><span class="co">#&gt;   purpose: IV = 0.1544 (6 bins, jedi)</span></span>
+<span><span class="co">#&gt;   duration: IV = 0.2567 (6 bins, jedi)</span></span>
+<span><span class="co">#&gt;   savings: IV = 0.1879 (5 bins, jedi)</span></span>
+<span><span class="co">#&gt;   purpose: IV = 0.1528 (6 bins, jedi)</span></span>
 <span><span class="co">#&gt;   ... and 15 more</span></span></code></pre></div>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">model</span><span class="op">)</span></span>
@@ -383,10 +385,10 @@ Numerical and categorical variables are routed automatically.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Aggregate Statistics:</span></span>
 <span><span class="co">#&gt;   Features: 20 total, 20 successful, 0 errors</span></span>
-<span><span class="co">#&gt;   Total IV: 2.1691</span></span>
-<span><span class="co">#&gt;   Mean IV: 0.1085 (SD: 0.1565)</span></span>
-<span><span class="co">#&gt;   Median IV: 0.0509</span></span>
-<span><span class="co">#&gt;   IV Range: [0.0000, 0.6640]</span></span>
+<span><span class="co">#&gt;   Total IV: 2.1450</span></span>
+<span><span class="co">#&gt;   Mean IV: 0.1073 (SD: 0.1551)</span></span>
+<span><span class="co">#&gt;   Median IV: 0.0516</span></span>
+<span><span class="co">#&gt;   IV Range: [0.0000, 0.6591]</span></span>
 <span><span class="co">#&gt;   Mean Bins: 3.6</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; IV Classification (Siddiqi, 2006):</span></span>
@@ -397,26 +399,26 @@ Numerical and categorical variables are routed automatically.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Feature Details:</span></span>
 <span><span class="co">#&gt;                  feature        type n_bins  total_iv     iv_class</span></span>
-<span><span class="co">#&gt;                   status categorical      4 6.640e-01   Suspicious</span></span>
+<span><span class="co">#&gt;                   status categorical      4 6.591e-01   Suspicious</span></span>
 <span><span class="co">#&gt;           credit_history categorical      5 2.908e-01       Medium</span></span>
-<span><span class="co">#&gt;                 duration   numerical      6 2.641e-01       Medium</span></span>
-<span><span class="co">#&gt;                  savings categorical      5 1.946e-01       Medium</span></span>
-<span><span class="co">#&gt;                  purpose categorical      6 1.544e-01       Medium</span></span>
-<span><span class="co">#&gt;                 property categorical      4 1.122e-01       Medium</span></span>
-<span><span class="co">#&gt;                      age   numerical      5 8.868e-02         Weak</span></span>
-<span><span class="co">#&gt;      employment_duration categorical      5 8.606e-02         Weak</span></span>
-<span><span class="co">#&gt;                  housing categorical      3 8.298e-02         Weak</span></span>
-<span><span class="co">#&gt;  other_installment_plans categorical      3 5.731e-02         Weak</span></span>
-<span><span class="co">#&gt;      personal_status_sex categorical      4 4.447e-02         Weak</span></span>
-<span><span class="co">#&gt;           foreign_worker categorical      2 4.294e-02         Weak</span></span>
-<span><span class="co">#&gt;            other_debtors categorical      3 3.162e-02         Weak</span></span>
-<span><span class="co">#&gt;         installment_rate   numerical      4 2.632e-02         Weak</span></span>
-<span><span class="co">#&gt;           number_credits   numerical      2 1.008e-02 Unpredictive</span></span>
-<span><span class="co">#&gt;                      job categorical      4 8.724e-03 Unpredictive</span></span>
-<span><span class="co">#&gt;                telephone categorical      2 6.364e-03 Unpredictive</span></span>
-<span><span class="co">#&gt;        present_residence   numerical      2 1.841e-03 Unpredictive</span></span>
-<span><span class="co">#&gt;                   amount   numerical      2 1.552e-03 Unpredictive</span></span>
-<span><span class="co">#&gt;            people_liable   numerical      2 4.339e-05 Unpredictive</span></span></code></pre></div>
+<span><span class="co">#&gt;                 duration   numerical      6 2.567e-01       Medium</span></span>
+<span><span class="co">#&gt;                  savings categorical      5 1.879e-01       Medium</span></span>
+<span><span class="co">#&gt;                  purpose categorical      6 1.528e-01       Medium</span></span>
+<span><span class="co">#&gt;                 property categorical      4 1.118e-01       Medium</span></span>
+<span><span class="co">#&gt;                      age   numerical      5 8.886e-02         Weak</span></span>
+<span><span class="co">#&gt;      employment_duration categorical      5 8.566e-02         Weak</span></span>
+<span><span class="co">#&gt;                  housing categorical      3 8.380e-02         Weak</span></span>
+<span><span class="co">#&gt;  other_installment_plans categorical      3 5.844e-02         Weak</span></span>
+<span><span class="co">#&gt;      personal_status_sex categorical      4 4.483e-02         Weak</span></span>
+<span><span class="co">#&gt;           foreign_worker categorical      2 3.927e-02         Weak</span></span>
+<span><span class="co">#&gt;            other_debtors categorical      3 3.113e-02         Weak</span></span>
+<span><span class="co">#&gt;         installment_rate   numerical      4 2.547e-02         Weak</span></span>
+<span><span class="co">#&gt;           number_credits   numerical      2 9.918e-03 Unpredictive</span></span>
+<span><span class="co">#&gt;                      job categorical      4 9.001e-03 Unpredictive</span></span>
+<span><span class="co">#&gt;                telephone categorical      2 6.282e-03 Unpredictive</span></span>
+<span><span class="co">#&gt;                   amount   numerical      2 1.646e-03 Unpredictive</span></span>
+<span><span class="co">#&gt;        present_residence   numerical      2 1.645e-03 Unpredictive</span></span>
+<span><span class="co">#&gt;            people_liable   numerical      2 2.256e-05 Unpredictive</span></span></code></pre></div>
 <div class="section level3">
 <h3 id="screening-with-obwoe_select">Screening with <code>obwoe_select()</code><a class="anchor" aria-label="anchor" href="#screening-with-obwoe_select"></a>
 </h3>
@@ -428,46 +430,35 @@ reason attached.</p>
 <code class="sourceCode R"><span><span class="va">sel</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/obwoe_select.html">obwoe_select</a></span><span class="op">(</span><span class="va">model</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">sel</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"feature"</span>, <span class="st">"type"</span>, <span class="st">"n_bins"</span>, <span class="st">"total_iv"</span>, <span class="st">"iv_class"</span>,</span>
 <span>             <span class="st">"ks"</span>, <span class="st">"gini"</span>, <span class="st">"monotonic"</span>, <span class="st">"quality"</span>, <span class="st">"selected"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">10</span><span class="op">)</span></span>
-<span><span class="co">#&gt;                     feature        type n_bins total_iv iv_class      ks    gini monotonic</span></span>
-<span><span class="co">#&gt;                      &lt;char&gt;      &lt;char&gt;  &lt;int&gt;    &lt;num&gt;   &lt;fctr&gt;   &lt;num&gt;   &lt;num&gt;    &lt;lgcl&gt;</span></span>
-<span><span class="co">#&gt;  1:          credit_history categorical      5  0.29323   Medium 0.18048 0.25361      TRUE</span></span>
-<span><span class="co">#&gt;  2:                duration   numerical      6  0.26411   Medium 0.19000 0.26411      TRUE</span></span>
-<span><span class="co">#&gt;  3:                 savings categorical      5  0.19601   Medium 0.18667 0.19826     FALSE</span></span>
-<span><span class="co">#&gt;  4:                 purpose categorical      6  0.15528   Medium 0.17095 0.21354      TRUE</span></span>
-<span><span class="co">#&gt;  5:                property categorical      4  0.11264   Medium 0.11714 0.17066      TRUE</span></span>
-<span><span class="co">#&gt;  6:                     age   numerical      5  0.08868     Weak 0.13143 0.16225      TRUE</span></span>
-<span><span class="co">#&gt;  7:     employment_duration categorical      5  0.08643     Weak 0.11952 0.16164      TRUE</span></span>
-<span><span class="co">#&gt;  8:                 housing categorical      3  0.08329     Weak 0.13286 0.13436      TRUE</span></span>
-<span><span class="co">#&gt;  9: other_installment_plans categorical      3  0.05761     Weak 0.09619 0.09637      TRUE</span></span>
-<span><span class="co">#&gt; 10:     personal_status_sex categorical      4  0.04467     Weak 0.10000 0.10485      TRUE</span></span>
-<span><span class="co">#&gt;       quality selected</span></span>
-<span><span class="co">#&gt;        &lt;fctr&gt;   &lt;lgcl&gt;</span></span>
-<span><span class="co">#&gt;  1:      Good     TRUE</span></span>
-<span><span class="co">#&gt;  2: Excellent     TRUE</span></span>
-<span><span class="co">#&gt;  3:      Fair     TRUE</span></span>
-<span><span class="co">#&gt;  4: Excellent     TRUE</span></span>
-<span><span class="co">#&gt;  5: Excellent     TRUE</span></span>
-<span><span class="co">#&gt;  6:      Fair     TRUE</span></span>
-<span><span class="co">#&gt;  7:      Fair     TRUE</span></span>
-<span><span class="co">#&gt;  8:      Fair     TRUE</span></span>
-<span><span class="co">#&gt;  9:      Fair     TRUE</span></span>
-<span><span class="co">#&gt; 10:      Fair     TRUE</span></span></code></pre></div>
-<p>Nothing is ever dropped from the output. A base with 500 candidates
-returns 500 rows, so the automatic verdict can be reviewed rather than
-trusted.</p>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 10 × 10</span></span></span>
+<span><span class="co">#&gt;    feature                 type    n_bins total_iv iv_class     ks   gini monotonic quality selected</span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;lgl&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;lgl&gt;</span>   </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> credit_history          catego…      5   0.291  Medium   0.180  0.253  TRUE      Good    TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> duration                numeri…      6   0.257  Medium   0.19   0.264  TRUE      Excell… TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> savings                 catego…      5   0.188  Medium   0.187  0.198  FALSE     Fair    TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> purpose                 catego…      6   0.153  Medium   0.171  0.214  TRUE      Excell… TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> property                catego…      4   0.112  Medium   0.117  0.171  TRUE      Excell… TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> age                     numeri…      5   0.088<span style="text-decoration: underline;">9</span> Weak     0.131  0.162  TRUE      Fair    TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> employment_duration     catego…      5   0.085<span style="text-decoration: underline;">7</span> Weak     0.120  0.162  TRUE      Fair    TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> housing                 catego…      3   0.083<span style="text-decoration: underline;">8</span> Weak     0.133  0.134  TRUE      Fair    TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> other_installment_plans catego…      3   0.058<span style="text-decoration: underline;">4</span> Weak     0.096<span style="text-decoration: underline;">2</span> 0.096<span style="text-decoration: underline;">4</span> TRUE      Fair    TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> personal_status_sex     catego…      4   0.044<span style="text-decoration: underline;">8</span> Weak     0.1    0.105  TRUE      Fair    TRUE</span></span></code></pre></div>
+<p>Nothing is ever dropped from the output: the 20 candidates return 20
+rows, so the automatic verdict can be reviewed rather than trusted.</p>
 <div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sel</span><span class="op">[</span><span class="op">!</span><span class="va">sel</span><span class="op">$</span><span class="va">selected</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"feature"</span>, <span class="st">"total_iv"</span>, <span class="st">"iv_class"</span>, <span class="st">"reason"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;              feature  total_iv     iv_class        reason</span></span>
-<span><span class="co">#&gt;               &lt;char&gt;     &lt;num&gt;       &lt;fctr&gt;        &lt;char&gt;</span></span>
-<span><span class="co">#&gt; 1:            status 6.660e-01   Suspicious IV_SUSPICIOUS</span></span>
-<span><span class="co">#&gt; 2:    number_credits 1.008e-02 Unpredictive  IV_BELOW_MIN</span></span>
-<span><span class="co">#&gt; 3:               job 8.763e-03 Unpredictive  IV_BELOW_MIN</span></span>
-<span><span class="co">#&gt; 4:         telephone 6.378e-03 Unpredictive  IV_BELOW_MIN</span></span>
-<span><span class="co">#&gt; 5: present_residence 1.841e-03 Unpredictive  IV_BELOW_MIN</span></span>
-<span><span class="co">#&gt; 6:            amount 1.552e-03 Unpredictive  IV_BELOW_MIN</span></span>
-<span><span class="co">#&gt; 7:     people_liable 4.339e-05 Unpredictive  IV_BELOW_MIN</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 7 × 4</span></span></span>
+<span><span class="co">#&gt;   feature            total_iv iv_class     reason       </span></span>
+<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                 <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> status            0.659     Suspicious   IV_SUSPICIOUS</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> number_credits    0.009<span style="text-decoration: underline;">92</span>   Unpredictive IV_BELOW_MIN </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> job               0.009<span style="text-decoration: underline;">00</span>   Unpredictive IV_BELOW_MIN </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> telephone         0.006<span style="text-decoration: underline;">28</span>   Unpredictive IV_BELOW_MIN </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> amount            0.001<span style="text-decoration: underline;">65</span>   Unpredictive IV_BELOW_MIN </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> present_residence 0.001<span style="text-decoration: underline;">64</span>   Unpredictive IV_BELOW_MIN </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">7</span> people_liable     0.000<span style="text-decoration: underline;">022</span>6 Unpredictive IV_BELOW_MIN</span></span></code></pre></div>
 <p><code>status</code> — the checking-account balance — is the strongest
-variable in the file and is rejected for it. An IV of 0.67 sits in the
+variable in the file and is rejected for it. An IV of 0.66 sits in the
 <em>Suspicious</em> band, where single-variable strength deserves a
 check for target leakage before it is trusted. Raise <code>iv_max</code>
 to admit it deliberately:</p>
@@ -475,9 +466,10 @@ to admit it deliberately:</p>
 <code class="sourceCode R"><span><span class="va">admitted</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/obwoe_select.html">obwoe_select</a></span><span class="op">(</span><span class="va">model</span>, iv_max <span class="op">=</span> <span class="cn">Inf</span><span class="op">)</span></span>
 <span><span class="va">admitted</span><span class="op">[</span><span class="va">admitted</span><span class="op">$</span><span class="va">feature</span> <span class="op">==</span> <span class="st">"status"</span>,</span>
 <span>         <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"feature"</span>, <span class="st">"total_iv"</span>, <span class="st">"quality"</span>, <span class="st">"selected"</span>, <span class="st">"reason"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;    feature total_iv   quality selected reason</span></span>
-<span><span class="co">#&gt;     &lt;char&gt;    &lt;num&gt;    &lt;fctr&gt;   &lt;lgcl&gt; &lt;char&gt;</span></span>
-<span><span class="co">#&gt; 1:  status    0.666 Excellent     TRUE     OK</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 1 × 5</span></span></span>
+<span><span class="co">#&gt;   feature total_iv quality   selected reason</span></span>
+<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;lgl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span> </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> status     0.659 Excellent TRUE     OK</span></span></code></pre></div>
 <p>The policy is configurable end to end. Each rule that fires is
 appended to <code>reason</code>, so a variable rejected on two counts
 reports both.</p>
@@ -488,7 +480,7 @@ reports both.</p>
 <span>  iv_max            <span class="op">=</span> <span class="fl">0.50</span>,      <span class="co"># drop the Suspicious band</span></span>
 <span>  require_monotonic <span class="op">=</span> <span class="st">"numeric"</span>, <span class="co"># ordering is intrinsic only for numerics</span></span>
 <span>  monotonicity      <span class="op">=</span> <span class="st">"strict"</span>,  <span class="co"># no ties between adjacent bins</span></span>
-<span>  min_bin_pct       <span class="op">=</span> <span class="fl">0.05</span>,      <span class="co"># every bin holds at least 5% of the base</span></span>
+<span>  min_bin_pct       <span class="op">=</span> <span class="fl">0.05</span>,      <span class="co"># each bin &gt;= 5% of the non-missing rows</span></span>
 <span>  allow_degenerate  <span class="op">=</span> <span class="cn">FALSE</span>,     <span class="co"># no bin without events or without non-events</span></span>
 <span>  top_n             <span class="op">=</span> <span class="fl">8</span>,</span>
 <span>  sort_by           <span class="op">=</span> <span class="st">"ks"</span></span>
@@ -504,22 +496,23 @@ reports both.</p>
 <h3 id="the-bin-level-view">The bin-level view<a class="anchor" aria-label="anchor" href="#the-bin-level-view"></a>
 </h3>
 <p><code>detail = "full"</code> returns one row per variable
-<em>and</em> optimised bin, joined to the complete gains table of each.
+<em>and</em> optimized bin, joined to the complete gains table of each.
 This is the object to hand to a model validation team.</p>
 <div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">detail</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/obwoe_select.html">obwoe_select</a></span><span class="op">(</span><span class="va">model</span>, detail <span class="op">=</span> <span class="st">"full"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/dim.html" class="external-link">dim</a></span><span class="op">(</span><span class="va">detail</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 73 51</span></span>
+<span><span class="co">#&gt; [1] 73 53</span></span>
 <span></span>
 <span><span class="va">detail</span><span class="op">[</span><span class="va">detail</span><span class="op">$</span><span class="va">feature</span> <span class="op">==</span> <span class="st">"savings"</span>,</span>
 <span>       <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"bin"</span>, <span class="st">"n_categories"</span>, <span class="st">"count"</span>, <span class="st">"pos_rate"</span>, <span class="st">"woe"</span>, <span class="st">"iv"</span>, <span class="st">"lift"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;                           bin n_categories count pos_rate     woe      iv   lift</span></span>
-<span><span class="co">#&gt;                        &lt;char&gt;        &lt;int&gt; &lt;num&gt;    &lt;num&gt;   &lt;num&gt;   &lt;num&gt;  &lt;num&gt;</span></span>
-<span><span class="co">#&gt; 1:             ... &gt;= 1000 DM            1    48   0.1250 -1.0986 0.04394 0.4167</span></span>
-<span><span class="co">#&gt; 2: unknown/no savings account            1   183   0.1749 -0.7042 0.07680 0.5829</span></span>
-<span><span class="co">#&gt; 3:       500 &lt;= ... &lt; 1000 DM            1    63   0.1746 -0.7061 0.02656 0.5820</span></span>
-<span><span class="co">#&gt; 4:        100 &lt;= ... &lt; 500 DM            1   103   0.3301  0.1396 0.00206 1.1003</span></span>
-<span><span class="co">#&gt; 5:               ... &lt; 100 DM            1   603   0.3599  0.2714 0.04665 1.1996</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 5 × 7</span></span></span>
+<span><span class="co">#&gt;   bin                        n_categories count pos_rate    woe      iv  lift</span></span>
+<span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                             <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> ... &gt;= 1000 DM                        1    48    0.125 -<span style="color: #BB0000;">1.04</span>  0.040<span style="text-decoration: underline;">4</span>  0.417</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> unknown/no savings account            1   183    0.175 -<span style="color: #BB0000;">0.697</span> 0.075<span style="text-decoration: underline;">4</span>  0.583</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> 500 &lt;= ... &lt; 1000 DM                  1    63    0.175 -<span style="color: #BB0000;">0.676</span> 0.024<span style="text-decoration: underline;">8</span>  0.582</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> 100 &lt;= ... &lt; 500 DM                   1   103    0.330  0.142 0.002<span style="text-decoration: underline;">15</span> 1.10 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> ... &lt; 100 DM                          1   603    0.360  0.268 0.045<span style="text-decoration: underline;">2</span>  1.20</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="rare-levels-and-bin_cutoff">Rare levels and <code>bin_cutoff</code><a class="anchor" aria-label="anchor" href="#rare-levels-and-bin_cutoff"></a>
@@ -570,76 +563,115 @@ of fewer than about 30 observations give unstable WoE estimates.</p>
 <div class="section level2">
 <h2 id="choosing-an-algorithm">Choosing an algorithm<a class="anchor" aria-label="anchor" href="#choosing-an-algorithm"></a>
 </h2>
-<p>The package ships 39 algorithms: 22 numerical, 17 categorical. They
-differ in what they optimise, not in what they return.</p>
+<p>The package ships 29 algorithm identifiers: 22 numerical and 17
+categorical implementations. They differ in how they search for the
+bins, not in what they return. Several are named after methods they do
+not run, so the table groups them by what the code does (the
+<code>mechanism_numerical</code> and <code>mechanism_categorical</code>
+columns of <code><a href="../reference/obwoe_algorithms.html">obwoe_algorithms()</a></code>):</p>
 <table class="table">
 <colgroup>
-<col width="33%">
-<col width="33%">
-<col width="33%">
+<col width="28%">
+<col width="40%">
+<col width="31%">
 </colgroup>
 <thead><tr class="header">
-<th>Family</th>
-<th>Algorithms</th>
-<th>Optimises</th>
+<th align="left">Mechanism</th>
+<th align="left">Numerical</th>
+<th align="left">Categorical</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
-<td>Information-theoretic</td>
-<td>
-<code>mdlp</code>, <code>fast_mdlp</code>, <code>dmiv</code>,
-<code>ivb</code>
+<td align="left">statistical merging</td>
+<td align="left">
+<code>cm</code>, <code>fetb</code>
 </td>
-<td>entropy or IV gain per split, with an MDL stopping rule</td>
+<td align="left">
+<code>cm</code>, <code>fetb</code>
+</td>
 </tr>
 <tr class="even">
-<td>Statistical merging</td>
-<td>
-<code>cm</code>, <code>fetb</code>, <code>mob</code>
+<td align="left">divergence-driven merging</td>
+<td align="left"><code>dmiv</code></td>
+<td align="left">
+<code>dmiv</code>, <code>swb</code>,
+<code>udt</code>
 </td>
-<td>merges neighbours whose difference fails a
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>χ</mi><mn>2</mn></msup><annotation encoding="application/x-tex">\chi^2</annotation></semantics></math>
-or Fisher test</td>
 </tr>
 <tr class="odd">
-<td>Shape-constrained</td>
-<td>
-<code>ir</code>, <code>mrblp</code>, <code>mblp</code>,
-<code>oslp</code>
+<td align="left">greedy merging under an IV or WoE criterion</td>
+<td align="left">
+<code>bb</code>, <code>dp</code>, <code>jedi</code>,
+<code>jedi_mwoe</code>, <code>mblp</code>, <code>mob</code>,
+<code>mrblp</code>, <code>oslp</code>
 </td>
-<td>best fit subject to a monotonicity constraint</td>
+<td align="left">
+<code>gmb</code>, <code>jedi</code>,
+<code>jedi_mwoe</code>, <code>mba</code>, <code>milp</code>,
+<code>mob</code>
+</td>
 </tr>
 <tr class="even">
-<td>Exact optimization</td>
-<td>
-<code>dp</code>, <code>milp</code>, <code>sblp</code>,
-<code>bb</code>
-</td>
-<td>global optimum of IV under bin-count and size constraints</td>
+<td align="left">exact Bayesian score maximization</td>
+<td align="left"><code>orbe</code></td>
+<td align="left"><code>orbe</code></td>
 </tr>
 <tr class="odd">
-<td>Bayesian score</td>
-<td><code>orbe</code></td>
-<td>bins and their number by exact maximization of a predictive score or
-the evidence, under a monotone, peak or valley WoE</td>
+<td align="left">exact dynamic programming</td>
+<td align="left"><code>sketch</code></td>
+<td align="left">
+<code>dp</code>, <code>ivb</code>, <code>sab</code>,
+<code>sblp</code>
+</td>
 </tr>
 <tr class="even">
-<td>Metaheuristic</td>
-<td>
-<code>sab</code>, <code>gmb</code>, <code>mba</code>
+<td align="left">recursive entropy partitioning</td>
+<td align="left">
+<code>fast_mdlp</code>, <code>udt</code>
 </td>
-<td>simulated annealing, greedy or agglomerative search</td>
+<td align="left">-</td>
 </tr>
 <tr class="odd">
-<td>Unsupervised</td>
-<td>
-<code>ewb</code>, <code>kmb</code>, <code>ubsd</code>,
-<code>sketch</code>
+<td align="left">distribution-based initialization</td>
+<td align="left">
+<code>ewb</code>, <code>kmb</code>,
+<code>ubsd</code>
 </td>
-<td>equal width, k-means, standard deviation, streaming quantiles</td>
+<td align="left">-</td>
+</tr>
+<tr class="even">
+<td align="left">isotonic regression</td>
+<td align="left"><code>ir</code></td>
+<td align="left">-</td>
+</tr>
+<tr class="odd">
+<td align="left">density-based</td>
+<td align="left">
+<code>ldb</code>, <code>lpdb</code>
+</td>
+<td align="left">-</td>
+</tr>
+<tr class="even">
+<td align="left">bottom-up MDL cost</td>
+<td align="left"><code>mdlp</code></td>
+<td align="left">-</td>
+</tr>
+<tr class="odd">
+<td align="left">streaming summaries</td>
+<td align="left">-</td>
+<td align="left"><code>sketch</code></td>
 </tr>
 </tbody>
 </table>
+<p>The exact searches find, for each number of bins, the best contiguous
+grouping of the ordered pre-bins under the engine’s own objective:
+<code>orbe</code> (both types), <code>ivb</code>, <code>dp</code>,
+<code>sblp</code> and <code>sab</code> on categorical features, and
+<code>sketch</code> on numerical ones, over candidate cuts from a
+quantile sketch. Each also chooses the number of bins in
+<code>[min_bins, max_bins]</code>: <code>sketch</code> by BIC,
+<code>orbe</code> by its Bayesian score (under a monotone, peak or
+valley WoE), and the categorical dynamic programs by the largest IV.</p>
 <p>Three questions settle the choice in practice.</p>
 <p><strong>Does the model face a regulator?</strong> Then the WoE
 profile must be monotone, and a shape-constrained method
@@ -648,14 +680,17 @@ profile must be monotone, and a shape-constrained method
 Violators algorithm and merges the bins it pools, so the bins it returns
 are monotone in their own observed event rate.</p>
 <p><strong>Is the relationship expected to be non-monotone?</strong>
-Utilisation and age often are U-shaped. Use an information-theoretic
+Utilization and age often are U-shaped. Use an information-theoretic
 method (<code>mdlp</code>, <code>dmiv</code>) or <code>jedi</code> and
 let the data pick the shape.</p>
-<p><strong>How large is the base?</strong> <code>sketch</code> is
-designed for streaming and very large
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>n</mi><annotation encoding="application/x-tex">n</annotation></semantics></math>;
-the exact optimisers (<code>milp</code>, <code>bb</code>) are the most
-expensive and are best kept for a shortlist.</p>
+<p><strong>How large is the base?</strong> Every engine holds the
+feature in memory and counts it exactly; <code>sketch</code> takes its
+candidate cuts or heavy hitters from a sketch but does not reduce memory
+use. After counting, the cost of the exact searches depends on the
+number of pre-bins rather than rows. <code>max_n_prebins</code> bounds
+the pre-bins of the categorical searches; numerical <code>sketch</code>
+searches a fixed grid of at most 36 sketch quantiles whatever
+<code>max_n_prebins</code> says.</p>
 <div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">algos</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/obwoe_algorithms.html">obwoe_algorithms</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span>numerical <span class="op">=</span> <span class="va">algos</span><span class="op">$</span><span class="va">numerical</span>, categorical <span class="op">=</span> <span class="va">algos</span><span class="op">$</span><span class="va">categorical</span><span class="op">)</span></span>
@@ -674,21 +709,23 @@ expensive and are best kept for a shortlist.</p>
 <span>             ks <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">ks</span>, <span class="fl">4</span><span class="op">)</span>, monotonic <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">monotonic</span><span class="op">)</span></span>
 <span><span class="op">}</span></span>
 <span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"jedi"</span>, <span class="st">"mdlp"</span>, <span class="st">"mob"</span>, <span class="st">"ir"</span>, <span class="st">"dp"</span><span class="op">)</span>, <span class="va">compare</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">cmp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"jedi"</span>, <span class="st">"mdlp"</span>, <span class="st">"mob"</span>, <span class="st">"ir"</span>, <span class="st">"dp"</span><span class="op">)</span>, <span class="va">compare</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">cmp</span></span>
 <span><span class="co">#&gt;   algorithm n_bins     iv     ks monotonic</span></span>
 <span><span class="co">#&gt; 1      jedi      2 0.0016 0.0162      TRUE</span></span>
 <span><span class="co">#&gt; 2      mdlp      2 0.1056 0.1443      TRUE</span></span>
-<span><span class="co">#&gt; 3       mob      2 0.0046 0.0143      TRUE</span></span>
-<span><span class="co">#&gt; 4        ir      3 0.0934 0.1152      TRUE</span></span>
-<span><span class="co">#&gt; 5        dp      4 0.1142 0.1443      TRUE</span></span></code></pre></div>
+<span><span class="co">#&gt; 3       mob      2 0.0039 0.0143      TRUE</span></span>
+<span><span class="co">#&gt; 4        ir      3 0.0933 0.1152      TRUE</span></span>
+<span><span class="co">#&gt; 5        dp      4 0.1139 0.1443      TRUE</span></span></code></pre></div>
 <p><code>amount</code> is a hard case, and the spread is the point.
-<code>mdlp</code> and <code>dp</code> find a non-trivial partition worth
-<code>IV</code> ≈ 0.11; <code>jedi</code> and <code>mob</code> stop at
-two bins and find almost nothing. <code>ir</code> lands in between at
-three bins: enforcing monotonicity on a variable whose empirical rate
-violates it can only be done by pooling, so the shape constraint is paid
-for in resolution. Running four or five algorithms on the awkward
-variables and reading this table is cheap and usually decisive.</p>
+<code>mdlp</code> and <code>dp</code> find partitions worth an IV of
+0.1056 and 0.1139; <code>jedi</code> and <code>mob</code> stop at 2 bins
+and find almost nothing (IV 0.0016 and 0.0039). <code>ir</code> lands in
+between with 3 bins and an IV of 0.0933: enforcing monotonicity on a
+variable whose empirical rate violates it can only be done by pooling,
+so the shape constraint is paid for in resolution. Running four or five
+algorithms on the awkward variables and reading this table is cheap and
+usually decisive.</p>
 </div>
 <div class="section level2">
 <h2 id="applying-the-transformation">Applying the transformation<a class="anchor" aria-label="anchor" href="#applying-the-transformation"></a>
@@ -700,19 +737,17 @@ on next month’s file.</p>
 <code class="sourceCode R"><span><span class="va">scored</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/obwoe_apply.html">obwoe_apply</a></span><span class="op">(</span><span class="va">german</span>, <span class="va">model</span>, keep_original <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">scored</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"default"</span>, <span class="st">"duration_bin"</span>, <span class="st">"duration_woe"</span>,</span>
 <span>                <span class="st">"purpose_bin"</span>, <span class="st">"purpose_woe"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">4</span><span class="op">)</span></span>
-<span><span class="co">#&gt;   default          duration_bin duration_woe</span></span>
-<span><span class="co">#&gt; 1       0       (-Inf;7.000000]      -1.3122</span></span>
-<span><span class="co">#&gt; 2       1      (33.000000;+Inf]       0.7767</span></span>
-<span><span class="co">#&gt; 3       0 (10.000000;16.000000]      -0.3029</span></span>
-<span><span class="co">#&gt; 4       0      (33.000000;+Inf]       0.7767</span></span>
-<span><span class="co">#&gt;                                                   purpose_bin purpose_woe</span></span>
-<span><span class="co">#&gt; 1                                         domestic appliances    -0.41020</span></span>
-<span><span class="co">#&gt; 2                                         domestic appliances    -0.41020</span></span>
-<span><span class="co">#&gt; 3                                                  retraining     0.59956</span></span>
-<span><span class="co">#&gt; 4 business%;%furniture/equipment%;%radio/television%;%repairs     0.08206</span></span></code></pre></div>
-<p>Values outside the training range fall into the extreme bins;
-categories never seen during training and <code>NA</code> receive
-<code>na_woe</code>, which defaults to 0 — the neutral value, since
+<span><span class="co">#&gt;   default duration_bin duration_woe                purpose_bin purpose_woe</span></span>
+<span><span class="co">#&gt; 1       0     (-Inf;7]      -1.2702        domestic appliances    -0.41000</span></span>
+<span><span class="co">#&gt; 2       1    (33;+Inf]       0.7714        domestic appliances    -0.41000</span></span>
+<span><span class="co">#&gt; 3       0      (10;16]      -0.3032                 retraining     0.60524</span></span>
+<span><span class="co">#&gt; 4       0    (33;+Inf]       0.7714 (other)%;%radio/television     0.08143</span></span></code></pre></div>
+<p>Values outside the training range fall into the extreme bins. A
+category never seen during training goes to the bin of the pooled rare
+levels, <code>"(other)"</code>, when there is one, and receives
+<code>unseen_woe</code> otherwise. <code>NA</code> in a variable that
+had no missing values at fit time receives <code>na_woe</code>, with a
+warning. Both default to 0 — the neutral value, since
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">W</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">E</mi></mrow><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\mathrm{WoE}=0</annotation></semantics></math>
 means “portfolio average”.</p>
 <div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
@@ -724,11 +759,11 @@ means “portfolio average”.</p>
 <span>  purpose  <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"car (new)"</span>, <span class="st">"unseen category"</span>, <span class="st">"education"</span>, <span class="cn">NA</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/obwoe_apply.html">obwoe_apply</a></span><span class="op">(</span><span class="va">new_data</span>, <span class="va">two</span>, keep_original <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span><span class="co">#&gt;   duration         duration_bin duration_woe         purpose        purpose_bin purpose_woe</span></span>
-<span><span class="co">#&gt; 1        4      (-Inf;7.000000]      -1.3122       car (new)          car (new)      0.3575</span></span>
-<span><span class="co">#&gt; 2       10 (7.000000;10.000000]      -0.4520 unseen category               &lt;NA&gt;      0.0000</span></span>
-<span><span class="co">#&gt; 3      200     (33.000000;+Inf]       0.7767       education others%;%education      0.2392</span></span>
-<span><span class="co">#&gt; 4       NA                 &lt;NA&gt;       0.0000            &lt;NA&gt;               &lt;NA&gt;      0.0000</span></span></code></pre></div>
+<span><span class="co">#&gt;   duration duration_bin duration_woe         purpose                purpose_bin purpose_woe</span></span>
+<span><span class="co">#&gt; 1        4     (-Inf;7]      -1.2702       car (new)                  car (new)     0.35569</span></span>
+<span><span class="co">#&gt; 2       10       (7;10]      -0.4378 unseen category (other)%;%radio/television     0.08143</span></span>
+<span><span class="co">#&gt; 3      200    (33;+Inf]       0.7714       education         others%;%education     0.24085</span></span>
+<span><span class="co">#&gt; 4       NA         &lt;NA&gt;       0.0000            &lt;NA&gt;                       &lt;NA&gt;     0.00000</span></span></code></pre></div>
 <p>A WoE-transformed frame is exactly what a logistic regression
 wants:</p>
 <div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
@@ -739,12 +774,12 @@ wants:</p>
 <span><span class="va">glm_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></span><span class="op">(</span><span class="va">default</span> <span class="op">~</span> <span class="va">.</span>, data <span class="op">=</span> <span class="va">train</span>, family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">binomial</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">glm_fit</span><span class="op">)</span><span class="op">)</span>, <span class="fl">6</span><span class="op">)</span>, <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="co">#&gt;                    Estimate Std. Error z value Pr(&gt;|z|)</span></span>
-<span><span class="co">#&gt; (Intercept)         -0.8530     0.0801 -10.644   0.0000</span></span>
-<span><span class="co">#&gt; credit_history_woe   0.8310     0.1511   5.501   0.0000</span></span>
-<span><span class="co">#&gt; duration_woe         0.9700     0.1695   5.724   0.0000</span></span>
-<span><span class="co">#&gt; savings_woe          0.9744     0.1912   5.096   0.0000</span></span>
-<span><span class="co">#&gt; purpose_woe          1.1196     0.2072   5.404   0.0000</span></span>
-<span><span class="co">#&gt; property_woe         0.5174     0.2719   1.903   0.0571</span></span></code></pre></div>
+<span><span class="co">#&gt; (Intercept)         -0.8637     0.0803 -10.750   0.0000</span></span>
+<span><span class="co">#&gt; credit_history_woe   0.8313     0.1512   5.496   0.0000</span></span>
+<span><span class="co">#&gt; duration_woe         0.9864     0.1719   5.738   0.0000</span></span>
+<span><span class="co">#&gt; savings_woe          0.9926     0.1948   5.096   0.0000</span></span>
+<span><span class="co">#&gt; purpose_woe          1.1247     0.2082   5.402   0.0000</span></span>
+<span><span class="co">#&gt; property_woe         0.5160     0.2726   1.893   0.0584</span></span></code></pre></div>
 <p>Coefficients on WoE predictors should all come out positive: a WoE of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math>
 means one log-odds more risk, so a negative coefficient signals a
@@ -766,37 +801,38 @@ the scoring can run in the warehouse instead of in R.</p>
 <span><span class="op">)</span></span>
 <span><span class="co">#&gt; -- ---------------------------------------------------------------</span></span>
 <span><span class="co">#&gt; -- Weight of Evidence transformation</span></span>
-<span><span class="co">#&gt; -- Generated by OptimalBinningWoE 1.15.0</span></span>
+<span><span class="co">#&gt; -- Generated by OptimalBinningWoE 1.16.0</span></span>
 <span><span class="co">#&gt; -- Algorithm(s): jedi</span></span>
 <span><span class="co">#&gt; -- Dialect: postgres</span></span>
 <span><span class="co">#&gt; -- Interval convention: (lower, upper]  -- upper bound inclusive</span></span>
 <span><span class="co">#&gt; -- Variables: 2</span></span>
 <span><span class="co">#&gt; --</span></span>
 <span><span class="co">#&gt; -- Variable                 Type          Bins        IV</span></span>
-<span><span class="co">#&gt; --   duration               numerical        6   0.26411</span></span>
-<span><span class="co">#&gt; --   purpose                categorical      6   0.15442</span></span>
+<span><span class="co">#&gt; --   duration               numerical        6   0.25666</span></span>
+<span><span class="co">#&gt; --   purpose                categorical      6   0.15276</span></span>
 <span><span class="co">#&gt; -- ---------------------------------------------------------------</span></span>
 <span><span class="co">#&gt; SELECT</span></span>
 <span><span class="co">#&gt; application_id,</span></span>
 <span><span class="co">#&gt; CASE</span></span>
 <span><span class="co">#&gt;     WHEN duration IS NULL THEN 0</span></span>
-<span><span class="co">#&gt;     WHEN duration &lt;= 7 THEN -1.3121863889661687</span></span>
-<span><span class="co">#&gt;     WHEN duration &gt; 7 AND duration &lt;= 10 THEN -0.45198512374305744</span></span>
-<span><span class="co">#&gt;     WHEN duration &gt; 10 AND duration &lt;= 16 THEN -0.3028722379457563</span></span>
-<span><span class="co">#&gt;     WHEN duration &gt; 16 AND duration &lt;= 24 THEN 0.095707083957183775</span></span>
-<span><span class="co">#&gt;     WHEN duration &gt; 24 AND duration &lt;= 33 THEN 0.15415067982725836</span></span>
-<span><span class="co">#&gt;     WHEN duration &gt; 33 THEN 0.77668029317325</span></span>
+<span><span class="co">#&gt;     WHEN duration &lt;= 7 THEN -1.270182739880572</span></span>
+<span><span class="co">#&gt;     WHEN duration &gt; 7 AND duration &lt;= 10 THEN -0.43780712927623355</span></span>
+<span><span class="co">#&gt;     WHEN duration &gt; 10 AND duration &lt;= 16 THEN -0.3031502441299764</span></span>
+<span><span class="co">#&gt;     WHEN duration &gt; 16 AND duration &lt;= 24 THEN 0.092471229781210112</span></span>
+<span><span class="co">#&gt;     WHEN duration &gt; 24 AND duration &lt;= 33 THEN 0.1607469983331649</span></span>
+<span><span class="co">#&gt;     WHEN duration &gt; 33 THEN 0.7714198276280474</span></span>
 <span><span class="co">#&gt;     ELSE 0</span></span>
 <span><span class="co">#&gt; END AS duration_woe,</span></span>
 <span><span class="co">#&gt; CASE</span></span>
 <span><span class="co">#&gt;     WHEN purpose IS NULL THEN 0</span></span>
-<span><span class="co">#&gt;     WHEN purpose = 'car (used)' THEN -0.7700640191789392</span></span>
-<span><span class="co">#&gt;     WHEN purpose = 'domestic appliances' THEN -0.4102018501730504</span></span>
-<span><span class="co">#&gt;     WHEN purpose IN ('business', 'furniture/equipment', 'radio/television', 'repairs') THEN 0.08205675680644628</span></span>
-<span><span class="co">#&gt;     WHEN purpose IN ('others', 'education') THEN 0.23924071923058887</span></span>
-<span><span class="co">#&gt;     WHEN purpose = 'car (new)' THEN 0.357522329106064</span></span>
-<span><span class="co">#&gt;     WHEN purpose = 'retraining' THEN 0.5995570781191829</span></span>
-<span><span class="co">#&gt;     ELSE 0</span></span>
+<span><span class="co">#&gt;     WHEN CAST(purpose AS VARCHAR) = 'NA' THEN 0</span></span>
+<span><span class="co">#&gt;     WHEN purpose = 'car (used)' THEN -0.7563194467070695</span></span>
+<span><span class="co">#&gt;     WHEN purpose = 'domestic appliances' THEN -0.4099953714919932</span></span>
+<span><span class="co">#&gt;     WHEN purpose IN ('(other)', 'radio/television') THEN 0.08143240311235332</span></span>
+<span><span class="co">#&gt;     WHEN purpose IN ('others', 'education') THEN 0.2408502258723657</span></span>
+<span><span class="co">#&gt;     WHEN purpose = 'car (new)' THEN 0.35568662497055825</span></span>
+<span><span class="co">#&gt;     WHEN purpose = 'retraining' THEN 0.6052353082370653</span></span>
+<span><span class="co">#&gt;     ELSE 0.08143240311235332</span></span>
 <span><span class="co">#&gt; END AS purpose_woe</span></span>
 <span><span class="co">#&gt; FROM risk.applications;</span></span></code></pre></div>
 <p>Points worth knowing: the intervals reproduce
@@ -813,11 +849,11 @@ and every expression opens with an explicit <code>IS NULL</code> branch
 <span><span class="co">#&gt; -- age_woe</span></span>
 <span><span class="co">#&gt; CASE</span></span>
 <span><span class="co">#&gt;     WHEN age IS NULL THEN 0</span></span>
-<span><span class="co">#&gt;     WHEN age &lt;= 24 THEN 0.4808349100823084</span></span>
-<span><span class="co">#&gt;     WHEN age &gt; 24 AND age &lt;= 26 THEN 0.2833624113072646</span></span>
-<span><span class="co">#&gt;     WHEN age &gt; 26 AND age &lt;= 29 THEN 0.13116116160255956</span></span>
-<span><span class="co">#&gt;     WHEN age &gt; 29 AND age &lt;= 34 THEN 0.05061000088641792</span></span>
-<span><span class="co">#&gt;     WHEN age &gt; 34 THEN -0.3112125698619751</span></span>
+<span><span class="co">#&gt;     WHEN age &lt;= 24 THEN 0.47859874653559303</span></span>
+<span><span class="co">#&gt;     WHEN age &gt; 24 AND age &lt;= 26 THEN 0.28508280833021454</span></span>
+<span><span class="co">#&gt;     WHEN age &gt; 26 AND age &lt;= 29 THEN 0.13232250981775925</span></span>
+<span><span class="co">#&gt;     WHEN age &gt; 29 AND age &lt;= 34 THEN 0.05083611450461182</span></span>
+<span><span class="co">#&gt;     WHEN age &gt; 34 THEN -0.3127797937361944</span></span>
 <span><span class="co">#&gt;     ELSE 0</span></span>
 <span><span class="co">#&gt; END</span></span></code></pre></div>
 </div>
@@ -847,10 +883,68 @@ binning before it starts: missing values and extreme outliers.</p>
 <span><span class="co">#&gt;                                                                                                  preprocessed_stats</span></span>
 <span><span class="co">#&gt; 1 { min: -999.000000, Q1: 3042.732437, median: 4792.608602, mean: 4694.288173, Q3: 6517.601547, max: 11213.709465 }</span></span></code></pre></div>
 <p>The cleaned vector is in
-<code>prep$preprocess$feature_preprocessed</code> and goes straight into
-<code><a href="../reference/obwoe.html">obwoe()</a></code>. Missing values become a sentinel that the binner
-keeps as its own bin, so the information in “this field was blank” is
-preserved rather than imputed away.</p>
+<code>prep$preprocess$feature_preprocessed</code>, with the missing
+values replaced by the sentinel <code>num_miss_value</code>.
+<code><a href="../reference/obwoe.html">obwoe()</a></code> does not need that step: missing values always form
+a bin of their own, labeled <code>NA</code>, whatever its size, never
+merged and with its own WoE; <code><a href="../reference/obwoe_apply.html">obwoe_apply()</a></code> and
+<code><a href="../reference/obwoe_sql.html">obwoe_sql()</a></code> score missing values with that WoE. The
+sentinel, by contrast, is an ordinary value to the engines and falls in
+the lowest bin unless it is declared in
+<code>control.obwoe(special_values = )</code>. In the
+<code>credit_data</code> set of the <strong>modeldata</strong> package,
+<code>Income</code> is missing for 381 applicants, whose default rate is
+more than twice that of the rest:</p>
+<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/data.html" class="external-link">data</a></span><span class="op">(</span><span class="va">credit_data</span>, package <span class="op">=</span> <span class="st">"modeldata"</span><span class="op">)</span></span>
+<span><span class="va">credit_data</span><span class="op">$</span><span class="va">bad</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/integer.html" class="external-link">as.integer</a></span><span class="op">(</span><span class="va">credit_data</span><span class="op">$</span><span class="va">Status</span> <span class="op">==</span> <span class="st">"bad"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">fit_na</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/obwoe.html">obwoe</a></span><span class="op">(</span><span class="va">credit_data</span>, target <span class="op">=</span> <span class="st">"bad"</span>, feature <span class="op">=</span> <span class="st">"Income"</span><span class="op">)</span></span>
+<span><span class="va">inc</span> <span class="op">&lt;-</span> <span class="va">fit_na</span><span class="op">$</span><span class="va">results</span><span class="op">$</span><span class="va">Income</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>bin <span class="op">=</span> <span class="va">inc</span><span class="op">$</span><span class="va">bin</span>, count <span class="op">=</span> <span class="va">inc</span><span class="op">$</span><span class="va">count</span>, events <span class="op">=</span> <span class="va">inc</span><span class="op">$</span><span class="va">count_pos</span>,</span>
+<span>           woe <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">inc</span><span class="op">$</span><span class="va">woe</span>, <span class="fl">4</span><span class="op">)</span>, is_na_bin <span class="op">=</span> <span class="va">inc</span><span class="op">$</span><span class="va">is_na_bin</span><span class="op">)</span></span>
+<span><span class="co">#&gt;          bin count events     woe is_na_bin</span></span>
+<span><span class="co">#&gt; 1  (-Inf;68]   434    203  0.8062     FALSE</span></span>
+<span><span class="co">#&gt; 2    (68;86]   469    175  0.4175     FALSE</span></span>
+<span><span class="co">#&gt; 3   (86;103]   525    159  0.1032     FALSE</span></span>
+<span><span class="co">#&gt; 4  (103;138]   949    202 -0.3709     FALSE</span></span>
+<span><span class="co">#&gt; 5  (138;156]   441     88 -0.4498     FALSE</span></span>
+<span><span class="co">#&gt; 6 (156;+Inf]  1255    210 -0.6676     FALSE</span></span>
+<span><span class="co">#&gt; 7         NA   381    217  1.2144      TRUE</span></span>
+<span></span>
+<span><span class="fu"><a href="../reference/obwoe_apply.html">obwoe_apply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Income <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">NA</span>, <span class="fl">120</span><span class="op">)</span><span class="op">)</span>, <span class="va">fit_na</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   Income Income_bin Income_woe</span></span>
+<span><span class="co">#&gt; 1     NA         NA     1.2144</span></span>
+<span><span class="co">#&gt; 2    120  (103;138]    -0.3709</span></span></code></pre></div>
+<p>A numerical code with a meaning of its own, such as
+<code>Assets = 0</code> (no assets), can be declared a special value
+with <code>control.obwoe(special_values = )</code>. Rows holding the
+code are set aside like missing values, so the cut points come from the
+other rows, and the code gets a bin of its own, labeled
+<code>special:0</code>, placed before the <code>NA</code> bin and never
+merged. Scoring routes the code to that bin:</p>
+<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fit_sp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/obwoe.html">obwoe</a></span><span class="op">(</span><span class="va">credit_data</span>, target <span class="op">=</span> <span class="st">"bad"</span>, feature <span class="op">=</span> <span class="st">"Assets"</span>,</span>
+<span>                control <span class="op">=</span> <span class="fu"><a href="../reference/control.obwoe.html">control.obwoe</a></span><span class="op">(</span>special_values <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>Assets <span class="op">=</span> <span class="fl">0</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">ast</span> <span class="op">&lt;-</span> <span class="va">fit_sp</span><span class="op">$</span><span class="va">results</span><span class="op">$</span><span class="va">Assets</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>bin <span class="op">=</span> <span class="va">ast</span><span class="op">$</span><span class="va">bin</span>, count <span class="op">=</span> <span class="va">ast</span><span class="op">$</span><span class="va">count</span>, events <span class="op">=</span> <span class="va">ast</span><span class="op">$</span><span class="va">count_pos</span>,</span>
+<span>           woe <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">ast</span><span class="op">$</span><span class="va">woe</span>, <span class="fl">4</span><span class="op">)</span>, is_special_bin <span class="op">=</span> <span class="va">ast</span><span class="op">$</span><span class="va">is_special_bin</span><span class="op">)</span></span>
+<span><span class="co">#&gt;            bin count events     woe is_special_bin</span></span>
+<span><span class="co">#&gt; 1  (-Inf;2650]   308     94  0.1149          FALSE</span></span>
+<span><span class="co">#&gt; 2  (2650;3850]   484    117 -0.2056          FALSE</span></span>
+<span><span class="co">#&gt; 3  (3850;4600]   435     89 -0.4190          FALSE</span></span>
+<span><span class="co">#&gt; 4  (4600;7700]   701    132 -0.5235          FALSE</span></span>
+<span><span class="co">#&gt; 5  (7700;9900]   214     40 -0.5260          FALSE</span></span>
+<span><span class="co">#&gt; 6 (9900;17000]   402     72 -0.5824          FALSE</span></span>
+<span><span class="co">#&gt; 7 (17000;+Inf]   236     35 -0.8016          FALSE</span></span>
+<span><span class="co">#&gt; 8    special:0  1627    655  0.5402           TRUE</span></span>
+<span><span class="co">#&gt; 9           NA    47     20  0.6409          FALSE</span></span>
+<span></span>
+<span><span class="fu"><a href="../reference/obwoe_apply.html">obwoe_apply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>Assets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="cn">NA</span>, <span class="fl">3000</span><span class="op">)</span><span class="op">)</span>, <span class="va">fit_sp</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   Assets  Assets_bin Assets_woe</span></span>
+<span><span class="co">#&gt; 1      0   special:0     0.5402</span></span>
+<span><span class="co">#&gt; 2     NA          NA     0.6409</span></span>
+<span><span class="co">#&gt; 3   3000 (2650;3850]    -0.2056</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="where-to-go-next">Where to go next<a class="anchor" aria-label="anchor" href="#where-to-go-next"></a>
@@ -882,7 +976,7 @@ discretization of continuous-valued attributes for classification
 learning. <em>IJCAI</em>.</p>
 <p>Hofmann, H. (1994). <em>Statlog (German Credit Data)</em>. UCI
 Machine Learning Repository.</p>
-<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/sessionInfo.html" class="external-link">sessionInfo</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="co">#&gt; R version 4.6.2 (2026-10-29)</span></span>
 <span><span class="co">#&gt; Platform: x86_64-pc-linux-gnu</span></span>
@@ -904,27 +998,27 @@ Machine Learning Repository.</p>
 <span><span class="co">#&gt; [1] stats     graphics  grDevices utils     datasets  methods   base     </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; other attached packages:</span></span>
-<span><span class="co">#&gt; [1] OptimalBinningWoE_1.15.0</span></span>
+<span><span class="co">#&gt; [1] OptimalBinningWoE_1.16.0</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; loaded via a namespace (and not attached):</span></span>
-<span><span class="co">#&gt;  [1] future_1.82.0       sass_0.5.0          generics_0.1.4      class_7.3-24       </span></span>
-<span><span class="co">#&gt;  [5] lattice_0.23-1      DiceDesign_1.10     listenv_1.1.0       digest_0.6.39      </span></span>
-<span><span class="co">#&gt;  [9] magrittr_2.0.5      timechange_0.4.0    evaluate_1.0.5      grid_4.6.2         </span></span>
-<span><span class="co">#&gt; [13] RColorBrewer_1.1-3  fastmap_1.2.0       jsonlite_2.0.0      Matrix_1.7-6       </span></span>
-<span><span class="co">#&gt; [17] nnet_7.3-21         survival_3.8-12     purrr_1.2.2         scales_1.4.0       </span></span>
-<span><span class="co">#&gt; [21] codetools_0.2-20    textshaping_1.1.0   jquerylib_0.1.4     lava_1.11          </span></span>
-<span><span class="co">#&gt; [25] cli_3.6.6           rlang_1.3.0         hardhat_1.4.4       parallelly_1.50.0  </span></span>
-<span><span class="co">#&gt; [29] future.apply_1.21.0 splines_4.6.2       withr_3.0.3         cachem_1.1.0       </span></span>
-<span><span class="co">#&gt; [33] dials_1.4.5         yaml_2.3.12         prodlim_2026.03.11  otel_0.3.0         </span></span>
-<span><span class="co">#&gt; [37] parallel_4.6.2      tools_4.6.2         dplyr_1.2.1         recipes_1.4.0      </span></span>
-<span><span class="co">#&gt; [41] globals_0.20.0      vctrs_0.7.3         R6_2.6.1            rpart_4.1.27       </span></span>
-<span><span class="co">#&gt; [45] lubridate_1.9.5     lifecycle_1.0.5     fs_2.1.0            MASS_7.3-66        </span></span>
-<span><span class="co">#&gt; [49] ragg_1.5.2          pkgconfig_2.0.3     desc_1.4.3          pkgdown_2.2.1      </span></span>
-<span><span class="co">#&gt; [53] pillar_1.11.1       bslib_0.12.0        data.table_1.18.6.1 glue_1.8.1         </span></span>
-<span><span class="co">#&gt; [57] Rcpp_1.1.2          systemfonts_1.3.4   xfun_0.62           tibble_3.3.1       </span></span>
-<span><span class="co">#&gt; [61] tidyselect_1.2.1    knitr_1.52          farver_2.1.2        htmltools_0.5.9    </span></span>
-<span><span class="co">#&gt; [65] rmarkdown_2.32      ipred_0.9-16        timeDate_4052.112   gower_1.0.2        </span></span>
-<span><span class="co">#&gt; [69] compiler_4.6.2</span></span></code></pre></div>
+<span><span class="co">#&gt;  [1] xfun_0.63           bslib_0.12.0        recipes_1.4.0       lattice_0.23-1     </span></span>
+<span><span class="co">#&gt;  [5] vctrs_0.7.3         tools_4.6.2         generics_0.1.4      parallel_4.6.2     </span></span>
+<span><span class="co">#&gt;  [9] tibble_3.3.1        pkgconfig_2.0.3     Matrix_1.7-6        data.table_1.18.6.1</span></span>
+<span><span class="co">#&gt; [13] RColorBrewer_1.1-3  desc_1.4.3          lifecycle_1.0.5     compiler_4.6.2     </span></span>
+<span><span class="co">#&gt; [17] farver_2.1.2        textshaping_1.1.0   codetools_0.2-20    DiceDesign_1.10    </span></span>
+<span><span class="co">#&gt; [21] htmltools_0.5.9     class_7.3-24        sass_0.5.0          yaml_2.3.12        </span></span>
+<span><span class="co">#&gt; [25] prodlim_2026.03.11  pillar_1.11.1       pkgdown_2.2.1       jquerylib_0.1.4    </span></span>
+<span><span class="co">#&gt; [29] MASS_7.3-66         cachem_1.1.0        gower_1.0.2         rpart_4.1.27       </span></span>
+<span><span class="co">#&gt; [33] parallelly_1.50.0   lava_1.11           dials_1.4.5         tidyselect_1.2.1   </span></span>
+<span><span class="co">#&gt; [37] digest_0.6.39       future_1.83.0       dplyr_1.2.1         purrr_1.2.2        </span></span>
+<span><span class="co">#&gt; [41] listenv_1.1.0       splines_4.6.2       fastmap_1.2.0       grid_4.6.2         </span></span>
+<span><span class="co">#&gt; [45] cli_3.6.6           magrittr_2.0.5      utf8_1.2.6          survival_3.8-12    </span></span>
+<span><span class="co">#&gt; [49] future.apply_1.21.0 withr_3.0.3         scales_1.4.0        lubridate_1.9.5    </span></span>
+<span><span class="co">#&gt; [53] timechange_0.4.0    rmarkdown_2.32      globals_0.20.0      otel_0.3.0         </span></span>
+<span><span class="co">#&gt; [57] nnet_7.3-21         timeDate_4052.112   ragg_1.5.2          evaluate_1.0.5     </span></span>
+<span><span class="co">#&gt; [61] knitr_1.52          hardhat_1.4.4       rlang_1.3.0         Rcpp_1.1.2         </span></span>
+<span><span class="co">#&gt; [65] glue_1.8.1          modeldata_1.6.0     ipred_0.9-16        jsonlite_2.0.0     </span></span>
+<span><span class="co">#&gt; [69] R6_2.6.1            systemfonts_1.3.5   fs_2.1.0</span></span></code></pre></div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

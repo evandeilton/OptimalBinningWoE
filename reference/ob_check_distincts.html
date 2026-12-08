@@ -11,7 +11,7 @@ binning algorithms to determine if the feature has sufficient variability."><met
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -24,7 +24,7 @@ binning algorithms to determine if the feature has sufficient variability."><met
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -43,7 +43,7 @@ binning algorithms to determine if the feature has sufficient variability."><met
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Check Distinct Length</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/ob_check_distincts.R" class="external-link"><code>R/ob_check_distincts.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/ob_check_distincts.R" class="external-link"><code>R/ob_check_distincts.R</code></a></small>
       <div class="d-none name"><code>ob_check_distincts.Rd</code></div>
     </div>
 
@@ -69,9 +69,8 @@ Accepts any R vector type that can be compared for equality.</p></dd>
 
 <dt id="arg-target">target<a class="anchor" aria-label="anchor" href="#arg-target"></a></dt>
 <dd><p>Integer vector of binary target values (0/1). Must have the same
-length as <code>x</code>. While not used in the distinct count calculation, it is
-required for interface consistency and may be used for future extensions
-(e.g., counting distinct values per class).</p></dd>
+length as <code>x</code>. It is not used in the distinct count and is required
+for interface consistency.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -91,9 +90,8 @@ required for interface consistency and may be used for future extensions
 <li><p>Decide between binning strategies (continuous vs categorical).</p></li>
 </ul><p><strong>Handling of Missing Values</strong>:
 <code>NA</code>, <code>NaN</code>, and <code>Inf</code> values are excluded from the count.
-To include missing values as a distinct category, preprocess <code>x</code> by
-converting missings to a placeholder (e.g., <code>"-999"</code> for numeric,
-<code>"Missing"</code> for character).</p>
+<code><a href="obwoe.html">obwoe</a></code> gives missing values a bin of their own, so they need
+no placeholder value.</p>
     </div>
 
     <div class="section level2">

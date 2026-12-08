@@ -19,9 +19,13 @@ the nearest double to the candidate – on every platform. Candidates outside
 those bounds are not judged, they simply lose to the fallback.
 as.numeric() still has to agree before a candidate is accepted. It is
 not trusted to decide, but a literal R itself reads back as a different
-double would be a poor thing to write into an audit artifact, and on x86_64
+double would be a poor thing to write into a deployed artifact, and on x86_64
 its 80-bit division rounded down to 64 bits disagrees with the correctly
-rounded one about twice in every hundred thousand values."><meta property="og:description" content="Renders a double as a plain decimal string that any conforming reader parses
+rounded one about twice in every hundred thousand values.
+For a dialect with double_exponent (DuckDB) the literal gets the
+suffix e0: DuckDB reads a plain decimal as DECIMAL and converts it
+to the nearest DOUBLE only approximately, but reads a literal with an
+exponent as DOUBLE, correctly rounded."><meta property="og:description" content="Renders a double as a plain decimal string that any conforming reader parses
 back to the identical binary value. Cut points and WoE values must survive
 the round trip exactly, otherwise an observation sitting on a boundary could
 fall into the wrong bin.
@@ -41,9 +45,13 @@ the nearest double to the candidate – on every platform. Candidates outside
 those bounds are not judged, they simply lose to the fallback.
 as.numeric() still has to agree before a candidate is accepted. It is
 not trusted to decide, but a literal R itself reads back as a different
-double would be a poor thing to write into an audit artifact, and on x86_64
+double would be a poor thing to write into a deployed artifact, and on x86_64
 its 80-bit division rounded down to 64 bits disagrees with the correctly
-rounded one about twice in every hundred thousand values."><meta property="og:image" content="https://evandeilton.github.io/OptimalBinningWoE/logo.png"></head><body>
+rounded one about twice in every hundred thousand values.
+For a dialect with double_exponent (DuckDB) the literal gets the
+suffix e0: DuckDB reads a plain decimal as DECIMAL and converts it
+to the nearest DOUBLE only approximately, but reads a literal with an
+exponent as DOUBLE, correctly rounded."><meta property="og:image" content="https://evandeilton.github.io/OptimalBinningWoE/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -51,7 +59,7 @@ rounded one about twice in every hundred thousand values."><meta property="og:im
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -64,7 +72,7 @@ rounded one about twice in every hundred thousand values."><meta property="og:im
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -83,7 +91,7 @@ rounded one about twice in every hundred thousand values."><meta property="og:im
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Internal: SQL Numeric Literal That Survives the Round Trip</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obwoe_sql.R" class="external-link"><code>R/obwoe_sql.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obwoe_sql.R" class="external-link"><code>R/obwoe_sql.R</code></a></small>
       <div class="d-none name"><code>dot-ob_sql_num.Rd</code></div>
     </div>
 
@@ -108,14 +116,18 @@ the nearest double to the candidate – on every platform. Candidates outside
 those bounds are not judged, they simply lose to the fallback.</p>
 <p><code><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric()</a></code> still has to agree before a candidate is accepted. It is
 not trusted to decide, but a literal R itself reads back as a different
-double would be a poor thing to write into an audit artifact, and on x86_64
+double would be a poor thing to write into a deployed artifact, and on x86_64
 its 80-bit division rounded down to 64 bits disagrees with the correctly
 rounded one about twice in every hundred thousand values.</p>
+<p>For a dialect with <code>double_exponent</code> (DuckDB) the literal gets the
+suffix <code>e0</code>: DuckDB reads a plain decimal as DECIMAL and converts it
+to the nearest DOUBLE only approximately, but reads a literal with an
+exponent as DOUBLE, correctly rounded.</p>
     </div>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.ob_sql_num</span><span class="op">(</span><span class="va">x</span>, digits <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.ob_sql_num</span><span class="op">(</span><span class="va">x</span>, digits <span class="op">=</span> <span class="cn">NULL</span>, d <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -129,6 +141,10 @@ rounded one about twice in every hundred thousand values.</p>
 <dt id="arg-digits">digits<a class="anchor" aria-label="anchor" href="#arg-digits"></a></dt>
 <dd><p>Optional integer. When supplied, values are written with that
 many decimal places instead of at full precision.</p></dd>
+
+
+<dt id="arg-d">d<a class="anchor" aria-label="anchor" href="#arg-d"></a></dt>
+<dd><p>Optional dialect list from <code><a href="dot-ob_sql_dialect.html">.ob_sql_dialect</a></code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

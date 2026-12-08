@@ -9,7 +9,7 @@ of observations per bin) in step_obwoe."><meta property="og:image" content="http
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -22,7 +22,7 @@ of observations per bin) in step_obwoe."><meta property="og:image" content="http
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -41,7 +41,7 @@ of observations per bin) in step_obwoe."><meta property="og:image" content="http
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Bin Cutoff Parameter</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/step_obwoe.R" class="external-link"><code>R/step_obwoe.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/step_obwoe.R" class="external-link"><code>R/step_obwoe.R</code></a></small>
       <div class="d-none name"><code>obwoe_bin_cutoff.Rd</code></div>
     </div>
 
@@ -76,8 +76,10 @@ values for the parameter. Default is <code>c(0.01, 0.10)</code>.</p></dd>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The bin cutoff specifies the minimum proportion of observations that each
-bin must contain. Bins with fewer observations are merged with adjacent
-bins. This serves as a regularization mechanism:</p>
+bin should contain. Engines aim for it in their own ways;
+<code><a href="obwoe.html">obwoe</a></code> reports bins below it and merges them when
+<code>enforce_constraints = TRUE</code>. This serves as a regularization
+mechanism:</p>
 <ul><li><p>Lower values (e.g., 0.01) allow smaller bins, capturing subtle
     patterns but risking unstable WoE estimates.</p></li>
 <li><p>Higher values (e.g., 0.10) enforce larger bins, producing more

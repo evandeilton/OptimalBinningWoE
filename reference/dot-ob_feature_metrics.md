@@ -6,7 +6,7 @@ single entry of `obj$results`.
 ## Usage
 
 ``` r
-.ob_feature_metrics(res, feature, bin_separator = "%;%")
+.ob_feature_metrics(res, feature, bin_separator = "%;%", summary_iv = NULL)
 ```
 
 ## Arguments
@@ -22,6 +22,11 @@ single entry of `obj$results`.
 - bin_separator:
 
   Separator used inside merged categorical bin labels.
+
+- summary_iv:
+
+  The feature's `total_iv` in the model summary, used for results that
+  store no total (see `.ob_reported_bins()`).
 
 ## Value
 

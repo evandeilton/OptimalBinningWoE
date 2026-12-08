@@ -1,10 +1,12 @@
-# Optimal Binning for Categorical Variables using Sketch-based Algorithm
+# Count-Min Sketch Pre-binning with Greedy Merging for Categorical Variables (sketch)
 
-This function performs optimal binning for categorical variables using a
-Sketch-based algorithm designed for large-scale data processing. It
-employs probabilistic data structures (Count-Min Sketch) to efficiently
-estimate category frequencies and event rates, enabling near real-time
-binning on massive datasets.
+This function bins categorical variables in two stages: a Count-Min
+Sketch, a table of approximate category frequencies built in one pass
+over the in-memory data, decides which categories are heavy hitters (the
+others are pooled), and the resulting bins are merged greedily by
+Information Value loss. The search is not exact. Exact per-category
+counts are kept for every level, so the sketch does not reduce memory
+use, and the data are not processed as a stream.
 
 ## Usage
 
@@ -29,8 +31,8 @@ ob_categorical_sketch(
 - feature:
 
   A character vector or factor representing the categorical predictor
-  variable. Missing values (NA) will be converted to the string "NA" and
-  treated as a separate category.
+  variable. Missing values (`NA` and the level `"NA"`) get a bin of
+  their own (see "Missing values").
 
 - target:
 
@@ -138,8 +140,8 @@ A list containing the results of the optimal binning procedure:
 
 The Sketch-based algorithm follows these steps:
 
-1.  **Frequency Estimation**: Uses Count-Min Sketch to approximate the
-    frequency of each category in a single data pass.
+1.  **Frequency Estimation**: Uses a Count-Min Sketch to estimate the
+    frequency of each category.
 
 2.  **Heavy Hitter Detection**: Identifies frequently occurring
     categories (above a threshold defined by `bin_cutoff`) using sketch
@@ -154,11 +156,10 @@ The Sketch-based algorithm follows these steps:
 4.  **Rare bins**: a bin holding less than `bin_cutoff` of the
     observations joins the bin with the closest shrunk event rate
     \\(n\_{pos} + m r_0)/(n + m)\\ (posterior mean under a beta prior
-    centred on the overall rate \\r_0\\, \\m = 20\\; Gelman et al.,
-    2013, ch. 5). Only the share of observations counts: up to version
-    1.14.1 each bin also had to hold `bin_cutoff` of the *events*, an
-    undocumented rule that merged large low-risk categories and every
-    pure category.
+    centered on the overall rate \\r_0\\, \\m = 20\\; Gelman et al.,
+    2013, ch. 5). Only the share of observations counts, so large
+    low-risk categories and pure categories are not merged for holding
+    few events.
 
 5.  **Optimization**: bins are sorted by WoE and, while there are more
     than `max_bins`, the adjacent pair with the smallest IV loss is
@@ -171,18 +172,9 @@ The Sketch-based algorithm follows these steps:
 6.  **Monotonicity Enforcement**: Ensures the final binning has
     monotonic Weight of Evidence (WoE).
 
-Key advantages of this approach:
-
-- **Memory Efficiency**: Uses sub-linear space complexity, independent
-  of dataset size.
-
-- **Speed**: Single-pass algorithm with constant-time updates.
-
-- **Scalability**: Suitable for streaming data or datasets too large to
-  fit in memory.
-
-- **Approximation**: Trades perfect accuracy for significant gains in
-  speed and memory usage.
+Only the heavy-hitter decision is approximate (a Count-Min estimate
+never falls below the true count, so it can only promote extra
+categories); the bin statistics are exact.
 
 Mathematical concepts:
 
@@ -219,11 +211,34 @@ on the platform.
   `sketch_depth`. Increase these parameters for higher precision at the
   cost of memory/computation.
 
-- This algorithm is particularly beneficial when dealing with
-  high-cardinality categorical features or streaming data scenarios.
+- The sketch pools rare levels of high-cardinality features; all data
+  are held in memory, and data streams are not supported.
 
 - For small to medium datasets, deterministic algorithms like SBLP or
   MOB may provide more accurate results.
+
+## Missing values
+
+Missing values of `feature` (`NA`, and the level `"NA"`, with a warning
+of class `"obwoe_literal_na"`) always get a bin of their own, whatever
+their number, labeled `"NA"`, placed last and flagged by `is_na_bin`; it
+is never merged with another bin. The engine groups the levels of the
+other rows, so the other bins are those of the non-missing rows. With
+that bin present, `woe`, `iv` and `total_iv` of every bin are computed
+over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. An engine that reports no
+`total_iv` (`ob_categorical_fetb`) gains one, and its `total_iv_engine`
+is the sum of `iv_engine`. The engine's scalar summaries, such as
+`total_divergence`, `total_iv_corrected` and `log_score`, describe the
+non-missing rows only, while `total_iv` covers all rows. Without missing
+values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error, as
+is a single non-missing level for `ob_categorical_cm`,
+`ob_categorical_dmiv` and `ob_categorical_ivb`, which need two.
 
 ## References
 
@@ -231,7 +246,7 @@ Cormode, G., & Muthukrishnan, S. (2005). An improved data stream
 summary: the count-min sketch and its applications. Journal of
 Algorithms, 55(1), 58-75.
 
-Lin, J., & Keogh, E., Wei, L., & Lonardi, S. (2007). Experiencing SAX: a
+Lin, J., Keogh, E., Wei, L., & Lonardi, S. (2007). Experiencing SAX: a
 novel symbolic representation of time series. Data Mining and Knowledge
 Discovery, 15(2), 107-144.
 

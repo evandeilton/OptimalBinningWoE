@@ -54,9 +54,10 @@ control.obwoe_scorecard(
 
 - na_woe:
 
-  Numeric. WoE given to a value that falls in no fitted bin — an unseen
-  category, or a missing value where the binner built no missing bin.
-  Default `0`, which is the population-average contribution.
+  Numeric. WoE given to a value that falls in no fitted bin: a category
+  in no bin of a feature without a bin of pooled rare levels, or a
+  missing value of a feature without a missing-value bin. Default `0`,
+  which is the population-average contribution.
 
 - drop_negative:
 

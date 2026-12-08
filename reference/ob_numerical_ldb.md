@@ -26,11 +26,10 @@ ob_numerical_ldb(
 
 - feature:
 
-  Numeric vector of feature values to be binned. Missing values (NA)
-  Missing values (`NA`/`NaN`) are excluded from the fit silently, so the
-  bin counts sum to the number of non-missing rows. Infinite values are
-  legitimate extremes: they never become cutpoints and are counted in
-  the first (`-Inf`) or last (`+Inf`) bin.
+  A numeric vector representing the continuous predictor variable.
+  Missing values (`NA`/`NaN`) get a bin of their own (see "Missing
+  values"); `-Inf` and `+Inf` fall in the first and last bin and never
+  become a cutpoint.
 
 - target:
 
@@ -69,7 +68,7 @@ ob_numerical_ldb(
 - convergence_threshold:
 
   Convergence threshold for iterative optimization (default: 1e-6).
-  Currently used for future extensions.
+  Accepted for interface compatibility and not used.
 
 - max_iterations:
 
@@ -130,8 +129,7 @@ A list containing:
   the reported direction when one is fixed), checked on the reported WoE
   and on the reference WoE `log((count_pos + 0.5) / (count_neg + 0.5))`.
   When monotonicity was requested and this is FALSE (the merges stop at
-  `min_bins`), a warning is raised. Up to version 1.14.1 nothing
-  signalled it.
+  `min_bins`), a warning is raised.
 
 - iterations:
 
@@ -197,8 +195,7 @@ and \\K\\ is the total number of bins. The Information Value for bin
 \$\$\text{IV}\_i = \left(\text{DistGood}\_i - \text{DistBad}\_i\right)
 \times \text{WoE}\_i \ge 0\$\$
 
-(the same smoothed distributions as the WoE; up to version 1.14.1 the
-unsmoothed distributions were used here, which could make a bin's IV
+(the same smoothed distributions as the WoE, so no bin's IV is
 negative).
 
 Total IV aggregates discriminatory power: \\\text{IV}\_{\text{total}} =
@@ -266,6 +263,28 @@ Two merging criteria are applied sequentially:
   case.
 
 For large datasets the initial sort, \\O(n \log n)\\, dominates runtime.
+
+## Missing values
+
+Missing values of `feature` (`NA` and `NaN`) always get a bin of their
+own, whatever their number, labeled `"NA"`, placed last and flagged by
+`is_na_bin`; it is never merged with another bin. The engine bins the
+other rows, so `cutpoints` and the other bins are those of the
+non-missing rows. With that bin present, `woe`, `iv` and `total_iv` of
+every bin are computed over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. The engines that report no
+`total_iv` (`ob_numerical_fast_mdlp`, `ob_numerical_fetb`,
+`ob_numerical_jedi` and `ob_numerical_jedi_mwoe`) gain one, and their
+`total_iv_engine` is the sum of `iv_engine`. The engine's scalar
+summaries, such as `gini`, `ks`, `monotonic`, `total_divergence` and
+`total_iv_corrected`, describe the non-missing rows only, while
+`total_iv` covers all rows. Without missing values the output is the
+engine's. A feature whose values are all missing, or whose non-missing
+rows lack a target class, is an error.
 
 ## References
 

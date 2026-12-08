@@ -43,9 +43,18 @@ ob_apply_woe_num(
 
 - missing_values:
 
-  Numeric vector of values to be treated as missing (default:
-  `c(-999)`). These values are assigned the WoE of the special missing
-  bin if it exists in `obresults`, or `NA` otherwise.
+  Numeric vector of codes treated as missing (default: `c(-999)`).
+  `NA`/`NaN` inputs and inputs equal to a code are scored with the
+  missing-value bin when `obresults` has one, or as `"Special"` with WoE
+  `NA` otherwise. The `ob_numerical_*` functions fitted on data with
+  missing values place that bin last, labeled `"NA"` and flagged by
+  `is_na_bin`; it holds the `NA`/`NaN` training rows only, because the
+  engine bins a code such as `-999` as an ordinary value, often in an
+  interval of its own such as `(-Inf;-999]`. With the default, an input
+  of `-999` therefore receives the WoE of the `"NA"` bin (or `NA` for a
+  fit without that bin), not the WoE of its interval. Pass
+  `missing_values = numeric(0)` to score every non-missing value by its
+  interval and only `NA`/`NaN` with the `"NA"` bin.
 
 ## Value
 
@@ -79,11 +88,10 @@ c_k\\, values are assigned as:
 **Handling of Edge Cases**:
 
 - `obresults$woe` and `obresults$id` may carry `length(cutpoints) + 2`
-  entries when the fit has a dedicated missing-value bin (e.g.
-  [`ob_numerical_udt`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_udt.md)
-  on data with `NA`): that bin is the one labelled `"NA"` or `"Missing"`
-  in `obresults$bin` (the last one when no label says so), and missing
-  values are scored with it.
+  entries when the fit has a dedicated missing-value bin (the
+  `ob_numerical_*` functions on data with `NA`): that bin is the one
+  labeled `"NA"` or `"Missing"` in `obresults$bin` (the last one when no
+  label says so), and missing values are scored with it.
 
 - With no cut points at all (a single bin) every non-missing value gets
   the WoE of that bin.

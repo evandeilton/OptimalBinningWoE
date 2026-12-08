@@ -29,12 +29,9 @@ ob_categorical_orbe(
 
 - feature:
 
-  A character vector or factor of categories. Missing values form a
-  category of their own, labeled `"NA"`. It is fitted apart from a
-  category named `"NA"`, but both carry the label `"NA"`, so applying
-  the bins scores missing rows with the WoE of the first bin labeled
-  `"NA"`; a warning is issued when both occur. Recode a category named
-  `"NA"` before fitting.
+  A character vector or factor representing the categorical predictor
+  variable. Missing values (`NA` and the level `"NA"`) get a bin of
+  their own (see "Missing values").
 
 - target:
 
@@ -212,17 +209,17 @@ and the following:
 \\n_i\\ rows and \\e_i\\ events, write \\A_i = a + e_i\\ and \\B_i = b +
 n_i - e_i\\.
 
-**Prior over groupings.** Let \\u\\ be the number of categories,
-including the missing-value category, and \\M_k = \sum\_{j=1}^{k} S(u,
-j)\\ the number of groupings of the categories into at most \\k\\
-groups, where \\S(u, j)\\ is the Stirling number of the second kind.
-With `partition_prior = "bins"` a grouping into \\k\\ groups has prior
-weight proportional to \\1 / M_k\\. The count is over all groupings of
-the categories, not only those contiguous in the order of the observed
-rates and not only those of the atoms pooled above `max_n_prebins`,
-because both the order and the pooling are chosen from the data. With
-\\u\\ categories the second group costs \\(u - 1)\log 2\\, so a feature
-with many categories needs stronger evidence before it is split. With
+**Prior over groupings.** Let \\u\\ be the number of categories of the
+non-missing rows, and \\M_k = \sum\_{j=1}^{k} S(u, j)\\ the number of
+groupings of the categories into at most \\k\\ groups, where \\S(u, j)\\
+is the Stirling number of the second kind. With
+`partition_prior = "bins"` a grouping into \\k\\ groups has prior weight
+proportional to \\1 / M_k\\. The count is over all groupings of the
+categories, not only those contiguous in the order of the observed rates
+and not only those of the atoms pooled above `max_n_prebins`, because
+both the order and the pooling are chosen from the data. With \\u\\
+categories the second group costs \\(u - 1)\log 2\\, so a feature with
+many categories needs stronger evidence before it is split. With
 `"uniform"` every grouping has the same weight.
 
 **Criterion.** A grouping is scored by \\\sum_i f(n_i, e_i)\\ minus
@@ -291,6 +288,29 @@ score is within the tolerance.
 \$\$\mathrm{WoE}\_i = \psi(A_i) - \psi(B_i) - \log\frac{\pi_0}{1 -
 \pi_0},\$\$ with posterior variance \\\psi'(A_i) + \psi'(B_i)\\. The
 credible intervals are conditional on the selected bins.
+
+## Missing values
+
+Missing values of `feature` (`NA`, and the level `"NA"`, with a warning
+of class `"obwoe_literal_na"`) always get a bin of their own, whatever
+their number, labeled `"NA"`, placed last and flagged by `is_na_bin`; it
+is never merged with another bin. The engine groups the levels of the
+other rows, so the other bins are those of the non-missing rows. With
+that bin present, `woe`, `iv` and `total_iv` of every bin are computed
+over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. An engine that reports no
+`total_iv` (`ob_categorical_fetb`) gains one, and its `total_iv_engine`
+is the sum of `iv_engine`. The engine's scalar summaries, such as
+`total_divergence`, `total_iv_corrected` and `log_score`, describe the
+non-missing rows only, while `total_iv` covers all rows. Without missing
+values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error, as
+is a single non-missing level for `ob_categorical_cm`,
+`ob_categorical_dmiv` and `ob_categorical_ivb`, which need two.
 
 ## References
 

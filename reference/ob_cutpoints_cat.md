@@ -78,12 +78,10 @@ e.g. `"A+B"`), but `result$woebin` is built so it can be handed straight
 back to
 [`ob_apply_woe_cat`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_apply_woe_cat.md)
 with its defaults – `ob_apply_woe_cat(result$woebin, new_feature)` – and
-get the same WoE this function itself assigned. Before 1.13.1 the
-emitted `bin` labels echoed the "+"-joined input verbatim and carried no
-`id` column, so a round trip through
+get the same WoE this function itself assigned: the emitted `bin` labels
+join categories with
 [`ob_apply_woe_cat`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_apply_woe_cat.md)'s
-default `bin_separator = "%;%"` matched no category and silently fell
-back to a `"Special"`/`NA` bin for every observation.
+default `bin_separator = "%;%"`, and an `id` column is included.
 
 ## Note
 
@@ -93,8 +91,7 @@ back to a `"Special"`/`NA` bin for every observation.
 
 - Every unique category in `feature` must be included in exactly one bin
   definition in `cutpoints`. A category of `feature` that no bin lists,
-  or a category listed in two bins, is an error (unlisted categories
-  used to be counted silently in the first bin). `NA` values of
+  or a category listed in two bins, is an error. `NA` values of
   `feature` are matched as the category `"NA"`, the token the
   `ob_categorical_*()` wrappers use for missing values.
 

@@ -1,11 +1,12 @@
-# Optimal Binning for Categorical Variables with Multinomial Target using JEDI-MWoE
+# Greedy Multiclass Merging for Categorical Variables (named jedi_mwoe)
 
 Performs supervised discretization of categorical variables for
-multinomial classification problems using the Joint Entropy-Driven
-Information Maximization with Multinomial Weight of Evidence (JEDI-MWoE)
-algorithm. This advanced method extends traditional binning to handle
-multi-class targets through specialized information-theoretic measures
-and intelligent optimization strategies.
+multinomial classification problems by greedy merging that alternates
+between the pair with the smallest Jensen-Shannon divergence and the
+adjacent pair whose fusion loses the least one-vs-rest Information Value
+summed over classes. Despite the name (Joint Entropy-Driven Information
+maximization), no joint entropy objective is optimized and the search is
+not exact.
 
 ## Usage
 
@@ -28,8 +29,8 @@ ob_categorical_jedi_mwoe(
 - feature:
 
   A character vector or factor representing the categorical predictor
-  variable to be binned. Missing values are automatically converted to
-  the special category `"NA"`.
+  variable. Missing values (`NA` and the level `"NA"`) get a bin of
+  their own (see "Missing values").
 
 - target:
 
@@ -133,11 +134,10 @@ components:
 
 ## Details
 
-The JEDI-MWoE (Joint Entropy-Driven Information Maximization with
-Multinomial Weight of Evidence) algorithm extends traditional optimal
-binning to handle multinomial classification problems by computing
-class-specific information measures and optimizing joint information
-content across all target classes.
+The JEDI-MWoE algorithm extends greedy binning to multinomial targets by
+computing class-specific (one-vs-rest) Weight of Evidence and
+Information Value and summing the per-class IV losses when it scores a
+merge.
 
 **Algorithm Workflow:**
 
@@ -251,7 +251,8 @@ where \\C\\ is the number of classes and \\\alpha = 0.5\\.
 
 - **Multinomial extension**: Generalizes WoE/IV to multi-class problems
 
-- **Joint optimization**: Simultaneously optimizes across all classes
+- **Summed criterion**: per-class IV losses are summed in each greedy
+  merge
 
 - **Alternating strategies**: Balances global similarity and local
   preservation
@@ -277,6 +278,29 @@ ascending count, then by category name (byte-wise), and equal counts by
 name, so the fitted bins do not depend on the row order of the data or
 on the platform.
 
+## Missing values
+
+Missing values of `feature` (`NA`, and the level `"NA"`, with a warning
+of class `"obwoe_literal_na"`) always get a bin of their own, whatever
+their number, labeled `"NA"`, placed last and flagged by `is_na_bin`; it
+is never merged with another bin. The engine groups the levels of the
+other rows, so the other bins are those of the non-missing rows. With
+that bin present, `woe`, `iv` and `total_iv` of every bin are computed
+over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. An engine that reports no
+`total_iv` (`ob_categorical_fetb`) gains one, and its `total_iv_engine`
+is the sum of `iv_engine`. The engine's scalar summaries, such as
+`total_divergence`, `total_iv_corrected` and `log_score`, describe the
+non-missing rows only, while `total_iv` covers all rows. Without missing
+values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error, as
+is a single non-missing level for `ob_categorical_cm`,
+`ob_categorical_dmiv` and `ob_categorical_ivb`, which need two.
+
 ## References
 
 Siddiqi, N. (2006). *Credit Risk Scorecards: Developing and Implementing
@@ -291,9 +315,8 @@ Cover, T. M., & Thomas, J. A. (2006). *Elements of Information Theory*
 [doi:10.1002/047174882X](https://doi.org/10.1002/047174882X)
 
 Navas-Palencia, G. (2020). Optimal binning: mathematical programming
-formulation and solution approach. *Expert Systems with Applications*,
-158, 113508.
-[doi:10.1016/j.eswa.2020.113508](https://doi.org/10.1016/j.eswa.2020.113508)
+formulation. *arXiv preprint* arXiv:2001.08025.
+[doi:10.48550/arXiv.2001.08025](https://doi.org/10.48550/arXiv.2001.08025)
 
 Good, I. J. (1965). *The Estimation of Probabilities: An Essay on Modern
 Bayesian Methods*. MIT Press.
@@ -586,12 +609,12 @@ if (length(missing_bin_idx) > 0) {
 }
 #> 
 #> Missing value handling:
-#> Missing value bin: NA%;%Standard%;%Economy%;%Premium 
-#> Missing value count: 1129 
-#> Class distribution in missing bin: 510 329 290 
-#>   Class 0 rate: 0.452
-#>   Class 1 rate: 0.291
-#>   Class 2 rate: 0.257
+#> Missing value bin: NA 
+#> Missing value count: 75 
+#> Class distribution in missing bin: 28 30 17 
+#>   Class 0 rate: 0.373
+#>   Class 1 rate: 0.400
+#>   Class 2 rate: 0.227
 
 # Example 6: Convergence behavior
 set.seed(555)

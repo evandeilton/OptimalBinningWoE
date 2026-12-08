@@ -21,7 +21,7 @@ override the automatic verdict at will."><meta property="og:image" content="http
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -34,7 +34,7 @@ override the automatic verdict at will."><meta property="og:image" content="http
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -53,7 +53,7 @@ override the automatic verdict at will."><meta property="og:image" content="http
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Automated Variable Selection for Weight of Evidence Scorecards</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obwoe_select.R" class="external-link"><code>R/obwoe_select.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obwoe_select.R" class="external-link"><code>R/obwoe_select.R</code></a></small>
       <div class="d-none name"><code>obwoe_select.Rd</code></div>
     </div>
 
@@ -84,7 +84,11 @@ override the automatic verdict at will.</p>
 <span>  top_n <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  sort_by <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"iv"</span>, <span class="st">"ks"</span>, <span class="st">"gini"</span>, <span class="st">"auc"</span>, <span class="st">"feature"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
 <span>  decreasing <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  bin_separator <span class="op">=</span> <span class="st">"%;%"</span></span>
+<span>  bin_separator <span class="op">=</span> <span class="st">"%;%"</span>,</span>
+<span>  data <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  iv_folds <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  iv_use <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"in_sample"</span>, <span class="st">"oof"</span><span class="op">)</span>,</span>
+<span>  seed <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -104,7 +108,7 @@ unsupported rather than silently mis-scored.</p></dd>
     and the selection verdict (default).</p></dd>
 
   <dt><code>"full"</code></dt>
-<dd><p>One row per feature <em>and</em> optimised bin,
+<dd><p>One row per feature <em>and</em> optimized bin,
     carrying the complete gains table of every variable alongside the
     feature-level verdict.</p></dd>
 
@@ -114,13 +118,14 @@ unsupported rather than silently mis-scored.</p></dd>
 
 <dt id="arg-iv-min">iv_min<a class="anchor" aria-label="anchor" href="#arg-iv-min"></a></dt>
 <dd><p>Numeric. Minimum admissible total Information Value
-(inclusive). Default <code>0.02</code>, the <em>Unpredictive</em>/<em>Weak</em>
-boundary.</p></dd>
+(inclusive), in-sample or out-of-fold as chosen by <code>iv_use</code>.
+Default <code>0.02</code>, the <em>Unpredictive</em>/<em>Weak</em> boundary. A
+missing IV fails this rule.</p></dd>
 
 
 <dt id="arg-iv-max">iv_max<a class="anchor" aria-label="anchor" href="#arg-iv-max"></a></dt>
 <dd><p>Numeric. Exclusive upper bound on the total Information
-Value. Default <code>0.50</code>, the <em>Suspicious</em> threshold: variables at
+Value chosen by <code>iv_use</code>. Default <code>0.50</code>, the <em>Suspicious</em> threshold: variables at
 or above it are rejected because such strength usually signals target
 leakage rather than genuine signal. Use <code>Inf</code> to disable.</p></dd>
 
@@ -161,15 +166,21 @@ selected. Default <code>2</code>.</p></dd>
 
 
 <dt id="arg-min-bin-pct">min_bin_pct<a class="anchor" aria-label="anchor" href="#arg-min-bin-pct"></a></dt>
-<dd><p>Numeric in \([0, 1)\). Minimum population share of the
-smallest bin. Default <code>0</code> (no constraint); <code>0.05</code> is the usual
+<dd><p>Numeric in \([0, 1)\). Minimum share of the smallest
+bin, the missing-value and special-value bins left out, among the rows
+that are neither missing nor special (the <code>min_bin_pct</code> column of
+the result). Default <code>0</code> (no constraint); <code>0.05</code> is the usual
 scorecard convention.</p></dd>
 
 
 <dt id="arg-allow-degenerate">allow_degenerate<a class="anchor" aria-label="anchor" href="#arg-allow-degenerate"></a></dt>
 <dd><p>Logical. If <code>FALSE</code> (default), features with a
-bin containing no events or no non-events are rejected, since their WoE
-is not finite and the bin cannot be scored reliably out of sample.</p></dd>
+degenerate bin, one holding no events or no non-events, are rejected:
+its WoE rests on the smoothing constant (<code>woe_smoothing</code> of
+<code><a href="control.obwoe.html">control.obwoe</a></code>) rather than on observed rows of both
+classes, and is undefined when that constant is <code>0</code>. Only the bins
+of the engine's partition are checked; the missing-value and
+special-value bins hold whatever rows carry those values and are exempt.</p></dd>
 
 
 <dt id="arg-top-n">top_n<a class="anchor" aria-label="anchor" href="#arg-top-n"></a></dt>
@@ -199,25 +210,70 @@ categorical bin label. Default <code>"%;%"</code>, matching
 <code><a href="control.obwoe.html">control.obwoe</a></code>. When the argument is not supplied, the
 separator recorded in <code>obj</code> (the one it was fitted with) is used.</p></dd>
 
+
+<dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
+<dd><p>A <code>data.frame</code> holding the target and the binned features,
+normally the data <code>obj</code> was fitted on. Required when
+<code>iv_folds</code> is set; not used otherwise.</p></dd>
+
+
+<dt id="arg-iv-folds">iv_folds<a class="anchor" aria-label="anchor" href="#arg-iv-folds"></a></dt>
+<dd><p><code>NULL</code> (default) or a whole number \(k \ge 2\). When
+set, the out-of-fold IV of every feature is computed by \(k\)-fold
+cross-validation on <code>data</code> and reported as <code>iv_oof</code> (see
+"Out-of-fold Information Value" in Details). \(k\) may not exceed the
+number of rows of the minority class.</p></dd>
+
+
+<dt id="arg-iv-use">iv_use<a class="anchor" aria-label="anchor" href="#arg-iv-use"></a></dt>
+<dd><p>Which IV <code>iv_min</code>, <code>iv_max</code>, the <code>"iv"</code>
+ranking of <code>sort_by</code> and the <code>quality</code> tiers use:
+<code>"in_sample"</code> (default, <code>total_iv</code>) or <code>"oof"</code>
+(<code>iv_oof</code>, requires <code>iv_folds</code>). <code>iv_class</code> always
+grades <code>total_iv</code>.</p></dd>
+
+
+<dt id="arg-seed">seed<a class="anchor" aria-label="anchor" href="#arg-seed"></a></dt>
+<dd><p><code>NULL</code> (default) or a whole number. When supplied, the folds are
+drawn after <code>set.seed(seed)</code> and the session's random number
+generator state is restored afterwards, so the result is reproducible and
+the caller's random stream is unchanged. With <code>NULL</code> the folds are
+drawn from the session's random stream.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A <code>data.table</code> when the <span class="pkg">data.table</span> package is installed
-  and a <code>data.frame</code> otherwise (<code>data.table</code> inherits from
-  <code>data.frame</code>, so either object supports the usual accessors).</p>
+    <p>A tibble (class <code>"tbl_df"</code>, which inherits from
+  <code>data.frame</code>), whether or not <span class="pkg">data.table</span> is installed.</p>
 <p>With <code>detail = "summary"</code> the table holds one row per feature:</p>
-<p></p><table class="table table"><tr><td><strong>Column</strong></td><td><strong>Meaning</strong></td></tr><tr><td><code>feature</code></td><td>Variable name</td></tr><tr><td><code>type</code></td><td><code>"numerical"</code> or <code>"categorical"</code></td></tr><tr><td><code>algorithm</code></td><td>Binning algorithm used</td></tr><tr><td><code>n_bins</code></td><td>Number of optimised bins</td></tr><tr><td><code>n_obs</code>, <code>n_pos</code>, <code>n_neg</code></td><td>Population and class counts</td></tr><tr><td><code>event_rate</code></td><td>Overall event rate</td></tr><tr><td><code>total_iv</code></td><td>Total Information Value</td></tr><tr><td><code>iv_class</code></td><td>Siddiqi strength band</td></tr><tr><td><code>ks</code></td><td>Kolmogorov-Smirnov statistic in \([0, 1]\)</td></tr><tr><td><code>gini</code>, <code>auc</code></td><td>Discrimination of the binned score</td></tr><tr><td><code>max_lift</code></td><td>Largest bin lift over the base rate</td></tr><tr><td><code>min_bin_pct</code>, <code>min_bin_count</code></td><td>Smallest bin size</td></tr><tr><td><code>n_degenerate_bins</code></td><td>Bins with zero events or zero non-events</td></tr><tr><td><code>woe_min</code>, <code>woe_max</code>, <code>woe_range</code></td><td>Spread of the WoE profile</td></tr><tr><td><code>monotonic</code>, <code>monotonic_strict</code></td><td>Event-rate ordering flags</td></tr><tr><td><code>monotonic_direction</code></td><td><code>"increasing"</code>, <code>"decreasing"</code>,
-      <code>"constant"</code> or <code>"non-monotonic"</code></td></tr><tr><td><code>n_violations</code></td><td>Adjacent pairs breaking the dominant trend</td></tr><tr><td><code>spearman</code></td><td>Rank correlation between bin order and event rate</td></tr><tr><td><code>woe_monotonic</code></td><td>Ordering of the WoE actually applied</td></tr><tr><td><code>converged</code>, <code>iterations</code></td><td>Optimiser diagnostics</td></tr><tr><td><code>error</code>, <code>error_msg</code></td><td>Binning failure flag and message</td></tr><tr><td><code>quality</code></td><td>Excellence tier (see Details)</td></tr><tr><td><code>selected</code></td><td><strong>Selection flag</strong></td></tr><tr><td><code>reason</code></td><td><strong>Machine-readable reason codes</strong></td></tr><tr><td><code>reason_desc</code></td><td><strong>Human-readable justification</strong></td></tr><tr><td><code>rank</code></td><td>Position under <code>sort_by</code> among selectable features</td></tr></table><p>With <code>detail = "full"</code> the table holds one row per feature <em>and</em>
-  optimised bin. Each row carries the complete gains table produced by
+<p></p><table class="table table"><tr><td><strong>Column</strong></td><td><strong>Meaning</strong></td></tr><tr><td><code>feature</code></td><td>Variable name</td></tr><tr><td><code>type</code></td><td><code>"numerical"</code> or <code>"categorical"</code></td></tr><tr><td><code>algorithm</code></td><td>Binning algorithm used</td></tr><tr><td><code>n_bins</code></td><td>Number of optimized bins</td></tr><tr><td><code>n_obs</code>, <code>n_pos</code>, <code>n_neg</code></td><td>Population and class counts</td></tr><tr><td><code>event_rate</code></td><td>Overall event rate</td></tr><tr><td><code>total_iv</code></td><td>Total Information Value, as fitted (in-sample)</td></tr><tr><td><code>iv_oof</code></td><td>Out-of-fold Information Value; present only when
+      <code>iv_folds</code> is set</td></tr><tr><td><code>iv_oof_folds</code></td><td>Number of folds averaged into <code>iv_oof</code>
+      (folds where the binning of the feature failed are left out); present
+      only when <code>iv_folds</code> is set</td></tr><tr><td><code>iv_class</code></td><td>Siddiqi strength band; <code>"Undefined"</code> when
+      the IV is <code>NA</code> or infinite (<code>woe_smoothing = 0</code> with a
+      bin lacking events or non-events), <code>"Error"</code> when the binning
+      failed</td></tr><tr><td><code>ks</code></td><td>Kolmogorov-Smirnov statistic of the WoE score in
+      \([0, 1]\)</td></tr><tr><td><code>gini</code>, <code>auc</code></td><td>AUC of the WoE score and
+      \(2 AUC - 1\) (proportions)</td></tr><tr><td><code>max_lift</code></td><td>Largest bin lift over the base rate</td></tr><tr><td><code>min_bin_pct</code>, <code>min_bin_count</code></td><td>Size of the smallest
+      bin, the missing-value and special-value bins left out;
+      <code>min_bin_pct</code> is its share of the rows that are neither missing
+      nor special. Both equal the columns of the same name in the
+      <code><a href="obwoe.html">obwoe()</a></code> summary</td></tr><tr><td><code>n_degenerate_bins</code></td><td>Bins with zero events or zero
+      non-events, the missing-value and special-value bins left out</td></tr><tr><td><code>woe_min</code>, <code>woe_max</code>, <code>woe_range</code></td><td>Spread of the WoE profile</td></tr><tr><td><code>monotonic</code>, <code>monotonic_strict</code></td><td>Event-rate ordering flags</td></tr><tr><td><code>monotonic_direction</code></td><td><code>"increasing"</code>, <code>"decreasing"</code>,
+      <code>"constant"</code> or <code>"non-monotonic"</code></td></tr><tr><td><code>n_violations</code></td><td>Adjacent pairs breaking the dominant trend</td></tr><tr><td><code>spearman</code></td><td>Rank correlation between bin order and event rate</td></tr><tr><td><code>woe_monotonic</code></td><td>Ordering of the WoE actually applied</td></tr><tr><td><code>converged</code>, <code>iterations</code></td><td>Optimizer diagnostics</td></tr><tr><td><code>error</code>, <code>error_msg</code></td><td>Binning failure flag and message</td></tr><tr><td><code>quality</code></td><td>Excellence tier (see Details)</td></tr><tr><td><code>selected</code></td><td><strong>Selection flag</strong></td></tr><tr><td><code>reason</code></td><td><strong>Machine-readable reason codes</strong></td></tr><tr><td><code>reason_desc</code></td><td><strong>Human-readable justification</strong></td></tr><tr><td><code>rank</code></td><td>Position under <code>sort_by</code> among selectable features</td></tr></table><p>With <code>detail = "full"</code> the table holds one row per feature <em>and</em>
+  optimized bin. Each row carries the gains table produced by
   <code><a href="obwoe_gains_score.html">obwoe_gains_score</a></code> (<code>count</code>, <code>pos</code>, <code>neg</code>,
-  <code>woe</code>, <code>iv</code>, <code>total_iv</code>, <code>pos_rate</code>, <code>lift</code>,
-  <code>cum_pos_perc</code>, <code>precision</code>, <code>recall</code>, <code>f1_score</code>,
-  <code>kl_divergence</code>, <code>js_divergence</code>, and so on) plus:</p>
+  <code>pos_rate</code>, <code>lift</code>, <code>cum_pos_perc</code>, <code>precision</code>,
+  <code>recall</code>, <code>f1_score</code>, <code>kl_divergence</code>,
+  <code>js_divergence</code>, and so on), with <code>woe</code>, <code>iv</code> and
+  <code>total_iv</code> replaced by the fitted values, plus:</p>
 <p></p><table class="table table"><tr><td><code>bin_id</code>, <code>bin</code></td><td>Bin position and label</td></tr><tr><td><code>bin_lower</code>, <code>bin_upper</code></td><td>Interval bounds of a numerical
-      bin, on the half-open convention \((lower, upper]\)</td></tr><tr><td><code>n_categories</code>, <code>categories</code></td><td>Categories merged into a
-      categorical bin</td></tr><tr><td><code>woe_model</code></td><td>WoE as reported by the binning algorithm, i.e. the
-      value actually applied by <code><a href="obwoe_apply.html">obwoe_apply</a></code></td></tr><tr><td><code>ks_bin</code></td><td>Cumulative KS <em>at</em> this bin (the gains-table
-      <code>ks</code>), renamed so that <code>ks</code> keeps its feature-level meaning</td></tr></table><p>The feature-level verdict (<code>iv_class</code>, <code>ks</code>, <code>gini</code>,
+      bin, on the half-open convention \((lower, upper]\); <code>NA</code> for
+      the missing-value and special-value bins</td></tr><tr><td><code>n_categories</code>, <code>categories</code></td><td>Categories merged into a
+      categorical bin</td></tr><tr><td><code>is_na_bin</code></td><td><code>TRUE</code> for the missing-value bin</td></tr><tr><td><code>is_special_bin</code></td><td><code>TRUE</code> for a special-value bin</td></tr><tr><td><code>woe_model</code></td><td>The fitted WoE, the value applied by
+      <code><a href="obwoe_apply.html">obwoe_apply</a></code> (equal to <code>woe</code>)</td></tr><tr><td><code>ks_bin</code></td><td>Cumulative KS <em>at</em> this bin (the gains-table
+      <code>ks</code>), renamed so that <code>ks</code> keeps its feature-level meaning</td></tr></table><p>The feature-level verdict (<code>iv_oof</code> and <code>iv_oof_folds</code> when
+  computed, <code>iv_class</code>, <code>ks</code>, <code>gini</code>,
   <code>auc</code>, the monotonicity flags, <code>quality</code>, <code>selected</code>,
   <code>reason</code>, <code>reason_desc</code>, <code>rank</code>) is repeated on every bin
   row. Variables whose binning failed have no bins and appear as a single
@@ -232,19 +288,64 @@ separator recorded in <code>obj</code> (the one it was fitted with) is used.</p>
 
 <p>The Information Value of a binned variable aggregates the divergence
 between the event and non-event distributions:</p>
-<p>$$IV = \sum_{i=1}^{k} \left( \frac{n_{1,i}}{N_1} -
-  \frac{n_{0,i}}{N_0} \right) \ln\!\left( \frac{n_{1,i}/N_1}
-  {n_{0,i}/N_0} \right)$$</p>
+<p>$$IV = \sum_{i=1}^{k} (p_i - q_i) \ln(p_i / q_i), \qquad
+  p_i = \frac{n_{1,i} + a}{N_1 + a k}, \quad
+  q_i = \frac{n_{0,i} + a}{N_0 + a k}$$</p>
 <p>where \(n_{1,i}\) and \(n_{0,i}\) are the event and non-event counts of
-bin \(i\). This is the symmetrised Kullback-Leibler divergence (Jeffreys
-divergence) between the two conditional distributions. Counts are taken
-from the fitted binning, so the value is invariant to any smoothing an
-individual algorithm may apply to its reported WoE.</p>
+bin \(i\) (the missing-value bin included) and \(a\) is
+<code>woe_smoothing</code> of <code><a href="control.obwoe.html">control.obwoe</a></code>. This is the
+symmetrized Kullback-Leibler divergence (Jeffreys divergence) between the
+two conditional distributions. <code>total_iv</code> is read from the fitted
+model, so it equals <code>summary(obj)</code> and <code><a href="obwoe_gains.html">obwoe_gains</a></code>;
+objects whose results lack <code>is_na_bin</code> report their stored total IV.</p>
 <p>Bands follow Siddiqi (2006): \(IV &lt; 0.02\) unpredictive,
 \([0.02, 0.10)\) weak, \([0.10, 0.30)\) medium, \([0.30, 0.50)\)
 strong, \(\ge 0.50\) suspicious. The upper band is excluded by default:
 an IV above 0.5 on a single variable is, in practice, far more often a
 symptom of leakage than of a genuinely dominant predictor.</p>
+<p>The IV is computed on the data the binning was fitted on. It grows with
+the number of bins and, for categorical variables, with the number of
+levels, so a fine partition or a high-cardinality variable can rank high
+on in-sample IV alone; in-sample IV overstates the predictive value of a
+binning. <code>iv_oof</code> (argument <code>iv_folds</code>) is the held-out
+estimate.</p>
+</div>
+
+<div class="section">
+<h3 id="out-of-fold-information-value">Out-of-fold Information Value<a class="anchor" aria-label="anchor" href="#out-of-fold-information-value"></a></h3>
+
+
+<p>With <code>iv_folds = k</code>, the rows of <code>data</code> are split into \(k\)
+folds stratified by the target. For each fold \(f\), the binning of every
+feature is refitted on the other \(k - 1\) folds with the settings stored
+in <code>obj</code> (algorithm, <code>min_bins</code>, <code>max_bins</code>,
+<code>control</code> including <code>woe_smoothing</code>, <code>min_level_count</code> and
+<code>special_values</code>, <code>algorithm_args</code>, and the event level). The
+held-out rows are mapped to the training bins by the rules of
+<code><a href="obwoe_apply.html">obwoe_apply</a></code>: missing values to the missing-value bin, special
+codes to their bins, pooled and unseen categories to the <code>"(other)"</code>
+bin. Held-out rows in no training bin (a missing value or an unseen
+category the training fold has no bin for) form one extra cell with WoE 0,
+the value <code><a href="obwoe_apply.html">obwoe_apply</a></code> gives them by default. With
+\(w_j^{train}\) the training-fold WoE of bin \(j\), \(b_j\) and
+\(g_j\) the held-out event and non-event counts of cell \(j\),
+\(B\) and \(G\) their totals, \(J\) the number of cells and
+\(a\) = <code>woe_smoothing</code>,</p>
+<p>$$IV_f = \sum_{j=1}^{J} (p_j - q_j)\, w_j^{train}, \qquad
+  p_j = \frac{b_j + a}{B + a J}, \quad q_j = \frac{g_j + a}{G + a J}$$</p>
+<p>and <code>iv_oof</code> is the mean of \(IV_f\) over the folds. A binning
+that carries no signal gives <code>iv_oof</code> near zero or negative however
+large its in-sample IV, because the held-out shares do not follow the
+training WoE. Since the binning is refitted in each fold, <code>iv_oof</code>
+evaluates the binning procedure rather than the single partition in
+<code>obj</code>, and can exceed <code>total_iv</code> when the fit on all rows found
+a weaker partition than the fold fits. A fold where the binning of a
+feature fails is left out of that feature's mean, with a warning that
+quotes the error of any refit that stopped;
+warnings and messages of the refits themselves are not repeated. The fold
+assignment and the per-fold values are stored in the
+<code>"obwoe_criteria"</code> attribute (<code>fold_id</code>, the fold of each row
+of <code>data</code>, and <code>iv_oof_by_fold</code>, a features by folds matrix).</p>
 </div>
 
 <div class="section">
@@ -262,9 +363,14 @@ the same statement. The check is therefore performed once, on \(\pi_i\),
 which stays finite even when a bin holds a single class; the ordering of
 the WoE actually applied by the algorithm is reported separately in
 <code>woe_monotonic</code>.</p>
+<p>The missing-value bin (<code>is_na_bin</code>) and the special-value bins
+(<code>is_special_bin</code>) have no place in the bin order and are left out of
+the monotonicity checks. They are also left out of the degenerate-bin
+count: a missing-value bin of a few rows, all of one class, does not by
+itself reject a feature.</p>
 <p>For numerical variables the bin sequence is intrinsic (ordered intervals),
 making monotonicity a genuine constraint. For nominal categorical variables
-the sequence is a free relabelling, so a non-monotonic profile can always
+the sequence is a free relabeling, so a non-monotonic profile can always
 be repaired by sorting; the default <code>require_monotonic = "numeric"</code>
 reflects this asymmetry.</p>
 </div>
@@ -274,9 +380,11 @@ reflects this asymmetry.</p>
 
 
 <p><code>ks</code>, <code>auc</code> and <code>gini</code> describe the <em>deployed</em> score,
-that is the WoE the algorithm attaches to each bin — exactly what
-<code><a href="obwoe_apply.html">obwoe_apply</a></code> writes out and what a downstream logistic
-regression consumes. Bins are ranked by that WoE and merged when tied, then</p>
+that is the fitted WoE of each bin (the missing-value bin included) —
+exactly what <code><a href="obwoe_apply.html">obwoe_apply</a></code> writes out and what a downstream
+logistic regression consumes. <code>auc</code> is the AUC of the WoE score, where
+a larger WoE indicates a higher event rate. Bins are sorted by decreasing
+WoE and merged when tied, then</p>
 <p>$$KS = \max_i \left| F_1(i) - F_0(i) \right|, \qquad
   AUC = \frac{1}{N_1 N_0} \sum_i n_{1,i}
   \left( \sum_{j : s_j &lt; s_i} n_{0,j} + \tfrac{1}{2} n_{0,i} \right),
@@ -285,18 +393,22 @@ regression consumes. Bins are ranked by that WoE and merged when tied, then</p>
 and non-event distributions in that order. The AUC expression is the
 tie-corrected Mann-Whitney U statistic and reproduces, to machine precision,
 both the trapezoidal area under the binned ROC curve and the rank-based AUC
-computed on the WoE-transformed observations. Ranking by WoE rather than by
-bin id makes <code>ks</code> the true KS of the transformed variable even when
-the binning is not monotonic.</p>
+computed on the WoE-transformed observations, ties counted one half.
+Ranking by WoE rather than by bin id makes <code>ks</code> the true KS of the
+transformed variable even when the binning is not monotonic. The three
+metrics are <code>NA</code> when a non-empty bin has an undefined WoE
+(<code>woe_smoothing = 0</code> with a bin lacking events or non-events). They
+are the values <code><a href="obwoe_gains.html">obwoe_gains</a></code> reports (there <code>ks</code> and
+<code>gini</code> in percent).</p>
 </div>
 
 <div class="section">
 <h3 id="excellence-tiers">Excellence tiers<a class="anchor" aria-label="anchor" href="#excellence-tiers"></a></h3>
 
 
-<p><code>quality</code> summarises how cleanly the algorithm categorised a variable:</p>
+<p><code>quality</code> summarizes how cleanly the algorithm categorized a variable:</p>
 <table class="table table"><tr><td><strong>Tier</strong></td><td><strong>Definition</strong></td></tr><tr><td><code>Excellent</code></td><td>Selected, strictly monotonic, \(IV \ge 0.10\),
-    at least 3 bins, no degenerate bin, smallest bin \(\ge 5\%\)</td></tr><tr><td><code>Good</code></td><td>Selected, monotonic, \(IV \ge 0.10\)</td></tr><tr><td><code>Fair</code></td><td>Selected under every active rule but failing one of the
+    at least 3 bins, no degenerate bin, <code>min_bin_pct</code> \(\ge 0.05\)</td></tr><tr><td><code>Good</code></td><td>Selected, monotonic, \(IV \ge 0.10\)</td></tr><tr><td><code>Fair</code></td><td>Selected under every active rule but failing one of the
     structural refinements above</td></tr><tr><td><code>Rejected</code></td><td>Not selected</td></tr></table></div>
 
 <div class="section">
@@ -305,7 +417,11 @@ the binning is not monotonic.</p>
 
 <p><code>reason</code> concatenates every violated rule with <code>";"</code>, so a
 variable rejected on two counts reports both:</p>
-<table class="table table"><tr><td><code>OK</code></td><td>Passed every active rule</td></tr><tr><td><code>BINNING_ERROR</code></td><td>The algorithm failed on this variable</td></tr><tr><td><code>IV_BELOW_MIN</code></td><td>\(IV &lt;\) <code>iv_min</code></td></tr><tr><td><code>IV_SUSPICIOUS</code></td><td>\(IV \ge\) <code>iv_max</code> (leakage risk)</td></tr><tr><td><code>NOT_MONOTONIC</code></td><td>Event rate not ordered across bins</td></tr><tr><td><code>TOO_FEW_BINS</code></td><td>Fewer bins than <code>min_bins</code></td></tr><tr><td><code>TOO_MANY_BINS</code></td><td>More bins than <code>max_bins</code></td></tr><tr><td><code>SMALL_BIN</code></td><td>Smallest bin below <code>min_bin_pct</code></td></tr><tr><td><code>DEGENERATE_BIN</code></td><td>A bin holds no events or no non-events</td></tr><tr><td><code>NOT_IN_TOP_N</code></td><td>Passed the rules but ranked below <code>top_n</code></td></tr></table></div>
+<table class="table table"><tr><td><code>OK</code></td><td>Passed every active rule</td></tr><tr><td><code>BINNING_ERROR</code></td><td>The algorithm failed on this variable</td></tr><tr><td><code>IV_UNDEFINED</code></td><td>The IV is <code>NA</code> or infinite, e.g.
+    <code>woe_smoothing = 0</code> with a bin lacking events or non-events, or
+    an out-of-fold IV with no successful fold</td></tr><tr><td><code>IV_BELOW_MIN</code></td><td>\(IV &lt;\) <code>iv_min</code></td></tr><tr><td><code>IV_SUSPICIOUS</code></td><td>\(IV \ge\) <code>iv_max</code> (leakage risk)</td></tr><tr><td><code>NOT_MONOTONIC</code></td><td>Event rate not ordered across bins</td></tr><tr><td><code>TOO_FEW_BINS</code></td><td>Fewer bins than <code>min_bins</code></td></tr><tr><td><code>TOO_MANY_BINS</code></td><td>More bins than <code>max_bins</code></td></tr><tr><td><code>SMALL_BIN</code></td><td>Smallest engine bin below <code>min_bin_pct</code>
+    (see <code>min_bin_pct</code> in Value)</td></tr><tr><td><code>DEGENERATE_BIN</code></td><td>A bin other than the missing-value and
+    special-value bins holds no events or no non-events</td></tr><tr><td><code>NOT_IN_TOP_N</code></td><td>Passed the rules but ranked below <code>top_n</code></td></tr></table></div>
 
     </div>
     <div class="section level2">
@@ -349,32 +465,39 @@ Under the ROC Curve for Multiple Class Classification Problems.
 <span class="r-in"><span><span class="co"># One row per variable, every candidate kept</span></span></span>
 <span class="r-in"><span><span class="va">sel</span> <span class="op">&lt;-</span> <span class="fu">obwoe_select</span><span class="op">(</span><span class="va">model</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">sel</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"feature"</span>, <span class="st">"total_iv"</span>, <span class="st">"iv_class"</span>, <span class="st">"ks"</span>, <span class="st">"monotonic"</span>, <span class="st">"selected"</span>, <span class="st">"reason"</span><span class="op">)</span><span class="op">]</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    feature    total_iv     iv_class         ks monotonic selected       reason</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     &lt;char&gt;       &lt;num&gt;       &lt;fctr&gt;      &lt;num&gt;    &lt;lgcl&gt;   &lt;lgcl&gt;       &lt;char&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1:     age 0.227899270       Medium 0.18635558      TRUE     TRUE           OK</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2:   noise 0.005735885 Unpredictive 0.01852158      TRUE    FALSE IV_BELOW_MIN</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3:  income 0.002517288 Unpredictive 0.02450547      TRUE    FALSE IV_BELOW_MIN</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4:  region 0.001436911 Unpredictive 0.01814545      TRUE    FALSE IV_BELOW_MIN</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 4 × 7</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   feature total_iv iv_class         ks monotonic selected reason      </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;lgl&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;lgl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>       </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span> age      0.225   Medium       0.186  TRUE      TRUE     OK          </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span> noise    0.005<span style="text-decoration: underline;">57</span> Unpredictive 0.018<span style="text-decoration: underline;">5</span> TRUE      FALSE    IV_BELOW_MIN</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span> income   0.002<span style="text-decoration: underline;">48</span> Unpredictive 0.024<span style="text-decoration: underline;">5</span> TRUE      FALSE    IV_BELOW_MIN</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span> region   0.001<span style="text-decoration: underline;">42</span> Unpredictive 0.018<span style="text-decoration: underline;">1</span> TRUE      FALSE    IV_BELOW_MIN</span>
 <span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># Full gains detail for every optimised bin</span></span></span>
+<span class="r-in"><span><span class="co"># Full gains detail for every optimized bin</span></span></span>
 <span class="r-in"><span><span class="va">det</span> <span class="op">&lt;-</span> <span class="fu">obwoe_select</span><span class="op">(</span><span class="va">model</span>, detail <span class="op">=</span> <span class="st">"full"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">det</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"feature"</span>, <span class="st">"bin"</span>, <span class="st">"count"</span>, <span class="st">"pos_rate"</span>, <span class="st">"woe"</span>, <span class="st">"iv"</span>, <span class="st">"selected"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    feature                   bin count  pos_rate        woe          iv</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     &lt;char&gt;                &lt;char&gt; &lt;num&gt;     &lt;num&gt;      &lt;num&gt;       &lt;num&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1:     age      (-Inf;29.663522]   400 0.1150000 -0.8153265 0.104081662</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2:     age (29.663522;31.961509]   100 0.1800000 -0.2910185 0.003897472</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3:     age (31.961509;35.305335]   200 0.2000000 -0.1609653 0.002476799</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4:     age (35.305335;42.561023]   500 0.2060000 -0.1238783 0.003706372</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5:     age (42.561023;52.019257]   500 0.2620000  0.1897297 0.009461022</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6:     age      (52.019257;+Inf]   300 0.3866667  0.7639835 0.104275943</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    selected</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>      &lt;lgcl&gt;</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1:     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2:     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3:     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4:     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5:     TRUE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6:     TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 6 × 7</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   feature bin                             count pos_rate    woe      iv selected</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                           <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;lgl&gt;</span>   </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span> age     (-Inf;29.6635215374627]           400    0.115 -<span style="color: #BB0000;">0.811</span> 0.103   TRUE    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span> age     (29.6635215374627;31.961509266…   100    0.18  -<span style="color: #BB0000;">0.274</span> 0.003<span style="text-decoration: underline;">51</span> TRUE    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span> age     (31.9615092663081;35.305334570…   200    0.2   -<span style="color: #BB0000;">0.156</span> 0.002<span style="text-decoration: underline;">34</span> TRUE    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span> age     (35.3053345704753;42.561022603…   500    0.206 -<span style="color: #BB0000;">0.125</span> 0.003<span style="text-decoration: underline;">77</span> TRUE    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">5</span> age     (42.5610226034387;52.019256728…   500    0.262  0.188 0.009<span style="text-decoration: underline;">23</span> TRUE    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">6</span> age     (52.0192567282994;+Inf]           300    0.387  0.761 0.103   TRUE    </span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Screen on the out-of-fold IV (5 folds) instead of the in-sample IV</span></span></span>
+<span class="r-in"><span><span class="va">oof</span> <span class="op">&lt;-</span> <span class="fu">obwoe_select</span><span class="op">(</span><span class="va">model</span>,</span></span>
+<span class="r-in"><span>  data <span class="op">=</span> <span class="va">df</span>, iv_folds <span class="op">=</span> <span class="fl">5</span>, iv_use <span class="op">=</span> <span class="st">"oof"</span>, seed <span class="op">=</span> <span class="fl">1</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">oof</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"feature"</span>, <span class="st">"total_iv"</span>, <span class="st">"iv_oof"</span>, <span class="st">"selected"</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 4 × 4</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   feature total_iv    iv_oof selected</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;lgl&gt;</span>   </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span> age      0.225    0.200    TRUE    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span> noise    0.005<span style="text-decoration: underline;">57</span> -<span style="color: #BB0000;">0.000</span><span style="color: #BB0000; text-decoration: underline;">465</span> FALSE   </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span> income   0.002<span style="text-decoration: underline;">48</span> -<span style="color: #BB0000;">0.003</span><span style="color: #BB0000; text-decoration: underline;">42</span>  FALSE   </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span> region   0.001<span style="text-decoration: underline;">42</span> -<span style="color: #BB0000;">0.007</span><span style="color: #BB0000; text-decoration: underline;">27</span>  FALSE   </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Stricter policy: monotonic everywhere, 5% minimum bin, top 10 by KS</span></span></span>
 <span class="r-in"><span><span class="va">strict</span> <span class="op">&lt;-</span> <span class="fu">obwoe_select</span><span class="op">(</span><span class="va">model</span>,</span></span>

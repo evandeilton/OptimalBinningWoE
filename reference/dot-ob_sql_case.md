@@ -16,7 +16,9 @@ Internal: CASE Expression for a Single Feature
   explicit_bounds,
   indent,
   bin_separator,
-  trim_categories = FALSE
+  trim_categories = FALSE,
+  special_values = numeric(0),
+  special_then = character(0)
 )
 ```
 
@@ -41,7 +43,8 @@ Internal: CASE Expression for a Single Feature
 
 - values:
 
-  Character vector of THEN literals, one per bin.
+  Character vector of THEN literals, one per bin (numerical: one per
+  interval, in order).
 
 - else_value:
 
@@ -67,6 +70,14 @@ Internal: CASE Expression for a Single Feature
 
   Logical; strip surrounding whitespace from category names after
   splitting a merged bin label.
+
+- special_values:
+
+  Numeric codes of the special-value bins of a numerical feature.
+
+- special_then:
+
+  Character THEN literals of those bins.
 
 ## Value
 

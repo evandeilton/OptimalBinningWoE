@@ -6,7 +6,7 @@ covers what each function computes. This vignette runs a full
 origination scorecard the way it is run in a risk department: a wide
 base with the pathologies real bases have, an out-of-time validation
 window, a `recipes` pipeline that can be versioned and shipped, and the
-artefacts a model governance committee asks for.
+artifacts a model governance committee asks for.
 
 Everything below runs in a few seconds and uses only `recipes`, which
 the package already imports.
@@ -30,12 +30,12 @@ constraints that shape the pipeline are not statistical:
   spectacular in development and are unavailable at decision time.
 - **The model must be defensible.** Every variable that enters needs a
   reason, and every variable that was dropped needs one too.
-- **It must run where the data is.** The final artefact is usually SQL
+- **It must run where the data is.** The final artifact is usually SQL
   in a warehouse, not an R object.
 - **It must be monitored.** A scorecard that was excellent last year and
   is never re-checked is a liability.
 
-The pipeline below is organised around those five facts.
+The pipeline below is organized around those five facts.
 
 ## A realistic origination base
 
@@ -83,7 +83,7 @@ make_base <- function(n, vintage) {
   income_declared <- round(income * exp(rnorm(n, 0, 0.15)))
 
   df <- data.frame(
-    age, income, tenure_months = tenure, utilisation = util,
+    age, income, tenure_months = tenure, utilization = util,
     inquiries_6m = inq, delinq_12m = dlq, bureau_score = bureau, ltv,
     bureau_alt, income_declared,
     region, channel, product, occupation = occ, housing,
@@ -97,7 +97,7 @@ make_base <- function(n, vintage) {
   # populated only after booking: unavailable at decision time
   df$collections_after_booking <- ifelse(y == 1, rpois(n, 2.2), rpois(n, 0.05))
 
-  df$utilisation[sample(n, n * 0.12)] <- NA
+  df$utilization[sample(n, n * 0.12)] <- NA
   df$tenure_months[sample(n, n * 0.07)] <- NA
   df$occupation[sample(n, n * 0.05)] <- NA
 
@@ -125,30 +125,17 @@ c(dev_rate = mean(dev$default), oot_rate = mean(oot$default))
 #>   0.1918   0.1874
 ```
 
-### Missing values become levels
+### Missing values
 
-Binning treats a missing value as information, not as a gap to be
-filled. The convention throughout the package is a numeric sentinel and
-a character level, which the binner then places in its own bin — so
-“utilisation was not reported” gets its own WoE instead of borrowing the
-mean’s.
-
-``` r
-
-as_levels <- function(df) {
-  num <- vapply(df, is.numeric, logical(1))
-  df[num] <- lapply(df[num], function(v) replace(v, is.na(v), -999))
-  df[!num] <- lapply(df[!num], function(v) replace(v, is.na(v), "MISSING"))
-  df
-}
-
-dev <- as_levels(dev)
-oot <- as_levels(oot)
-```
-
+Missing values form their own bin, labeled `NA`, with its own WoE;
+[`obwoe_apply()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md)
+and
+[`obwoe_sql()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md)
+score missing values with that WoE. So “utilization was not reported”
+keeps its own evidence instead of borrowing the mean’s, and the data go
+into the binner as they are.
 [`ob_preprocess()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_preprocess.md)
-does the same job with outlier treatment attached when a variable needs
-it; see the [practical
+treats outliers when a variable needs it; see the [practical
 guide](https://evandeilton.github.io/OptimalBinningWoE/articles/introduction.html#preprocessing).
 
 ## Screening at scale
@@ -166,16 +153,17 @@ binning
 #> ===================================
 #> 
 #> Target: default ( binary )
+#> Event: 1
 #> Features processed: 29 
 #> 
 #> Results:  29  successful
 #> 
 #> Top features by IV:
-#>   collections_after_booking: IV = 12.3276 (4 bins, jedi)
-#>   bureau_score: IV = 0.3040 (6 bins, jedi)
-#>   income: IV = 0.2340 (6 bins, jedi)
-#>   bureau_alt: IV = 0.2202 (6 bins, jedi)
-#>   income_declared: IV = 0.2142 (6 bins, jedi)
+#>   collections_after_booking: IV = 7.4394 (4 bins, jedi)
+#>   bureau_score: IV = 0.3036 (6 bins, jedi)
+#>   income: IV = 0.2336 (6 bins, jedi)
+#>   bureau_alt: IV = 0.2198 (6 bins, jedi)
+#>   income_declared: IV = 0.2140 (6 bins, jedi)
 #>   ... and 24 more
 ```
 
@@ -198,20 +186,21 @@ sel <- obwoe_select(
 
 head(sel[, c("feature", "type", "n_bins", "total_iv", "iv_class",
              "ks", "monotonic", "quality", "selected")], 12)
-#>             feature        type n_bins total_iv iv_class      ks monotonic   quality selected
-#>              <char>      <char>  <int>    <num>   <fctr>   <num>    <lgcl>    <fctr>   <lgcl>
-#>  1:    bureau_score   numerical      6  0.30397   Strong 0.22454      TRUE Excellent     TRUE
-#>  2:          income   numerical      6  0.23397   Medium 0.20638      TRUE Excellent     TRUE
-#>  3:      bureau_alt   numerical      6  0.22018   Medium 0.19191      TRUE Excellent     TRUE
-#>  4: income_declared   numerical      6  0.21424   Medium 0.19096      TRUE Excellent     TRUE
-#>  5:      occupation categorical      6  0.08244     Weak 0.10269      TRUE      Fair     TRUE
-#>  6:             age   numerical      6  0.05159     Weak 0.09450      TRUE      Fair     TRUE
-#>  7:    inquiries_6m   numerical      4  0.04894     Weak 0.09378      TRUE      Fair     TRUE
-#>  8:     utilisation   numerical      6  0.04856     Weak 0.09316      TRUE      Fair     TRUE
-#>  9:             ltv   numerical      6  0.04844     Weak 0.07606      TRUE      Fair     TRUE
-#> 10:      delinq_12m   numerical      2  0.04733     Weak 0.10143      TRUE      Fair     TRUE
-#> 11:   tenure_months   numerical      5  0.03185     Weak 0.07106      TRUE      Fair     TRUE
-#> 12:         housing categorical      4  0.02908     Weak 0.08201      TRUE      Fair     TRUE
+#> # A tibble: 12 × 9
+#>    feature         type        n_bins total_iv iv_class     ks monotonic quality   selected
+#>    <chr>           <chr>        <int>    <dbl> <fct>     <dbl> <lgl>     <fct>     <lgl>   
+#>  1 bureau_score    numerical        6   0.304  Strong   0.225  TRUE      Excellent TRUE    
+#>  2 income          numerical        6   0.234  Medium   0.206  TRUE      Excellent TRUE    
+#>  3 bureau_alt      numerical        6   0.220  Medium   0.192  TRUE      Excellent TRUE    
+#>  4 income_declared numerical        6   0.214  Medium   0.191  TRUE      Excellent TRUE    
+#>  5 occupation      categorical      6   0.0823 Weak     0.103  TRUE      Fair      TRUE    
+#>  6 utilization     numerical        7   0.0521 Weak     0.0932 TRUE      Fair      TRUE    
+#>  7 age             numerical        6   0.0515 Weak     0.0945 TRUE      Fair      TRUE    
+#>  8 inquiries_6m    numerical        4   0.0489 Weak     0.0938 TRUE      Fair      TRUE    
+#>  9 ltv             numerical        6   0.0483 Weak     0.0761 TRUE      Fair      TRUE    
+#> 10 delinq_12m      numerical        2   0.0474 Weak     0.101  TRUE      Fair      TRUE    
+#> 11 tenure_months   numerical        7   0.0329 Weak     0.0719 TRUE      Fair      TRUE    
+#> 12 housing         categorical      4   0.0290 Weak     0.0820 TRUE      Fair      TRUE
 ```
 
 The screening reduces the candidates to a shortlist and records why each
@@ -233,13 +222,14 @@ table(sel$reason)
 
 sel[sel$reason != "OK" & sel$total_iv > 0.05,
     c("feature", "total_iv", "iv_class", "n_degenerate_bins", "reason")]
-#>                      feature total_iv   iv_class n_degenerate_bins                       reason
-#>                       <char>    <num>     <fctr>             <int>                       <char>
-#> 1: collections_after_booking    7.459 Suspicious                 1 IV_SUSPICIOUS;DEGENERATE_BIN
+#> # A tibble: 1 × 5
+#>   feature                   total_iv iv_class   n_degenerate_bins reason                      
+#>   <chr>                        <dbl> <fct>                  <int> <chr>                       
+#> 1 collections_after_booking     7.44 Suspicious                 1 IV_SUSPICIOUS;DEGENERATE_BIN
 ```
 
 `collections_after_booking` is the leak, and it is not subtle: an IV of
-about 7 against a best-real-variable IV of 0.36, and a KS above 0.84. No
+7.4 against a best-real-variable IV of 0.30, and a KS of 0.84. No
 genuine application variable behaves like that. This is exactly the
 field that carries a scorecard through development and destroys it in
 production, and the default `iv_max = 0.50` catches it without anyone
@@ -252,9 +242,10 @@ by another route.
 
 sel[grepl("SMALL_BIN", sel$reason),
     c("feature", "n_bins", "min_bin_pct", "min_bin_count", "reason")]
-#>        feature n_bins min_bin_pct min_bin_count                 reason
-#>         <char>  <int>       <num>         <int>                 <char>
-#> 1: dealer_code      6       0.008           160 IV_BELOW_MIN;SMALL_BIN
+#> # A tibble: 1 × 5
+#>   feature     n_bins min_bin_pct min_bin_count reason                
+#>   <chr>        <int>       <dbl>         <int> <chr>                 
+#> 1 dealer_code      6       0.008           160 IV_BELOW_MIN;SMALL_BIN
 ```
 
 `dealer_code` is the high-cardinality field. Its rare levels cannot
@@ -265,7 +256,7 @@ support a stable estimate, and `min_bin_pct` says so.
 shortlist <- sel$feature[sel$selected]
 shortlist
 #>  [1] "bureau_score"    "income"          "bureau_alt"      "income_declared" "occupation"     
-#>  [6] "age"             "inquiries_6m"    "utilisation"     "ltv"             "delinq_12m"     
+#>  [6] "utilization"     "age"             "inquiries_6m"    "ltv"             "delinq_12m"     
 #> [11] "tenure_months"   "housing"         "channel"
 ```
 
@@ -280,14 +271,15 @@ behind its WoE.
 evidence <- obwoe_select(binning, detail = "full")
 evidence[evidence$feature == "bureau_score",
          c("bin", "count", "pos", "pos_rate", "woe", "iv", "lift")]
-#>                        bin count   pos pos_rate     woe       iv   lift
-#>                     <char> <num> <num>    <num>   <num>    <num>  <num>
-#> 1:       (-Inf;533.000000]  2041   762  0.37335  0.9205 0.110013 1.9465
-#> 2: (533.000000;588.000000]  3378   908  0.26880  0.4376 0.036715 1.4014
-#> 3: (588.000000;615.000000]  2208   489  0.22147  0.1812 0.003829 1.1547
-#> 4: (615.000000;669.000000]  5045   869  0.17225 -0.1314 0.004181 0.8981
-#> 5: (669.000000;723.000000]  4039   543  0.13444 -0.4239 0.031678 0.7009
-#> 6:       (723.000000;+Inf]  3289   265  0.08057 -0.9962 0.117557 0.4201
+#> # A tibble: 6 × 7
+#>   bin        count   pos pos_rate    woe      iv  lift
+#>   <chr>      <dbl> <dbl>    <dbl>  <dbl>   <dbl> <dbl>
+#> 1 (-Inf;533]  2041   762   0.373   0.920 0.110   1.95 
+#> 2 (533;588]   3378   908   0.269   0.437 0.0367  1.40 
+#> 3 (588;615]   2208   489   0.221   0.181 0.00384 1.15 
+#> 4 (615;669]   5045   869   0.172  -0.132 0.00419 0.898
+#> 5 (669;723]   4039   543   0.134  -0.424 0.0317  0.701
+#> 6 (723;+Inf]  3289   265   0.0806 -0.995 0.117   0.420
 ```
 
 The event rate falls monotonically across the bureau score, which is the
@@ -310,9 +302,9 @@ pairs <- obcorr(woe_dev[, paste0(shortlist, "_woe")], method = "pearson")
 
 head(pairs[order(-abs(pairs$pearson)), ], 5)
 #>                      x                   y  pearson
-#> 14          income_woe income_declared_woe  0.92086
-#> 2     bureau_score_woe      bureau_alt_woe  0.81588
-#> 45      occupation_woe     utilisation_woe  0.01498
+#> 14          income_woe income_declared_woe  0.92090
+#> 2     bureau_score_woe      bureau_alt_woe  0.81591
+#> 43      occupation_woe     utilization_woe  0.01457
 #> 12    bureau_score_woe         channel_woe -0.01398
 #> 39 income_declared_woe      delinq_12m_woe  0.01317
 ```
@@ -370,29 +362,29 @@ rec <- recipe(form, data = dev) |>
 
 prepped <- prep(rec, training = dev)
 prepped
-#> Optimal Binning WoE [trained, 11 features, total IV=0.9492, algorithm='jedi']
+#> Optimal Binning WoE [trained, 11 features, total IV=0.9784, algorithm='jedi']
 ```
 
 [`tidy()`](https://generics.r-lib.org/reference/tidy.html) exposes what
-the step learned — the artefact to archive alongside the model.
+the step learned — the artifact to archive alongside the model.
 
 ``` r
 
 rules <- tidy(prepped, number = 1)
 head(rules, 8)
-#> # A tibble: 8 × 5
-#>   terms        bin                          woe      iv id         
-#>   <chr>        <chr>                      <dbl>   <dbl> <chr>      
-#> 1 bureau_score (-Inf;506.000000]          1.05  0.0808  obwoe_bpVzn
-#> 2 bureau_score (506.000000;561.000000]    0.619 0.0537  obwoe_bpVzn
-#> 3 bureau_score (561.000000;615.000000]    0.271 0.0164  obwoe_bpVzn
-#> 4 bureau_score (615.000000;669.000000]   -0.131 0.00418 obwoe_bpVzn
-#> 5 bureau_score (669.000000;723.000000]   -0.424 0.0317  obwoe_bpVzn
-#> 6 bureau_score (723.000000;+Inf]         -0.996 0.118   obwoe_bpVzn
-#> 7 income       (-Inf;1181.000000]         1.08  0.0460  obwoe_bpVzn
-#> 8 income       (1181.000000;2264.000000]  0.484 0.0578  obwoe_bpVzn
+#> # A tibble: 8 × 8
+#>   terms        bin            woe      iv is_na_bin is_special_bin event_level id         
+#>   <chr>        <chr>        <dbl>   <dbl> <lgl>     <lgl>          <chr>       <chr>      
+#> 1 bureau_score (-Inf;506]   1.05  0.0808  FALSE     FALSE          1           obwoe_bpVzn
+#> 2 bureau_score (506;561]    0.618 0.0537  FALSE     FALSE          1           obwoe_bpVzn
+#> 3 bureau_score (561;615]    0.270 0.0164  FALSE     FALSE          1           obwoe_bpVzn
+#> 4 bureau_score (615;669]   -0.132 0.00419 FALSE     FALSE          1           obwoe_bpVzn
+#> 5 bureau_score (669;723]   -0.424 0.0317  FALSE     FALSE          1           obwoe_bpVzn
+#> 6 bureau_score (723;+Inf]  -0.995 0.117   FALSE     FALSE          1           obwoe_bpVzn
+#> 7 income       (-Inf;1181]  1.08  0.0461  FALSE     FALSE          1           obwoe_bpVzn
+#> 8 income       (1181;2264]  0.484 0.0577  FALSE     FALSE          1           obwoe_bpVzn
 nrow(rules)
-#> [1] 54
+#> [1] 60
 ```
 
 [`bake()`](https://recipes.tidymodels.org/reference/bake.html) applies
@@ -406,18 +398,18 @@ oot_woe   <- bake(prepped, new_data = oot)
 
 head(train_woe, 3)
 #> # A tibble: 3 × 12
-#>   bureau_score income occupation     age inquiries_6m utilisation     ltv delinq_12m tenure_months
-#>          <dbl>  <dbl>      <dbl>   <dbl>        <dbl>       <dbl>   <dbl>      <dbl>         <dbl>
-#> 1        1.05   1.08     -0.0442 -0.0789      -0.294       -0.202 -0.0146      0.276        0.0159
-#> 2        0.271 -0.165    -0.0248 -0.0789      -0.0570       0.140 -0.0146     -0.150        0.0159
-#> 3        0.271  0.484    -0.0442  0.207       -0.0570       0.278 -0.0146     -0.150        0.0159
+#>   bureau_score income occupation utilization     age inquiries_6m     ltv delinq_12m tenure_months
+#>          <dbl>  <dbl>      <dbl>       <dbl>   <dbl>        <dbl>   <dbl>      <dbl>         <dbl>
+#> 1        1.05   1.08     -0.0441      -0.220 -0.0791      -0.294  -0.0149      0.276       -0.0700
+#> 2        0.270 -0.165    -0.0233       0.140 -0.0791      -0.0572 -0.0149     -0.150        0.145 
+#> 3        0.270  0.484    -0.0441       0.279  0.207       -0.0572 -0.0149     -0.150       -0.0700
 #> # ℹ 3 more variables: housing <dbl>, channel <dbl>, default_f <fct>
 ```
 
 ## The model
 
 On WoE predictors, logistic regression is the natural choice: the
-transform has already linearised each variable against the log-odds, so
+transform has already linearized each variable against the log-odds, so
 what remains is weighting.
 
 ``` r
@@ -425,18 +417,18 @@ what remains is weighting.
 fit <- glm(default_f ~ ., data = train_woe, family = binomial())
 round(coef(summary(fit)), 4)
 #>               Estimate Std. Error z value Pr(>|z|)
-#> (Intercept)     -1.443     0.0203 -70.995        0
-#> bureau_score     1.121     0.0367  30.538        0
-#> income           1.112     0.0414  26.882        0
-#> occupation       1.126     0.0682  16.510        0
-#> age              1.128     0.0867  13.017        0
-#> inquiries_6m     1.169     0.0846  13.812        0
-#> utilisation      1.104     0.0851  12.969        0
-#> ltv              1.236     0.0901  13.712        0
-#> delinq_12m       1.166     0.0861  13.547        0
-#> tenure_months    1.144     0.2694   4.247        0
-#> housing          1.212     0.1140  10.630        0
-#> channel          1.266     0.1165  10.863        0
+#> (Intercept)     -1.445     0.0204  -70.72        0
+#> bureau_score     1.126     0.0368   30.55        0
+#> income           1.123     0.0416   27.00        0
+#> occupation       1.131     0.0685   16.50        0
+#> utilization      1.122     0.0838   13.39        0
+#> age              1.128     0.0870   12.97        0
+#> inquiries_6m     1.180     0.0849   13.90        0
+#> ltv              1.247     0.0903   13.80        0
+#> delinq_12m       1.167     0.0863   13.51        0
+#> tenure_months    1.147     0.1118   10.26        0
+#> housing          1.210     0.1145   10.57        0
+#> channel          1.260     0.1168   10.79        0
 ```
 
 The sign check is the first thing to look at. A WoE of $`+1`$ means one
@@ -486,7 +478,7 @@ oot$score <- to_score(predict(fit, newdata = oot_woe, type = "link"))
 
 summary(dev$score)
 #>    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-#>     425     516     539     538     560     654
+#>     421     516     539     539     561     659
 ```
 
 Because the model is linear in WoE, the points decompose additively per
@@ -502,14 +494,14 @@ lead_var
 #> [1] "bureau_score"
 per_bin
 #> # A tibble: 6 × 3
-#>   bin                        woe points
-#>   <chr>                    <dbl>  <dbl>
-#> 1 (-Inf;506.000000]        1.05     -34
-#> 2 (506.000000;561.000000]  0.619    -20
-#> 3 (561.000000;615.000000]  0.271     -9
-#> 4 (615.000000;669.000000] -0.131      4
-#> 5 (669.000000;723.000000] -0.424     14
-#> 6 (723.000000;+Inf]       -0.996     32
+#>   bin           woe points
+#>   <chr>       <dbl>  <dbl>
+#> 1 (-Inf;506]  1.05     -34
+#> 2 (506;561]   0.618    -20
+#> 3 (561;615]   0.270     -9
+#> 4 (615;669]  -0.132      4
+#> 5 (669;723]  -0.424     14
+#> 6 (723;+Inf] -0.995     32
 ```
 
 ## Validation
@@ -525,24 +517,24 @@ gains_oot
 #> ================================================== 
 #> 
 #> Observations: 8000  |  Bins: 10
-#> Total IV: 0.9814
+#> Total IV: 1.0180
 #> 
 #> Performance Metrics:
-#>   KS Statistic: 38.64%
-#>   Gini Coefficient: 51.90%
-#>   AUC: 0.7595
+#>   KS Statistic: 39.10%
+#>   Gini Coefficient: -52.80%
+#>   AUC: 0.2360
 #> 
 #>  bin count pos_rate     woe     iv cum_pos_pct    ks lift
-#>  G01   820   53.17%  1.5942 0.3695       29.1% 23.2% 2.84
-#>  G02   815   34.48%  0.8251 0.0869       47.8% 33.7% 1.84
-#>  G03   816   26.10%  0.4265 0.0210       62.0% 38.6% 1.39
-#>  G04   844   18.72% -0.0011 0.0000       72.6% 38.6% 1.00
-#>  G05   751   15.31% -0.2431 0.0051       80.3% 36.5% 0.82
-#>  G06   809   12.11% -0.5145 0.0226       86.8% 32.1% 0.65
-#>  G07   802    9.85% -0.7468 0.0437       92.1% 26.3% 0.53
-#>  G08   785    7.52% -1.0429 0.0754       96.0% 19.0% 0.40
-#>  G09   760    5.39% -1.3971 0.1163       98.7% 10.7% 0.29
-#>  G10   798    2.38% -2.2464 0.2407      100.0%  0.0% 0.13
+#>  G01   802   54.61%  1.6494 0.3885       29.2% 23.6% 2.91
+#>  G02   832   34.74%  0.8347 0.0909       48.5% 34.5% 1.85
+#>  G03   802   25.44%  0.3907 0.0172       62.1% 39.0% 1.36
+#>  G04   818   18.95%  0.0137 0.0000       72.4% 39.1% 1.01
+#>  G05   747   16.47% -0.1561 0.0022       80.7% 37.7% 0.88
+#>  G06   893   11.65% -0.5576 0.0289       87.6% 32.5% 0.62
+#>  G07   735    8.98% -0.8447 0.0496       92.0% 26.6% 0.48
+#>  G08   816    7.60% -1.0263 0.0764       96.1% 19.2% 0.41
+#>  G09   776    5.28% -1.4103 0.1205       98.9% 10.6% 0.28
+#>  G10   779    2.18% -2.3098 0.2438      100.0%  0.0% 0.12
 ```
 
 Three things to check, in order. The event rate must fall monotonically
@@ -561,14 +553,16 @@ data.frame(
   gini   = round(c(gains_dev$metrics$gini, gains_oot$metrics$gini), 2),
   auc    = round(c(gains_dev$metrics$auc, gains_oot$metrics$auc), 4)
 )
-#>        sample    ks  gini    auc
-#> 1 development 39.94 53.29 0.7664
-#> 2 out-of-time 38.64 51.90 0.7595
+#>        sample    ks   gini    auc
+#> 1 development 40.55 -53.85 0.2307
+#> 2 out-of-time 39.10 -52.80 0.2360
 ```
 
-A drop of more than a few points from development to out-of-time is the
-usual signature of overfitting; holding steady, as here, is what a
-stable model looks like.
+The score rises as risk falls, so as a ranking of defaults its AUC is
+below one half and its Gini negative; `1 - AUC` and the absolute Gini
+are the figures usually quoted. A drop of more than a few points from
+development to out-of-time is the usual signature of overfitting;
+holding steady, as here, is what a stable model looks like.
 
 ``` r
 
@@ -631,17 +625,17 @@ psi_table <- psi_table[order(-psi_table$psi), ]
 row.names(psi_table) <- NULL
 psi_table
 #>         variable    psi
-#> 1          SCORE 0.0026
+#> 1          SCORE 0.0024
 #> 2            ltv 0.0021
 #> 3   bureau_score 0.0015
-#> 4    utilisation 0.0011
+#> 4    utilization 0.0010
 #> 5        housing 0.0007
 #> 6     occupation 0.0006
 #> 7         income 0.0005
 #> 8            age 0.0005
 #> 9   inquiries_6m 0.0004
 #> 10    delinq_12m 0.0004
-#> 11 tenure_months 0.0002
+#> 11 tenure_months 0.0003
 #> 12       channel 0.0002
 ```
 
@@ -678,24 +672,24 @@ sql <- obwoe_sql(
 writeLines(head(strsplit(as.character(sql), "\n")[[1]], 28))
 #> -- ---------------------------------------------------------------
 #> -- Weight of Evidence transformation
-#> -- Generated by OptimalBinningWoE 1.15.0
+#> -- Generated by OptimalBinningWoE 1.16.0
 #> -- Algorithm(s): jedi
 #> -- Dialect: postgres
 #> -- Interval convention: (lower, upper]  -- upper bound inclusive
 #> -- Variables: 11
 #> --
 #> -- Variable                 Type          Bins        IV
-#> --   bureau_score           numerical        6   0.30397
-#> --   income                 numerical        6   0.23397
-#> --   occupation             categorical      6   0.08242
-#> --   age                    numerical        6   0.05159
+#> --   bureau_score           numerical        6   0.30363
+#> --   income                 numerical        6   0.23364
+#> --   occupation             categorical      6   0.08234
+#> --   utilization            numerical        7   0.05207
+#> --   age                    numerical        6   0.05152
 #> --   inquiries_6m           numerical        4   0.04894
-#> --   utilisation            numerical        6   0.04856
-#> --   ltv                    numerical        6   0.04844
-#> --   delinq_12m             numerical        2   0.04733
-#> --   tenure_months          numerical        5   0.03185
-#> --   housing                categorical      4   0.02907
-#> --   channel                categorical      4   0.02778
+#> --   ltv                    numerical        6   0.04832
+#> --   delinq_12m             numerical        2   0.04735
+#> --   tenure_months          numerical        7   0.03292
+#> --   housing                categorical      4   0.02902
+#> --   channel                categorical      4   0.02779
 #> -- ---------------------------------------------------------------
 #> CREATE OR REPLACE VIEW risk.v_application_woe AS
 #> SELECT
@@ -703,7 +697,7 @@ writeLines(head(strsplit(as.character(sql), "\n")[[1]], 28))
 #> vintage,
 #> CASE
 #>     WHEN bureau_score IS NULL THEN 0
-#>     WHEN bureau_score <= 533 THEN 0.920469144302839
+#>     WHEN bureau_score <= 533 THEN 0.92013806448253188
 ```
 
 The intervals follow the same half-open $`(a,\,b]`$ convention as
@@ -731,29 +725,29 @@ data.frame(
   row.names = NULL
 )
 #>         variable   beta
-#> 1    (Intercept) -1.443
-#> 2   bureau_score  1.121
-#> 3         income  1.112
-#> 4     occupation  1.126
-#> 5            age  1.128
-#> 6   inquiries_6m  1.169
-#> 7    utilisation  1.104
-#> 8            ltv  1.236
-#> 9     delinq_12m  1.166
-#> 10 tenure_months  1.144
-#> 11       housing  1.212
-#> 12       channel  1.265
+#> 1    (Intercept) -1.445
+#> 2   bureau_score  1.126
+#> 3         income  1.123
+#> 4     occupation  1.131
+#> 5    utilization  1.122
+#> 6            age  1.128
+#> 7   inquiries_6m  1.180
+#> 8            ltv  1.247
+#> 9     delinq_12m  1.167
+#> 10 tenure_months  1.147
+#> 11       housing  1.210
+#> 12       channel  1.260
 ```
 
 ### To R
 
-For batch scoring in R, the recipe is the artefact. Save it with the
+For batch scoring in R, the recipe is the artifact. Save it with the
 coefficients and the screening decisions so the model can be reproduced
-and audited later.
+and reviewed later.
 
 ``` r
 
-artefact <- list(
+artifact <- list(
   recipe       = prepped,
   coefficients = coef(fit),
   scaling      = c(factor = factor_, offset = offset_),
@@ -761,13 +755,13 @@ artefact <- list(
   built_on     = Sys.Date(),
   package      = as.character(utils::packageVersion("OptimalBinningWoE"))
 )
-saveRDS(artefact, "scorecard_v1.rds")
+saveRDS(artifact, "scorecard_v1.rds")
 
-score_batch <- function(new_data, artefact) {
-  woe <- bake(artefact$recipe, new_data = new_data)
-  lp <- as.numeric(cbind(1, as.matrix(woe[names(artefact$coefficients)[-1]])) %*%
-                     artefact$coefficients)
-  round(artefact$scaling[["offset"]] - artefact$scaling[["factor"]] * lp)
+score_batch <- function(new_data, artifact) {
+  woe <- bake(artifact$recipe, new_data = new_data)
+  lp <- as.numeric(cbind(1, as.matrix(woe[names(artifact$coefficients)[-1]])) %*%
+                     artifact$coefficients)
+  round(artifact$scaling[["offset"]] - artifact$scaling[["factor"]] * lp)
 }
 ```
 
@@ -820,7 +814,7 @@ scorecard anyone will sign.
 The pipeline above produces, in order, everything a model document
 needs:
 
-| Question | Artefact |
+| Question | Artifact |
 |----|----|
 | Which variables were considered? | `sel`, one row per candidate |
 | Why was each one dropped? | `sel$reason`, `sel$reason_desc` |
@@ -870,10 +864,10 @@ sessionInfo()
 #> [1] stats     graphics  grDevices utils     datasets  methods   base     
 #> 
 #> other attached packages:
-#> [1] recipes_1.4.0            dplyr_1.2.1              OptimalBinningWoE_1.15.0
+#> [1] recipes_1.4.0            dplyr_1.2.1              OptimalBinningWoE_1.16.0
 #> 
 #> loaded via a namespace (and not attached):
-#>  [1] xfun_0.62           bslib_0.12.0        lattice_0.23-1      vctrs_0.7.3        
+#>  [1] xfun_0.63           bslib_0.12.0        lattice_0.23-1      vctrs_0.7.3        
 #>  [5] tools_4.6.2         generics_0.1.4      parallel_4.6.2      tibble_3.3.1       
 #>  [9] pkgconfig_2.0.3     Matrix_1.7-6        data.table_1.18.6.1 RColorBrewer_1.1-3 
 #> [13] desc_1.4.3          lifecycle_1.0.5     compiler_4.6.2      farver_2.1.2       
@@ -882,12 +876,12 @@ sessionInfo()
 #> [25] pillar_1.11.1       pkgdown_2.2.1       jquerylib_0.1.4     MASS_7.3-66        
 #> [29] cachem_1.1.0        gower_1.0.2         rpart_4.1.27        parallelly_1.50.0  
 #> [33] lava_1.11           dials_1.4.5         tidyselect_1.2.1    digest_0.6.39      
-#> [37] future_1.82.0       purrr_1.2.2         listenv_1.1.0       splines_4.6.2      
+#> [37] future_1.83.0       purrr_1.2.2         listenv_1.1.0       splines_4.6.2      
 #> [41] fastmap_1.2.0       grid_4.6.2          cli_3.6.6           magrittr_2.0.5     
 #> [45] survival_3.8-12     utf8_1.2.6          future.apply_1.21.0 withr_3.0.3        
 #> [49] scales_1.4.0        lubridate_1.9.5     timechange_0.4.0    rmarkdown_2.32     
 #> [53] globals_0.20.0      otel_0.3.0          nnet_7.3-21         timeDate_4052.112  
 #> [57] ragg_1.5.2          evaluate_1.0.5      knitr_1.52          hardhat_1.4.4      
 #> [61] rlang_1.3.0         Rcpp_1.1.2          glue_1.8.1          ipred_0.9-16       
-#> [65] jsonlite_2.0.0      R6_2.6.1            systemfonts_1.3.4   fs_2.1.0
+#> [65] jsonlite_2.0.0      R6_2.6.1            systemfonts_1.3.5   fs_2.1.0
 ```

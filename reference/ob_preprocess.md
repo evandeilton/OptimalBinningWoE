@@ -157,12 +157,24 @@ deviation, is never capped and is not counted in `outlier_count`, so the
 "this field was blank" information survives outlier treatment. The input
 vector is never modified.
 
+**Missing-value code and binning**: to the binning engines and to
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md),
+`num_miss_value` (default `-999`) is an ordinary value. Lying below the
+observed values, it falls in the lowest bin, which can also hold the
+lowest observed values: some engines give the code an interval of its
+own, such as `(-Inf;-999]`, others do not. To keep missing values apart,
+pass the feature to
+[`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+with its `NA` values, which get a bin of their own, or declare the code
+with `control.obwoe(special_values = -999)`, which also gives it its own
+bin.
+
 **Use Cases**:
 
 - **Before binning**: Stabilize binning algorithms by removing extreme
   values that could create singleton bins.
 
-- **Data quality audit**: Identify features with excessive missingness
+- **Data quality checks**: Identify features with excessive missingness
   or outliers.
 
 - **Model deployment**: Ensure test data undergoes identical

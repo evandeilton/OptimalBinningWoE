@@ -1,10 +1,11 @@
-# Optimal Binning for Categorical Variables using Sliding Window Binning (SWB)
+# Jensen-Shannon Divergence Merging for Categorical Variables (named swb)
 
-This function performs optimal binning for categorical variables using
-the Sliding Window Binning (SWB) algorithm. This approach combines
-initial grouping based on frequency thresholds with iterative
-optimization to achieve monotonic Weight of Evidence (WoE) while
-maximizing Information Value (IV).
+This function performs binning for categorical variables by greedy
+divergence-driven merging: after rare categories are pooled, it
+repeatedly merges the pair of bins with the smallest Jensen-Shannon
+divergence (adjacent pairs in Weight of Evidence order are preferred).
+Despite the name (Sliding Window Binning), no window is slid and the
+search is not exact.
 
 ## Usage
 
@@ -27,8 +28,8 @@ ob_categorical_swb(
 - feature:
 
   A character vector or factor representing the categorical predictor
-  variable. Missing values (NA) will be converted to the string "NA" and
-  treated as a separate category.
+  variable. Missing values (`NA` and the level `"NA"`) get a bin of
+  their own (see "Missing values").
 
 - target:
 
@@ -135,9 +136,10 @@ The SWB algorithm follows these steps:
 2.  **Preprocessing**: Initial bins are sorted by their WoE values to
     establish a baseline ordering.
 
-3.  **Sliding Window Optimization**: An iterative process evaluates
-    adjacent bin pairs and merges those that contribute least to the
-    overall Information Value or violate monotonicity constraints.
+3.  **Divergence Merging**: An iterative process merges the pair of bins
+    (any two bins, with a small preference for WoE-adjacent pairs) with
+    the smallest Jensen-Shannon divergence, then re-sorts the bins by
+    WoE.
 
 4.  **Constraint Enforcement**: The final binning respects the specified
     `min_bins` and `max_bins` limits while maintaining WoE monotonicity.
@@ -148,7 +150,7 @@ Key features of this implementation:
   rare categories to reduce dimensionality.
 
 - **Statistical Similarity Measures**: Utilizes Jensen-Shannon
-  divergence to determine optimal merge candidates.
+  divergence to choose the pair to merge.
 
 - **Monotonicity Preservation**: Ensures final bins exhibit consistent
   WoE trends (either increasing or decreasing).
@@ -191,6 +193,29 @@ on the platform.
 
 - Rare category grouping helps stabilize WoE estimates for infrequent
   values.
+
+## Missing values
+
+Missing values of `feature` (`NA`, and the level `"NA"`, with a warning
+of class `"obwoe_literal_na"`) always get a bin of their own, whatever
+their number, labeled `"NA"`, placed last and flagged by `is_na_bin`; it
+is never merged with another bin. The engine groups the levels of the
+other rows, so the other bins are those of the non-missing rows. With
+that bin present, `woe`, `iv` and `total_iv` of every bin are computed
+over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. An engine that reports no
+`total_iv` (`ob_categorical_fetb`) gains one, and its `total_iv_engine`
+is the sum of `iv_engine`. The engine's scalar summaries, such as
+`total_divergence`, `total_iv_corrected` and `log_score`, describe the
+non-missing rows only, while `total_iv` covers all rows. Without missing
+values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error, as
+is a single non-missing level for `ob_categorical_cm`,
+`ob_categorical_dmiv` and `ob_categorical_ivb`, which need two.
 
 ## Examples
 

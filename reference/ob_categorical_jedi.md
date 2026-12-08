@@ -1,11 +1,11 @@
-# Optimal Binning for Categorical Variables using JEDI Algorithm
+# Greedy IV-Loss Merging for Categorical Variables (named jedi)
 
-Performs supervised discretization of categorical variables using the
-Joint Entropy-Driven Information Maximization (JEDI) algorithm. This
-advanced method combines information-theoretic optimization with
-intelligent bin merging strategies, employing Bayesian smoothing for
-numerical stability and adaptive monotonicity enforcement to produce
-robust, interpretable binning solutions.
+Performs supervised discretization of categorical variables by greedy
+merging: categories ordered by Weight of Evidence are merged, one
+adjacent pair at a time, choosing the pair whose fusion loses the least
+Bayesian-smoothed Information Value, with monotonicity repair. Despite
+the name (Joint Entropy-Driven Information maximization), no entropy is
+computed and the search is not exact.
 
 ## Usage
 
@@ -28,8 +28,8 @@ ob_categorical_jedi(
 - feature:
 
   A character vector or factor representing the categorical predictor
-  variable to be binned. Missing values are automatically converted to
-  the category `"NA"`.
+  variable. Missing values (`NA` and the level `"NA"`) get a bin of
+  their own (see "Missing values").
 
 - target:
 
@@ -122,11 +122,8 @@ A list containing the binning results with the following components:
 
 ## Details
 
-The JEDI (Joint Entropy-Driven Information Maximization) algorithm
-represents a sophisticated approach to categorical binning that jointly
-optimizes Information Value while maintaining monotonic Weight of
-Evidence constraints through intelligent violation detection and repair
-strategies.
+The JEDI algorithm merges categories greedily by Information Value loss
+while repairing violations of a monotonic Weight of Evidence order.
 
 **Algorithm Workflow:**
 
@@ -156,10 +153,10 @@ strategies.
 
 8.  Bayesian-smoothed metric computation
 
-**Joint Entropy-Driven Optimization:**
+**Merge Criterion:**
 
-Unlike greedy algorithms that optimize locally, JEDI considers the
-global impact of each merge on total Information Value:
+Each merge is chosen by its effect on the total Information Value (a
+one-step greedy choice):
 
 \$\$IV\_{total} = \sum\_{i=1}^{k} (p_i - n_i) \times
 \ln\left(\frac{p_i}{n_i}\right)\$\$
@@ -223,7 +220,8 @@ small.
 
 **Key Innovations:**
 
-- **Joint optimization**: Global IV consideration (vs. local greedy)
+- **Total-IV criterion**: each greedy merge is scored by the total IV
+  after the merge
 
 - **Smart violation repair**: Severity-based prioritization
 
@@ -235,18 +233,41 @@ small.
 
 **Comparison with Related Methods:**
 
-|            |                  |                  |           |
-|------------|------------------|------------------|-----------|
-| **Method** | **Optimization** | **Monotonicity** | **Speed** |
-| JEDI       | Joint/Global     | Adaptive         | Medium    |
-| IVB        | DP (Exact)       | Enforced         | Slow      |
-| GMB        | Greedy/Local     | Enforced         | Fast      |
-| ChiMerge   | Statistical      | Optional         | Fast      |
+|            |                   |                  |           |
+|------------|-------------------|------------------|-----------|
+| **Method** | **Optimization**  | **Monotonicity** | **Speed** |
+| JEDI       | Greedy (total IV) | Adaptive         | Medium    |
+| IVB        | DP (Exact)        | Enforced         | Slow      |
+| GMB        | Greedy/Local      | Enforced         | Fast      |
+| ChiMerge   | Statistical       | Optional         | Fast      |
 
 **Ties:** categories with equal event rates or WoE values are ordered by
 ascending count, then by category name (byte-wise), and equal counts by
 name, so the fitted bins do not depend on the row order of the data or
 on the platform.
+
+## Missing values
+
+Missing values of `feature` (`NA`, and the level `"NA"`, with a warning
+of class `"obwoe_literal_na"`) always get a bin of their own, whatever
+their number, labeled `"NA"`, placed last and flagged by `is_na_bin`; it
+is never merged with another bin. The engine groups the levels of the
+other rows, so the other bins are those of the non-missing rows. With
+that bin present, `woe`, `iv` and `total_iv` of every bin are computed
+over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. An engine that reports no
+`total_iv` (`ob_categorical_fetb`) gains one, and its `total_iv_engine`
+is the sum of `iv_engine`. The engine's scalar summaries, such as
+`total_divergence`, `total_iv_corrected` and `log_score`, describe the
+non-missing rows only, while `total_iv` covers all rows. Without missing
+values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error, as
+is a single non-missing level for `ob_categorical_cm`,
+`ob_categorical_dmiv` and `ob_categorical_ivb`, which need two.
 
 ## References
 
@@ -257,9 +278,8 @@ Cover, T. M., & Thomas, J. A. (2006). *Elements of Information Theory*
 Kullback, S. (1959). *Information Theory and Statistics*. Wiley.
 
 Navas-Palencia, G. (2020). Optimal binning: mathematical programming
-formulation and solution approach. *Expert Systems with Applications*,
-158, 113508.
-[doi:10.1016/j.eswa.2020.113508](https://doi.org/10.1016/j.eswa.2020.113508)
+formulation. *arXiv preprint* arXiv:2001.08025.
+[doi:10.48550/arXiv.2001.08025](https://doi.org/10.48550/arXiv.2001.08025)
 
 Good, I. J. (1965). *The Estimation of Probabilities: An Essay on Modern
 Bayesian Methods*. MIT Press.
@@ -610,10 +630,10 @@ if (length(na_bin_idx) > 0) {
 }
 #> 
 #> Missing value treatment:
-#>   NA bin: Retired%;%SelfEmployed%;%NA%;%Contract 
-#>   NA count: 587 
-#>   NA event rate: 0.112 
-#>   NA WoE: -0.031 
-#>   NA IV contribution: 4e-04 
+#>   NA bin: NA 
+#>   NA count: 75 
+#>   NA event rate: 0.107 
+#>   NA WoE: -0.05 
+#>   NA IV contribution: 1e-04 
 # }
 ```

@@ -1,11 +1,11 @@
-# Optimal Binning for Numerical Features using Monotonic Risk Binning with Likelihood Ratio Pre-binning
+# Greedy IV Merging with Monotonicity for Numerical Features (named mrblp)
 
 Implements a greedy binning algorithm with monotonicity enforcement and
 **majority-vote direction detection**. *Important Note*: Despite the
-"Likelihood Ratio Pre-binning" designation in the name, the current
-implementation uses **equal-frequency pre-binning** without likelihood
-ratio statistics. The algorithm is functionally a variant of Monotonic
-Optimal Binning (MOB) with minor differences in merge strategies.
+"Likelihood Ratio Pre-binning" designation in the name, the algorithm
+uses **equal-frequency pre-binning** without likelihood ratio
+statistics. The algorithm is functionally a variant of Monotonic Optimal
+Binning (MOB) with minor differences in merge strategies.
 
 This method is suitable for credit scoring applications requiring
 monotonic WoE patterns, but users should be aware that it does not
@@ -31,11 +31,10 @@ ob_numerical_mrblp(
 
 - feature:
 
-  Numeric vector of feature values to be binned. Missing values (NA/NaN)
-  are dropped silently: those rows are counted in no bin and the counts
-  add up to the number of non-missing rows. `-Inf` and `+Inf` are kept
-  as extreme values in the first and last bin and never become
-  cutpoints. A feature whose values are all missing is an error.
+  A numeric vector representing the continuous predictor variable.
+  Missing values (`NA`/`NaN`) get a bin of their own (see "Missing
+  values"); `-Inf` and `+Inf` fall in the first and last bin and never
+  become a cutpoint.
 
 - target:
 
@@ -66,8 +65,8 @@ ob_numerical_mrblp(
 - convergence_threshold:
 
   Convergence threshold (default: 1e-6). Must be positive; accepted for
-  compatibility. Merging stops when the WoE is monotonic, `min_bins` is
-  reached or `max_iterations` is exhausted.
+  compatibility and not used. Merging stops when the WoE is monotonic,
+  `min_bins` is reached or `max_iterations` is exhausted.
 
 - max_iterations:
 
@@ -179,13 +178,12 @@ always respecting `min_bins`:
     test of zero occurrences under the overall event rate \\r_0\\
     rejects chance, \$\$P_0 = (1 - r_0)^{n} \le 0.01\$\$ (\\r_0^{n}\\
     for a bin without non-events), roughly \\n r_0 \ge 4.6\\. Otherwise
-    the least supported pure bin is merged with the neighbour whose
-    merge keeps the largest total IV, and the test is repeated.
+    the least supported pure bin is merged with the neighbor whose merge
+    keeps the largest total IV, and the test is repeated.
 
 With rare events (a handful of training events) this keeps blocks that
 are empty of events only by chance from staying as separate bins; a
-perfect separator (\\n r_0\\ large) is unaffected. Versions up to 1.14.1
-had no such rule.
+perfect separator (\\n r_0\\ large) is unaffected.
 
 **Phase 3: Initial WoE/IV Calculation**
 
@@ -206,8 +204,7 @@ The algorithm determines the desired monotonicity direction via
 \\\\\text{WoE}\_i \> \text{WoE}\_{i-1}\\ \ge \\\\\text{WoE}\_i \<
 \text{WoE}\_{i-1}\\ \\ \text{FALSE} & \text{otherwise} \end{cases}\$\$
 
-This is also the rule used by MOB (which in earlier versions used the
-first two bins only, `WoE[1] >= WoE[0]`). It differs from:
+This is also the rule used by MOB. It differs from:
 
 - **MBLP**: Uses Pearson correlation between bin indices and WoE
 
@@ -230,10 +227,10 @@ i+1\right)\$\$
 
 where the total is computed exactly as reported (`laplace_smoothing` per
 bin, all \\k-1\\ bins renormalized), i.e. a greedy step on the reported
-objective. (Versions up to 1.14.1 merged the pair with the smallest
-\\\|\text{IV}\_i - \text{IV}\_{i+1}\|\\, which is 0 for two bins with
-opposite WoE and equal IV, the most distinct pair.) The same IV change
-chooses the neighbour of a rare bin in Phase 2.
+objective. The pair is not chosen by the smallest \\\|\text{IV}\_i -
+\text{IV}\_{i+1}\|\\, which is 0 for two bins with opposite WoE and
+equal IV, the most distinct pair. The same IV change chooses the
+neighbor of a rare bin in Phase 2.
 
 **Theoretical Foundations**
 
@@ -255,7 +252,7 @@ chooses the neighbour of a rare bin in Phase 2.
 |------------|-----------------|-------------------------|---------------------|
 | **Method** | **Pre-binning** | **Direction Detection** | **Merge Criterion** |
 | MRBLP      | Equal-frequency | Majority vote           | Min IV loss         |
-| MOB        | Equal-frequency | First two bins          | Min IV loss         |
+| MOB        | Equal-frequency | Majority vote           | Min IV loss         |
 | MBLP       | Quantile-based  | Pearson correlation     | Min IV loss         |
 | MDLP       | Equal-frequency | N/A (optional)          | MDL cost            |
 
@@ -272,8 +269,30 @@ Identical to MOB: \\O(N \log N + k^2 \times \text{max\\iterations})\\
 
 - **Use MBLP**: For more robust direction detection via correlation.
 
-- **Use MDLP**: For information-theoretic optimality without mandatory
+- **Use MDLP**: For merging by an MDL cost without mandatory
   monotonicity.
+
+## Missing values
+
+Missing values of `feature` (`NA` and `NaN`) always get a bin of their
+own, whatever their number, labeled `"NA"`, placed last and flagged by
+`is_na_bin`; it is never merged with another bin. The engine bins the
+other rows, so `cutpoints` and the other bins are those of the
+non-missing rows. With that bin present, `woe`, `iv` and `total_iv` of
+every bin are computed over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. The engines that report no
+`total_iv` (`ob_numerical_fast_mdlp`, `ob_numerical_fetb`,
+`ob_numerical_jedi` and `ob_numerical_jedi_mwoe`) gain one, and their
+`total_iv_engine` is the sum of `iv_engine`. The engine's scalar
+summaries, such as `gini`, `ks`, `monotonic`, `total_divergence` and
+`total_iv_corrected`, describe the non-missing rows only, while
+`total_iv` covers all rows. Without missing values the output is the
+engine's. A feature whose values are all missing, or whose non-missing
+rows lack a target class, is an error.
 
 ## References
 
@@ -284,8 +303,8 @@ Identical to MOB: \\O(N \log N + k^2 \times \text{max\\iterations})\\
   code\]
 
 - Mironchyk, P., & Tchistiakov, V. (2017). "Monotone optimal binning
-  algorithm for credit risk modeling". *Frontiers in Applied Mathematics
-  and Statistics*, 3, 2.
+  algorithm for credit risk modeling". Working paper.
+  [doi:10.13140/RG.2.2.31885.44003](https://doi.org/10.13140/RG.2.2.31885.44003)
 
 - Zeng, G. (2014). "A Necessary Condition for a Good Binning Algorithm
   in Credit Scoring". *Applied Mathematical Sciences*, 8(65), 3229-3242.

@@ -21,9 +21,8 @@ ob_check_distincts(x, target)
 - target:
 
   Integer vector of binary target values (0/1). Must have the same
-  length as `x`. While not used in the distinct count calculation, it is
-  required for interface consistency and may be used for future
-  extensions (e.g., counting distinct values per class).
+  length as `x`. It is not used in the distinct count and is required
+  for interface consistency.
 
 ## Value
 
@@ -47,9 +46,10 @@ to:
 - Decide between binning strategies (continuous vs categorical).
 
 **Handling of Missing Values**: `NA`, `NaN`, and `Inf` values are
-excluded from the count. To include missing values as a distinct
-category, preprocess `x` by converting missings to a placeholder (e.g.,
-`"-999"` for numeric, `"Missing"` for character).
+excluded from the count.
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+gives missing values a bin of their own, so they need no placeholder
+value.
 
 ## Examples
 

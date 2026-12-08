@@ -26,11 +26,10 @@ ob_numerical_ir(
 
 - feature:
 
-  A numeric vector representing the continuous predictor variable. Rows
-  whose value is missing (`NA`/`NaN`) are excluded from the fit
-  silently, so the bin counts sum to the number of non-missing rows;
-  `-Inf` and `+Inf` are kept as extreme values of the first and last bin
-  and never become a cutpoint.
+  A numeric vector representing the continuous predictor variable.
+  Missing values (`NA`/`NaN`) get a bin of their own (see "Missing
+  values"); `-Inf` and `+Inf` fall in the first and last bin and never
+  become a cutpoint.
 
 - target:
 
@@ -75,8 +74,9 @@ ob_numerical_ir(
 
 - convergence_threshold:
 
-  Numeric. Reserved for future use. Currently not actively used by the
-  PAVA algorithm, which has guaranteed convergence. Defaults to 1e-6.
+  Numeric. Must be positive; accepted for interface compatibility and
+  not used: PAVA ends after a finite number of pooling steps. Defaults
+  to 1e-6.
 
 - max_iterations:
 
@@ -115,20 +115,22 @@ A list containing the binning results:
   reported WoE and on the reference WoE
   `log((count_pos + 0.5) / (count_neg + 0.5))`. When monotonicity was
   requested and this is FALSE (the merges stop at `min_bins`), a warning
-  is raised. Up to version 1.14.1 nothing signalled it.
+  is raised.
 
 ## Details
 
 This function implements a **shape-constrained** binning approach using
-**Isotonic Regression**. Unlike heuristic merging strategies (ChiMerge,
-DP), this method finds the optimal monotonic fit in a single pass.
+**Isotonic Regression**. PAVA finds the least-squares monotone fit of
+the pre-bin event rates in a single pass; the partition itself is not
+searched over all contiguous partitions.
 
 **Core Algorithm (PAVA):** The Pool Adjacent Violators Algorithm (Best &
 Chakravarti, 1990) is used to transform the empirical event rates of
 initial bins into a sequence that is either monotonically increasing or
 decreasing. It works by scanning the sequence and merging ("pooling")
-any adjacent pairs that violate the desired trend until a perfect fit is
-achieved. This guarantees an optimal solution in \\O(n)\\ time.
+any adjacent pairs that violate the desired trend until a monotone
+sequence is reached. The weighted isotonic fit it returns is exact, in
+\\O(n)\\ time for \\n\\ pre-bins.
 
 **Process Flow:**
 
@@ -163,14 +165,36 @@ when the bin count matters more than the shape constraint.
 
 **Advantages:**
 
-- **Global Optimality:** PAVA finds the best fit under the monotonicity
-  constraint.
+- **Exact isotonic fit:** PAVA finds the best weighted fit of the
+  pre-bin event rates under the monotonicity constraint.
 
 - **No Hyperparameters:** Unlike ChiMerge's p-value threshold, PAVA
   requires no significance level tuning for the core regression step.
 
 - **Robustness:** Less sensitive to arbitrary thresholds compared to
   greedy merging.
+
+## Missing values
+
+Missing values of `feature` (`NA` and `NaN`) always get a bin of their
+own, whatever their number, labeled `"NA"`, placed last and flagged by
+`is_na_bin`; it is never merged with another bin. The engine bins the
+other rows, so `cutpoints` and the other bins are those of the
+non-missing rows. With that bin present, `woe`, `iv` and `total_iv` of
+every bin are computed over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. The engines that report no
+`total_iv` (`ob_numerical_fast_mdlp`, `ob_numerical_fetb`,
+`ob_numerical_jedi` and `ob_numerical_jedi_mwoe`) gain one, and their
+`total_iv_engine` is the sum of `iv_engine`. The engine's scalar
+summaries, such as `gini`, `ks`, `monotonic`, `total_divergence` and
+`total_iv_corrected`, describe the non-missing rows only, while
+`total_iv` covers all rows. Without missing values the output is the
+engine's. A feature whose values are all missing, or whose non-missing
+rows lack a target class, is an error.
 
 ## References
 

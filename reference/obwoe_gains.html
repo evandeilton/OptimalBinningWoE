@@ -9,7 +9,25 @@ An &quot;obwoe&quot; object from obwoe (uses stored binning)
 A data.frame from obwoe_apply (uses bin/WoE columns)
 Any data.frame with a grouping variable (e.g., score deciles)
 
-"><meta property="og:description" content="Computes a comprehensive gains table (also known as a lift table or
+
+For an &quot;obwoe&quot; object the counts, WoE, IV and total IV are the
+fitted values (see obwoe, section &quot;Weight of evidence and
+information value&quot;), so metrics$total_iv equals
+summary(obj) and obwoe_select. Objects whose results
+lack is_na_bin report their stored woe, iv and total
+IV.
+Only binary targets are supported: a feature fitted on a multinomial
+target is an error.
+For a data.frame, the table's WoE and IV (and the total IV) are
+computed from the event and non-event counts of the groups in obj
+by the same formula, with smoothing
+woe_smoothing (\(a\)) and \(J\) the number of groups:
+\(p_j = (n_{j,1} + a) / (N_1 + a J)\), \(q_j = (n_{j,0} + a) / (N_0 + a J)\),
+\(WoE_j = \ln(p_j / q_j)\), \(IV_j = (p_j - q_j) WoE_j\). Grouping the
+training rows by the &amp;lt;feature&amp;gt;_bin column of
+obwoe_apply therefore reproduces the fitted WoE, IV and total
+IV when the model was fitted with the same smoothing; on other data they
+are that sample's own WoE and IV, not the fitted ones."><meta property="og:description" content="Computes a comprehensive gains table (also known as a lift table or
 decile analysis) for evaluating the discriminatory power of credit scoring
 models and optimal binning transformations. The gains table is a fundamental
 tool in credit risk management for model validation, cutoff selection,
@@ -19,7 +37,25 @@ An &quot;obwoe&quot; object from obwoe (uses stored binning)
 A data.frame from obwoe_apply (uses bin/WoE columns)
 Any data.frame with a grouping variable (e.g., score deciles)
 
-"><meta property="og:image" content="https://evandeilton.github.io/OptimalBinningWoE/logo.png"></head><body>
+
+For an &quot;obwoe&quot; object the counts, WoE, IV and total IV are the
+fitted values (see obwoe, section &quot;Weight of evidence and
+information value&quot;), so metrics$total_iv equals
+summary(obj) and obwoe_select. Objects whose results
+lack is_na_bin report their stored woe, iv and total
+IV.
+Only binary targets are supported: a feature fitted on a multinomial
+target is an error.
+For a data.frame, the table's WoE and IV (and the total IV) are
+computed from the event and non-event counts of the groups in obj
+by the same formula, with smoothing
+woe_smoothing (\(a\)) and \(J\) the number of groups:
+\(p_j = (n_{j,1} + a) / (N_1 + a J)\), \(q_j = (n_{j,0} + a) / (N_0 + a J)\),
+\(WoE_j = \ln(p_j / q_j)\), \(IV_j = (p_j - q_j) WoE_j\). Grouping the
+training rows by the &amp;lt;feature&amp;gt;_bin column of
+obwoe_apply therefore reproduces the fitted WoE, IV and total
+IV when the model was fitted with the same smoothing; on other data they
+are that sample's own WoE and IV, not the fitted ones."><meta property="og:image" content="https://evandeilton.github.io/OptimalBinningWoE/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -27,7 +63,7 @@ Any data.frame with a grouping variable (e.g., score deciles)
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -40,7 +76,7 @@ Any data.frame with a grouping variable (e.g., score deciles)
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -59,7 +95,7 @@ Any data.frame with a grouping variable (e.g., score deciles)
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Gains Table Statistics for Credit Risk Scorecard Evaluation</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obwoe.R" class="external-link"><code>R/obwoe.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obwoe.R" class="external-link"><code>R/obwoe.R</code></a></small>
       <div class="d-none name"><code>obwoe_gains.Rd</code></div>
     </div>
 
@@ -72,7 +108,25 @@ and regulatory reporting (Basel II/III, IFRS 9).</p>
 <p>This function accepts three types of input:</p><ol><li><p>An <code>"obwoe"</code> object from <code><a href="obwoe.html">obwoe</a></code> (uses stored binning)</p></li>
 <li><p>A <code>data.frame</code> from <code><a href="obwoe_apply.html">obwoe_apply</a></code> (uses bin/WoE columns)</p></li>
 <li><p>Any <code>data.frame</code> with a grouping variable (e.g., score deciles)</p></li>
-</ol></div>
+</ol><p>For an <code>"obwoe"</code> object the counts, WoE, IV and total IV are the
+fitted values (see <code><a href="obwoe.html">obwoe</a></code>, section "Weight of evidence and
+information value"), so <code>metrics$total_iv</code> equals
+<code>summary(obj)</code> and <code><a href="obwoe_select.html">obwoe_select</a></code>. Objects whose results
+lack <code>is_na_bin</code> report their stored <code>woe</code>, <code>iv</code> and total
+IV.
+Only binary targets are supported: a feature fitted on a multinomial
+target is an error.</p>
+<p>For a <code>data.frame</code>, the table's WoE and IV (and the total IV) are
+computed from the event and non-event counts of the groups in <code>obj</code>
+by the same formula, with smoothing
+<code>woe_smoothing</code> (\(a\)) and \(J\) the number of groups:
+\(p_j = (n_{j,1} + a) / (N_1 + a J)\), \(q_j = (n_{j,0} + a) / (N_0 + a J)\),
+\(WoE_j = \ln(p_j / q_j)\), \(IV_j = (p_j - q_j) WoE_j\). Grouping the
+training rows by the <code>&lt;feature&gt;_bin</code> column of
+<code><a href="obwoe_apply.html">obwoe_apply</a></code> therefore reproduces the fitted WoE, IV and total
+IV when the model was fitted with the same smoothing; on other data they
+are that sample's own WoE and IV, not the fitted ones.</p>
+    </div>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
@@ -82,7 +136,8 @@ and regulatory reporting (Basel II/III, IFRS 9).</p>
 <span>  feature <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  use_column <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"auto"</span>, <span class="st">"bin"</span>, <span class="st">"woe"</span>, <span class="st">"direct"</span><span class="op">)</span>,</span>
 <span>  sort_by <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"id"</span>, <span class="st">"woe"</span>, <span class="st">"event_rate"</span>, <span class="st">"bin"</span><span class="op">)</span>,</span>
-<span>  n_groups <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  n_groups <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  woe_smoothing <span class="op">=</span> <span class="fl">0.5</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -129,10 +184,10 @@ For <code>data.frame</code> objects: can be any column name representing groups
 
 <dt id="arg-sort-by">sort_by<a class="anchor" aria-label="anchor" href="#arg-sort-by"></a></dt>
 <dd><p>Character string specifying sort order for bins:</p><dl><dt><code>"id"</code></dt>
-<dd><p>The algorithm's own internal bin order - default.
-    For a <code>data.frame</code>, the groups' natural order: factor levels,
-    ascending value for a numeric column (earlier versions sorted numeric
-    values as text), alphabetical order otherwise.</p></dd>
+<dd><p>The bin order of the fit (default), with the
+    missing-value bin last. For a <code>data.frame</code>, the groups' natural
+    order: factor levels, ascending value for a numeric column,
+    alphabetical order otherwise.</p></dd>
 
   <dt><code>"woe"</code></dt>
 <dd><p>Descending WoE (highest risk first)</p></dd>
@@ -145,15 +200,23 @@ For <code>data.frame</code> objects: can be any column name representing groups
     factor column, alphabetical order of the bin labels otherwise</p></dd>
 
 
-</dl><p><strong>Note:</strong> the default is <code>"id"</code>, not <code>"woe"</code> – kept as-is
-in 1.13.1 to avoid changing existing callers' output; only this
-documentation was wrong before.</p></dd>
+</dl><p>The order sets the rows of <code>table</code> and its cumulative columns; it
+does not affect <code>metrics</code>.</p></dd>
 
 
 <dt id="arg-n-groups">n_groups<a class="anchor" aria-label="anchor" href="#arg-n-groups"></a></dt>
 <dd><p>Integer. For continuous variables (e.g., scores), the number
 of groups (deciles) to create. Default is <code>NULL</code> (use existing groups).
 Set to 10 for standard decile analysis.</p></dd>
+
+
+<dt id="arg-woe-smoothing">woe_smoothing<a class="anchor" aria-label="anchor" href="#arg-woe-smoothing"></a></dt>
+<dd><p>Non-negative number. Smoothing constant of the WoE and
+IV computed for a <code>data.frame</code>; default <code>0.5</code>, the default of
+<code><a href="control.obwoe.html">control.obwoe</a></code>. <code>0</code> gives the unsmoothed values, with
+<code>NA</code> WoE and IV (and <code>NA</code> total IV and metrics) for a group
+without events or non-events. Ignored for an <code>"obwoe"</code> object,
+whose fitted values are used.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -163,22 +226,30 @@ Set to 10 for standard decile analysis.</p></dd>
 
   <dt><code>metrics</code></dt>
 <dd><p>Named list of global performance metrics:</p><dl><dt><code>ks</code></dt>
-<dd><p>Kolmogorov-Smirnov statistic (%)</p></dd>
+<dd><p>Kolmogorov-Smirnov statistic of the score
+        (percent)</p></dd>
 
       <dt><code>gini</code></dt>
-<dd><p>Gini coefficient (%)</p></dd>
+<dd><p>Gini coefficient, \(100 (2 AUC - 1)\)
+        (percent)</p></dd>
 
       <dt><code>auc</code></dt>
-<dd><p>Area Under ROC Curve</p></dd>
+<dd><p>AUC of the score, where a larger score indicates
+        a higher event rate (proportion); the score is the WoE for an
+        <code>"obwoe"</code> object (see Details for a <code>data.frame</code>)</p></dd>
 
       <dt><code>total_iv</code></dt>
 <dd><p>Total Information Value</p></dd>
 
       <dt><code>ks_bin</code></dt>
-<dd><p>Bin where maximum KS occurs</p></dd>
+<dd><p>Bin where the maximum KS occurs, bins sorted by
+        decreasing score</p></dd>
 
 
-</dl><p></p></dd>
+</dl><p><code>auc</code>, <code>gini</code>, <code>ks</code> and <code>ks_bin</code> are <code>NA</code>
+    when the score of a non-empty bin is undefined (a WoE with
+    <code>woe_smoothing = 0</code> and a bin lacking events or non-events) or
+    the target has one class.</p></dd>
 
   <dt><code>feature</code></dt>
 <dd><p>Feature/variable name analyzed</p></dd>
@@ -212,26 +283,57 @@ model should show monotonically increasing event rates as risk score increases.<
 <h3 id="bin-level-statistics-metrics-">Bin-Level Statistics (18 metrics)<a class="anchor" aria-label="anchor" href="#bin-level-statistics-metrics-"></a></h3>
 
 
-<table class="table table"><tr><td><strong>Column</strong></td><td><strong>Formula</strong></td><td><strong>Description</strong></td></tr><tr><td><code>bin</code></td><td>-</td><td>Bin label or interval</td></tr><tr><td><code>count</code></td><td>\(n_i\)</td><td>Total observations in bin</td></tr><tr><td><code>count_pct</code></td><td>\(n_i / N\)</td><td>Proportion of total population</td></tr><tr><td><code>pos_count</code></td><td>\(n_{i,1}\)</td><td>Event count (Bad, target=1)</td></tr><tr><td><code>neg_count</code></td><td>\(n_{i,0}\)</td><td>Non-event count (Good, target=0)</td></tr><tr><td><code>pos_rate</code></td><td>\(n_{i,1} / n_i\)</td><td>Event rate (Bad rate) in bin</td></tr><tr><td><code>neg_rate</code></td><td>\(n_{i,0} / n_i\)</td><td>Non-event rate (Good rate)</td></tr><tr><td><code>pos_pct</code></td><td>\(n_{i,1} / N_1\)</td><td>Distribution of events</td></tr><tr><td><code>neg_pct</code></td><td>\(n_{i,0} / N_0\)</td><td>Distribution of non-events</td></tr><tr><td><code>odds</code></td><td>\(n_{i,1} / n_{i,0}\)</td><td>Odds of event</td></tr><tr><td><code>log_odds</code></td><td>\(\ln(\text{odds})\)</td><td>Log-odds (logit)</td></tr><tr><td><code>woe</code></td><td>\(\ln(p_i / q_i)\)</td><td>Weight of Evidence</td></tr><tr><td><code>iv</code></td><td>\((p_i - q_i) \cdot WoE_i\)</td><td>Information Value contribution</td></tr><tr><td><code>cum_pos_pct</code></td><td>\(\sum_{j \le i} p_j\)</td><td>Cumulative events captured</td></tr><tr><td><code>cum_neg_pct</code></td><td>\(\sum_{j \le i} q_j\)</td><td>Cumulative non-events</td></tr><tr><td><code>ks</code></td><td>\(|F_1(i) - F_0(i)|\)</td><td>KS statistic at bin</td></tr><tr><td><code>lift</code></td><td>\(\text{pos\_rate} / \bar{p}\)</td><td>Lift over random</td></tr><tr><td><code>capture_rate</code></td><td>\(cum\_pos\_pct\)</td><td>Cumulative capture rate</td></tr></table></div>
+<table class="table table"><tr><td><strong>Column</strong></td><td><strong>Formula</strong></td><td><strong>Description</strong></td></tr><tr><td><code>bin</code></td><td>-</td><td>Bin label or interval</td></tr><tr><td><code>count</code></td><td>\(n_i\)</td><td>Total observations in bin</td></tr><tr><td><code>count_pct</code></td><td>\(n_i / N\)</td><td>Proportion of total population</td></tr><tr><td><code>pos_count</code></td><td>\(n_{i,1}\)</td><td>Event count (Bad, target=1)</td></tr><tr><td><code>neg_count</code></td><td>\(n_{i,0}\)</td><td>Non-event count (Good, target=0)</td></tr><tr><td><code>is_na_bin</code></td><td>-</td><td><code>TRUE</code> for the missing-value bin</td></tr><tr><td><code>is_special_bin</code></td><td>-</td><td><code>TRUE</code> for a special-value bin</td></tr><tr><td><code>pos_rate</code></td><td>\(n_{i,1} / n_i\)</td><td>Event rate (Bad rate) in bin</td></tr><tr><td><code>neg_rate</code></td><td>\(n_{i,0} / n_i\)</td><td>Non-event rate (Good rate)</td></tr><tr><td><code>pos_pct</code></td><td>\(n_{i,1} / N_1\)</td><td>Distribution of events</td></tr><tr><td><code>neg_pct</code></td><td>\(n_{i,0} / N_0\)</td><td>Distribution of non-events</td></tr><tr><td><code>odds</code></td><td>\(n_{i,1} / n_{i,0}\)</td><td>Odds of event</td></tr><tr><td><code>log_odds</code></td><td>\(\ln(\text{odds})\)</td><td>Log-odds (logit)</td></tr><tr><td><code>woe</code></td><td>\(\ln(p_i / q_i)\)</td><td>Weight of Evidence (fitted value)</td></tr><tr><td><code>iv</code></td><td>\((p_i - q_i) \cdot WoE_i\)</td><td>Information Value contribution (fitted value)</td></tr><tr><td><code>cum_pos_pct</code></td><td>\(\sum_{j \le i} p_j\)</td><td>Cumulative events captured</td></tr><tr><td><code>cum_neg_pct</code></td><td>\(\sum_{j \le i} q_j\)</td><td>Cumulative non-events</td></tr><tr><td><code>ks</code></td><td>\(|F_1(i) - F_0(i)|\)</td><td>KS statistic at bin</td></tr><tr><td><code>lift</code></td><td>\(\text{pos\_rate} / \bar{p}\)</td><td>Lift over random</td></tr><tr><td><code>capture_rate</code></td><td>\(cum\_pos\_pct\)</td><td>Cumulative capture rate</td></tr></table></div>
 
 <div class="section">
 <h3 id="global-performance-metrics">Global Performance Metrics<a class="anchor" aria-label="anchor" href="#global-performance-metrics"></a></h3>
 
 
+<p>The metrics describe a score that is constant within each bin, with a
+larger score indicating a higher event rate. They are computed from the
+bins sorted by decreasing score, the missing-value bin included; bins with
+equal score are merged, so a tie between an event and a non-event counts
+one half. The score is:</p><ul><li><p>for an <code>"obwoe"</code> object, the fitted WoE;</p></li>
+<li><p>for a <code>&lt;feature&gt;_bin</code> column, the deployed WoE of the bin,
+    read from the <code>&lt;feature&gt;_woe</code> column of the same
+    <code><a href="obwoe_apply.html">obwoe_apply</a></code> output (an error if it is not constant
+    within a bin). Without that column, the WoE computed from the counts of
+    <code>obj</code>, which uses the sample's own labels: on data not used for
+    fitting it ranks the bins by their observed event rate and overstates
+    the AUC of the deployed score;</p></li>
+<li><p>for a numeric column (a score, or a <code>&lt;feature&gt;_woe</code> column),
+    the value of the group;</p></li>
+<li><p>for quantile groups (<code>n_groups</code>) and ordered factors, the
+    group order (<code>G01 &lt; G02 &lt; ...</code>, the order of the score);</p></li>
+<li><p>for character columns and unordered factors, which have no order
+    of their own, the WoE of the group computed from its counts. This
+    ranks the groups by their observed event rate, the most favorable
+    order, so the AUC is an upper bound for any score on those groups.</p></li>
+</ul><p>A score where larger values mean a lower event rate, such as a credit
+score where higher is safer, has an AUC below 0.5 and a negative Gini;
+its discrimination is \(1 - AUC\).</p>
 <p><strong>Kolmogorov-Smirnov (KS) Statistic</strong>:
 Maximum absolute difference between cumulative distributions of events
-and non-events. Measures the model's ability to separate populations.</p>
+and non-events, accumulated by decreasing score. The <code>ks</code> column of
+<code>table</code> follows the display order instead.</p>
 <p>$$KS = \max_i |F_1(i) - F_0(i)|$$</p>
-<table class="table table"><tr><td><strong>KS Range</strong></td><td><strong>Interpretation</strong></td></tr><tr><td>&lt; 20%</td><td>Poor discrimination</td></tr><tr><td>20-40%</td><td>Acceptable</td></tr><tr><td>40-60%</td><td>Good</td></tr><tr><td>60-75%</td><td>Very good</td></tr><tr><td>&gt; 75%</td><td>Excellent (verify for data leakage)</td></tr></table><p><strong>Gini Coefficient</strong>:
-Measure of inequality between event and non-event distributions.
-Equivalent to 2*AUC - 1, representing the area between the Lorenz
-curve and the line of equality.</p>
-<p>$$Gini = 2 \times AUC - 1$$</p>
-<p><strong>Area Under ROC Curve (AUC)</strong>:
-Probability that a randomly chosen event is ranked higher than a
-randomly chosen non-event. Computed via the trapezoidal rule.</p>
+<table class="table table"><tr><td><strong>KS Range</strong></td><td><strong>Interpretation</strong></td></tr><tr><td>&lt; 20%</td><td>Poor discrimination</td></tr><tr><td>20-40%</td><td>Acceptable</td></tr><tr><td>40-60%</td><td>Good</td></tr><tr><td>60-75%</td><td>Very good</td></tr><tr><td>&gt; 75%</td><td>Excellent (verify for data leakage)</td></tr></table><p><strong>Area Under ROC Curve (AUC)</strong>:
+AUC of the score, where a larger score indicates a higher event rate:
+the probability that a randomly chosen event has a larger score than a
+randomly chosen non-event, ties counted one half. For an <code>"obwoe"</code>
+object it is the AUC of the WoE score. It equals the trapezoidal area under
+the ROC curve of the bins sorted by decreasing score and the Mann-Whitney
+statistic of the binned score on the observations.</p>
+<p>$$AUC = \frac{1}{N_1 N_0} \sum_{i} n_{i,1}
+  \left( \sum_{j : s_j &lt; s_i} n_{j,0} + \tfrac{1}{2} n_{i,0} \right)$$</p>
+<p><strong>Gini Coefficient</strong>:
+$$Gini = 2 \times AUC - 1,$$
+reported in percent; negative when the score ranks events below
+non-events.</p>
 <p><strong>Total Information Value (IV)</strong>:
-Sum of IV contributions across all bins. See <code><a href="obwoe.html">obwoe</a></code> for
+For an <code>"obwoe"</code> object, the fitted total IV (the sum of the
+<code>iv</code> column). For a <code>data.frame</code>, the sum of the <code>iv</code>
+column computed from the grouped counts. See <code><a href="obwoe.html">obwoe</a></code> for
 interpretation guidelines.</p>
 </div>
 
@@ -295,18 +397,23 @@ Statistical Society: Series A</em>, 160(3), 523-541.
 <span class="r-out co"><span class="r-pr">#&gt;</span> ================================================== </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Observations: 1000  |  Bins: 4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Total IV: 0.0180</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Total IV: 0.0203</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Performance Metrics:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   KS Statistic: 5.47%</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   Gini Coefficient: 6.76%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   AUC: 0.4662</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   AUC: 0.5338</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                    bin count pos_rate     woe     iv cum_pos_pct   ks lift</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       (-Inf;37.699632]   450   14.00% -0.1270 0.0069       40.4% 5.5% 0.90</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  (37.699632;59.237138]   450   16.22%  0.0465 0.0010       87.2% 3.3% 1.04</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  (59.237138;62.999207]    50   20.00%  0.3020 0.0050       93.6% 1.7% 1.28</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       (62.999207;+Inf]    50   20.00%  0.3020 0.0050      100.0% 0.0% 1.28</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                                  bin count pos_rate     woe     iv cum_pos_pct</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>              (-Inf;37.6996316400753]   450   14.00% -0.1308 0.0073       40.4%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  (37.6996316400753;59.2371379468396]   450   16.22%  0.0416 0.0008       87.2%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  (59.2371379468396;62.9992073824344]    50   20.00%  0.3280 0.0061       93.6%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>              (62.9992073824344;+Inf]    50   20.00%  0.3280 0.0061      100.0%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    ks lift</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  5.5% 0.90</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  3.3% 1.04</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  1.7% 1.28</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  0.0% 1.28</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Access metrics</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"KS:"</span>, <span class="va">gains</span><span class="op">$</span><span class="va">metrics</span><span class="op">$</span><span class="va">ks</span>, <span class="st">"%\n"</span><span class="op">)</span></span></span>
@@ -353,24 +460,24 @@ Statistical Society: Series A</em>, 160(3), 523-541.
 <span class="r-out co"><span class="r-pr">#&gt;</span> ================================================== </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Observations: 1000  |  Bins: 10</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Total IV: 0.0517</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Total IV: 0.0489</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Performance Metrics:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   KS Statistic: 5.16%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   Gini Coefficient: 0.91%</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   AUC: 0.5046</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   KS Statistic: 9.57%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   Gini Coefficient: 12.76%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   AUC: 0.5638</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  bin count pos_rate     woe     iv cum_pos_pct   ks lift</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    1   100   15.00% -0.0463 0.0002        9.6% 0.5% 0.96</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    2   100   15.00% -0.0463 0.0002       19.2% 0.9% 0.96</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    3   100   14.00% -0.1270 0.0015       28.2% 2.1% 0.90</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    4   100   19.00%  0.2383 0.0062       40.4% 0.5% 1.22</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    5   100   13.00% -0.2127 0.0042       48.7% 1.5% 0.83</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    6   100   21.00%  0.3634 0.0149       62.2% 2.6% 1.35</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    7   100   19.00%  0.2383 0.0062       74.4% 5.2% 1.22</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    8   100   11.00% -0.4024 0.0141       81.4% 1.7% 0.71</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    9   100   13.00% -0.2127 0.0042       89.7% 0.3% 0.83</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   10   100   16.00%  0.0301 0.0001      100.0% 0.0% 1.03</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    1   100   15.00% -0.0450 0.0002        9.6% 0.5% 0.96</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    2   100   15.00% -0.0450 0.0002       19.2% 0.9% 0.96</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    3   100   14.00% -0.1233 0.0015       28.2% 2.1% 0.90</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    4   100   19.00%  0.2325 0.0058       40.4% 0.5% 1.22</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    5   100   13.00% -0.2063 0.0040       48.7% 1.5% 0.83</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    6   100   21.00%  0.3550 0.0142       62.2% 2.6% 1.35</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    7   100   19.00%  0.2325 0.0058       74.4% 5.2% 1.22</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    8   100   11.00% -0.3892 0.0132       81.4% 1.7% 0.71</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    9   100   13.00% -0.2063 0.0040       89.7% 0.3% 0.83</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   10   100   16.00%  0.0293 0.0001      100.0% 0.0% 1.03</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># =============================================================================</span></span></span>
 <span class="r-in"><span><span class="co"># Example 5: Automatic Decile Creation</span></span></span>

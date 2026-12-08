@@ -1,4 +1,4 @@
-# Optimal Binning for Numerical Features Using Monotonic Binning via Linear Programming
+# Greedy IV Merging with Monotonicity for Numerical Features (named mblp)
 
 Implements a greedy optimization algorithm for supervised discretization
 of numerical features with \*\*enforced monotonicity\*\* in Weight of
@@ -35,11 +35,10 @@ ob_numerical_mblp(
 
 - feature:
 
-  Numeric vector of feature values to be binned. Missing values (NA)
-  Missing values (`NA`/`NaN`) are excluded from the fit silently, so the
-  bin counts sum to the number of non-missing rows. Infinite values are
-  legitimate extremes: they never become cutpoints and are counted in
-  the first (`-Inf`) or last (`+Inf`) bin.
+  A numeric vector representing the continuous predictor variable.
+  Missing values (`NA`/`NaN`) get a bin of their own (see "Missing
+  values"); `-Inf` and `+Inf` fall in the first and last bin and never
+  become a cutpoint.
 
 - target:
 
@@ -84,10 +83,10 @@ ob_numerical_mblp(
 - convergence_threshold:
 
   Convergence threshold for iterative optimization (default: 1e-6).
-  Validated for compatibility but no longer used as a stopping rule:
-  stopping on a small change in total IV ended the loop before
-  monotonicity was enforced. The loop now stops when WoE is monotone or
-  when no merge is possible without going below `min_bins`.
+  Validated but not used as a stopping rule: stopping on a small change
+  in total IV would end the loop before monotonicity is enforced. The
+  loop stops when WoE is monotone or when no merge is possible without
+  going below `min_bins`.
 
 - max_iterations:
 
@@ -146,8 +145,7 @@ A list containing:
   the reported direction when one is fixed), checked on the reported WoE
   and on the reference WoE `log((count_pos + 0.5) / (count_neg + 0.5))`.
   When monotonicity was requested and this is FALSE (the merges stop at
-  `min_bins`), a warning is raised. Up to version 1.14.1 nothing
-  signalled it.
+  `min_bins`), a warning is raised.
 
 - iterations:
 
@@ -263,13 +261,13 @@ contribution is:
 
 **Theoretical Foundations**
 
-- **Monotonicity Requirement**: Zeng (2014) proves that monotonic WoE is
-  a necessary condition for stable scorecards under data drift.
-  Non-monotonic patterns often indicate overfitting to noise.
+- **Monotonicity Requirement**: Zeng (2014) gives a necessary condition
+  for a good binning algorithm in credit scoring. Non-monotonic patterns
+  often indicate overfitting to noise.
 
-- **Greedy Optimization**: Unlike global optimizers (MILP), greedy
-  heuristics provide no optimality guarantees but achieve O(k²)
-  complexity per iteration versus exponential for exact methods.
+- **Greedy Optimization**: Unlike an exact mixed-integer formulation
+  solved by a MILP solver, greedy merging provides no optimality
+  guarantee; it costs O(k²) per iteration.
 
 - **Quantile Binning**: Ensures initial bins have approximately equal
   sample sizes, reducing variance in WoE estimates (especially critical
@@ -308,14 +306,36 @@ For typical credit scoring datasets (\\N \sim 10^5\\, \\k \sim 5\\),
 runtime is dominated by sorting. Pathological cases (highly
 non-monotonic data) may require many iterations to enforce monotonicity.
 
+## Missing values
+
+Missing values of `feature` (`NA` and `NaN`) always get a bin of their
+own, whatever their number, labeled `"NA"`, placed last and flagged by
+`is_na_bin`; it is never merged with another bin. The engine bins the
+other rows, so `cutpoints` and the other bins are those of the
+non-missing rows. With that bin present, `woe`, `iv` and `total_iv` of
+every bin are computed over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. The engines that report no
+`total_iv` (`ob_numerical_fast_mdlp`, `ob_numerical_fetb`,
+`ob_numerical_jedi` and `ob_numerical_jedi_mwoe`) gain one, and their
+`total_iv_engine` is the sum of `iv_engine`. The engine's scalar
+summaries, such as `gini`, `ks`, `monotonic`, `total_divergence` and
+`total_iv_corrected`, describe the non-missing rows only, while
+`total_iv` covers all rows. Without missing values the output is the
+engine's. A feature whose values are all missing, or whose non-missing
+rows lack a target class, is an error.
+
 ## References
 
 - Zeng, G. (2014). "A Necessary Condition for a Good Binning Algorithm
   in Credit Scoring". *Applied Mathematical Sciences*, 8(65), 3229-3242.
 
 - Mironchyk, P., & Tchistiakov, V. (2017). "Monotone optimal binning
-  algorithm for credit risk modeling". *Frontiers in Applied Mathematics
-  and Statistics*, 3, 2.
+  algorithm for credit risk modeling". Working paper.
+  [doi:10.13140/RG.2.2.31885.44003](https://doi.org/10.13140/RG.2.2.31885.44003)
 
 - Belotti, P., Bonami, P., Fischetti, M., Lodi, A., Monaci, M.,
   Nogales-Gómez, A., & Salvagnin, D. (2016). "On handling indicator

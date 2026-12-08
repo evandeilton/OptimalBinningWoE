@@ -55,8 +55,8 @@ The path written, invisibly.
 
 ## Details
 
-The workbook has one sheet per stage, in the order a reviewer reads
-them:
+The workbook has one sheet per stage, in the order a model validator
+reads them:
 
 |  |  |
 |----|----|
@@ -97,7 +97,8 @@ german$default <- 1L - german$credit_risk
 german$credit_risk <- NULL
 
 sc <- obwoe_scorecard(german, target = "default", seed = 1)
-#> Warning: 210 events for 14 variables (15.0 per variable): below the 20-events-per-variable rule of thumb, so the coefficients are unstable.
+#> Warning: 6 feature(s) do not meet the binning constraints (see summary columns min_bin_pct, n_bins_below_cutoff, monotonic, constraints_met; control.obwoe(enforce_constraints = TRUE) merges bins below bin_cutoff): credit_history, savings, other_debtors, other_installment_plans, job, foreign_worker.
+#> Warning: 210 events for 15 variables (14.0 per variable): below the 20-events-per-variable rule of thumb, so the coefficients are unstable.
 obwoe_report(sc, file = file.path(tempdir(), "scorecard.xlsx"))
 # }
 ```

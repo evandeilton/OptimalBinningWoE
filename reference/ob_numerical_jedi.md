@@ -1,10 +1,12 @@
-# Optimal Binning using Joint Entropy-Driven Interval Discretization (JEDI)
+# Greedy IV-Loss Merging for Numerical Variables (named jedi)
 
-Performs supervised discretization of continuous numerical variables
-using a holistic approach that balances entropy reduction (information
-gain) with statistical stability. The JEDI algorithm combines
-quantile-based initialization with an iterative optimization process
-that enforces monotonicity and minimizes Information Value (IV) loss.
+Performs supervised discretization of continuous numerical variables by
+greedy merging: pre-bins at evenly spaced ranks of the distinct values
+are merged under rare-bin and monotonicity constraints, then the
+adjacent pair whose fusion loses the least Information Value (IV) is
+merged until `max_bins` is met. Despite the name (Joint Entropy-Driven
+Interval discretization), no entropy is computed and the search is not
+exact.
 
 ## Usage
 
@@ -25,11 +27,10 @@ ob_numerical_jedi(
 
 - feature:
 
-  A numeric vector representing the continuous predictor variable. Rows
-  whose value is missing (`NA`/`NaN`) are excluded from the fit
-  silently, so the bin counts sum to the number of non-missing rows;
-  `-Inf` and `+Inf` are kept as extreme values of the first and last bin
-  and never become a cutpoint.
+  A numeric vector representing the continuous predictor variable.
+  Missing values (`NA`/`NaN`) get a bin of their own (see "Missing
+  values"); `-Inf` and `+Inf` fall in the first and last bin and never
+  become a cutpoint.
 
 - target:
 
@@ -108,13 +109,12 @@ stages:
 
 2.  **Stabilization (Rare Bin Merging):** Adjacent bins with frequencies
     below `bin_cutoff` are merged into the smaller of their two
-    neighbours (the outermost bins into their only neighbour).
+    neighbors (the outermost bins into their only neighbor).
 
 3.  **Monotonicity Enforcement:** The algorithm heuristically determines
     the dominant trend (increasing or decreasing) of the Weight of
     Evidence (WoE) and iteratively merges adjacent bins that violate
-    this trend. This step effectively reduces the conditional entropy of
-    the binning sequence with respect to the target.
+    this trend.
 
 4.  **IV Optimization:** If the number of bins exceeds `max_bins`, the
     algorithm repeatedly merges the pair of adjacent bins whose fusion
@@ -123,12 +123,10 @@ stages:
     each bin's event rate is shrunk towards the overall rate by a beta
     prior worth 50 pseudo-observations, so a bin isolating a handful of
     rows with an extreme observed rate earns little IV (minimum evidence
-    per bin). The reported WoE and IV are not shrunk. Up to version
-    1.14.1 it merged the pair with the smallest combined IV, which never
-    merges two neighbouring bins without events.
+    per bin). The reported WoE and IV are not shrunk.
 
-This joint approach (Entropy/IV + Stability constraints) makes JEDI
-particularly effective for datasets with noise or non-monotonic initial
+The combination of IV-driven merging and stability constraints makes
+JEDI effective for datasets with noise or non-monotonic initial
 distributions that require smoothing.
 
 **WoE and IV of an empty cell.** WoE and IV use the raw class shares
@@ -141,6 +139,28 @@ several other engines apply. The IV contribution (of order 1 or more) is
 an artifact of that floor, not evidence of predictive power. Treat such
 a bin as a sign that `min_bins`, `bin_cutoff` or the data need
 attention.
+
+## Missing values
+
+Missing values of `feature` (`NA` and `NaN`) always get a bin of their
+own, whatever their number, labeled `"NA"`, placed last and flagged by
+`is_na_bin`; it is never merged with another bin. The engine bins the
+other rows, so `cutpoints` and the other bins are those of the
+non-missing rows. With that bin present, `woe`, `iv` and `total_iv` of
+every bin are computed over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. The engines that report no
+`total_iv` (`ob_numerical_fast_mdlp`, `ob_numerical_fetb`,
+`ob_numerical_jedi` and `ob_numerical_jedi_mwoe`) gain one, and their
+`total_iv_engine` is the sum of `iv_engine`. The engine's scalar
+summaries, such as `gini`, `ks`, `monotonic`, `total_divergence` and
+`total_iv_corrected`, describe the non-missing rows only, while
+`total_iv` covers all rows. Without missing values the output is the
+engine's. A feature whose values are all missing, or whose non-missing
+rows lack a target class, is an error.
 
 ## See also
 

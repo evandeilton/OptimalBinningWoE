@@ -11,7 +11,7 @@ Information Value (IV) for each bin."><meta property="og:image" content="https:/
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -24,7 +24,7 @@ Information Value (IV) for each bin."><meta property="og:image" content="https:/
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -43,7 +43,7 @@ Information Value (IV) for each bin."><meta property="og:image" content="https:/
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Binning Categorical Variables using Custom Cutpoints</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/ob_binning_cutpoints_cat.R" class="external-link"><code>R/ob_binning_cutpoints_cat.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/ob_binning_cutpoints_cat.R" class="external-link"><code>R/ob_binning_cutpoints_cat.R</code></a></small>
       <div class="d-none name"><code>ob_cutpoints_cat.Rd</code></div>
     </div>
 
@@ -110,11 +110,9 @@ original categories that should be merged, separated by "+" signs.</p>
 e.g. <code>"A+B"</code>), but <code>result$woebin</code> is built so it can be handed
 straight back to <code><a href="ob_apply_woe_cat.html">ob_apply_woe_cat</a></code> with its defaults –
 <code>ob_apply_woe_cat(result$woebin, new_feature)</code> – and get the same WoE
-this function itself assigned. Before 1.13.1 the emitted <code>bin</code> labels
-echoed the "+"-joined input verbatim and carried no <code>id</code> column, so a
-round trip through <code><a href="ob_apply_woe_cat.html">ob_apply_woe_cat</a></code>'s default
-<code>bin_separator = "%;%"</code> matched no category and silently fell back to
-a <code>"Special"</code>/<code>NA</code> bin for every observation.</p>
+this function itself assigned: the emitted <code>bin</code> labels join categories
+with <code><a href="ob_apply_woe_cat.html">ob_apply_woe_cat</a></code>'s default <code>bin_separator = "%;%"</code>,
+and an <code>id</code> column is included.</p>
     </div>
     <div class="section level2">
     <h2 id="note">Note<a class="anchor" aria-label="anchor" href="#note"></a></h2>
@@ -125,8 +123,7 @@ a <code>"Special"</code>/<code>NA</code> bin for every observation.</p>
 <li><p>Every unique category in <code>feature</code> must be included in exactly
         one bin definition in <code>cutpoints</code>. A category of
         <code>feature</code> that no bin lists, or a category listed in two bins,
-        is an error (unlisted categories used to be counted silently in the
-        first bin). <code>NA</code> values of <code>feature</code> are matched as the
+        is an error. <code>NA</code> values of <code>feature</code> are matched as the
         category <code>"NA"</code>, the token the <code>ob_categorical_*()</code>
         wrappers use for missing values.</p></li>
 </ul></div>

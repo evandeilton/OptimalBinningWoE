@@ -13,7 +13,7 @@ credible intervals."><meta property="og:image" content="https://evandeilton.gith
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -26,7 +26,7 @@ credible intervals."><meta property="og:image" content="https://evandeilton.gith
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -45,7 +45,7 @@ credible intervals."><meta property="og:image" content="https://evandeilton.gith
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Optimal Binning for Categorical Variables using Order-Restricted Bayesian Evidence</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obc_orbe.R" class="external-link"><code>R/obc_orbe.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obc_orbe.R" class="external-link"><code>R/obc_orbe.R</code></a></small>
       <div class="d-none name"><code>ob_categorical_orbe.Rd</code></div>
     </div>
 
@@ -80,12 +80,9 @@ credible intervals.</p>
 
 
 <dl><dt id="arg-feature">feature<a class="anchor" aria-label="anchor" href="#arg-feature"></a></dt>
-<dd><p>A character vector or factor of categories. Missing values
-form a category of their own, labeled <code>"NA"</code>. It is fitted apart
-from a category named <code>"NA"</code>, but both carry the label
-<code>"NA"</code>, so applying the bins scores missing rows with the WoE of
-the first bin labeled <code>"NA"</code>; a warning is issued when both occur.
-Recode a category named <code>"NA"</code> before fitting.</p></dd>
+<dd><p>A character vector or factor representing the categorical
+predictor variable. Missing values (<code>NA</code> and the level <code>"NA"</code>)
+get a bin of their own (see "Missing values").</p></dd>
 
 
 <dt id="arg-target">target<a class="anchor" aria-label="anchor" href="#arg-target"></a></dt>
@@ -251,8 +248,8 @@ groups. See Details.</p></dd>
 \(\pi_0\) and \(\min(a, b)\) equal to <code>prior_strength</code>. For a
 group with \(n_i\) rows and \(e_i\) events, write \(A_i = a + e_i\)
 and \(B_i = b + n_i - e_i\).</p>
-<p><strong>Prior over groupings.</strong> Let \(u\) be the number of categories,
-including the missing-value category, and
+<p><strong>Prior over groupings.</strong> Let \(u\) be the number of categories
+of the non-missing rows, and
 \(M_k = \sum_{j=1}^{k} S(u, j)\) the number of groupings of the
 categories into at most \(k\) groups, where \(S(u, j)\) is the
 Stirling number of the second kind. With <code>partition_prior = "bins"</code> a
@@ -330,6 +327,31 @@ further when the loss in score is within the tolerance.</p>
 $$\mathrm{WoE}_i = \psi(A_i) - \psi(B_i) - \log\frac{\pi_0}{1 - \pi_0},$$
 with posterior variance \(\psi'(A_i) + \psi'(B_i)\). The credible
 intervals are conditional on the selected bins.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="missing-values">Missing values<a class="anchor" aria-label="anchor" href="#missing-values"></a></h2>
+
+
+<p>Missing values of <code>feature</code> (<code>NA</code>, and the level <code>"NA"</code>,
+with a warning of class <code>"obwoe_literal_na"</code>) always get a bin of
+their own, whatever their number, labeled <code>"NA"</code>, placed last and
+flagged by <code>is_na_bin</code>; it is never merged with another bin. The
+engine groups the levels of the other rows, so the other bins are those
+of the non-missing rows. With that bin present, <code>woe</code>, <code>iv</code> and
+<code>total_iv</code> of every bin are computed over all rows by the formula of
+<code><a href="obwoe.html">obwoe</a></code> (smoothing 0.5, the missing-value bin counted among the
+bins; one class against the rest for a multinomial target), the engine's
+own values are kept in <code>woe_engine</code>, <code>iv_engine</code> and
+<code>total_iv_engine</code>, and other per-bin fields are <code>NA</code> for that
+bin. An engine that reports no <code>total_iv</code>
+(<code>ob_categorical_fetb</code>) gains one, and its <code>total_iv_engine</code> is
+the sum of <code>iv_engine</code>. The engine's scalar summaries, such as
+<code>total_divergence</code>, <code>total_iv_corrected</code> and <code>log_score</code>,
+describe the non-missing rows only, while <code>total_iv</code> covers all rows.
+Without missing values the output is the engine's. A feature whose values
+are all missing, or whose non-missing rows lack a target class, is an
+error, as is a single non-missing level for <code>ob_categorical_cm</code>,
+<code>ob_categorical_dmiv</code> and <code>ob_categorical_ivb</code>, which need two.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

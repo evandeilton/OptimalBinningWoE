@@ -7,7 +7,7 @@ algorithm in
 ## Usage
 
 ``` r
-obwoe_algorithm(values = NULL)
+obwoe_algorithm(values = NULL, outcome_type = c("binary", "multinomial"))
 ```
 
 ## Arguments
@@ -15,8 +15,20 @@ obwoe_algorithm(values = NULL)
 - values:
 
   A character vector of algorithm names to include in the parameter
-  space. If `NULL` (default), includes all 29 algorithms (29 specific
-  algorithms plus `"auto"`).
+  space. If `NULL` (default), the set is chosen by `outcome_type`.
+
+- outcome_type:
+
+  Outcome the step is tuned for, used only when `values` is `NULL`:
+  `"binary"` (default) gives `"auto"` and every algorithm id except
+  `"jedi_mwoe"`, which requires three or more classes, and `"oslp"` (see
+  Details); `"multinomial"` gives `"auto"` and the ids that support a
+  multinomial target (`"jedi_mwoe"`).
+  [`step_obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/step_obwoe.md)
+  supports binary outcomes only, so the multinomial set is for tuning
+  [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+  fits outside a recipe, for example in a resampling loop written by the
+  user.
 
 ## Value
 
@@ -36,6 +48,12 @@ The algorithms are organized into three groups:
 **Categorical only**: `"gmb"`, `"ivb"`, `"mba"`, `"milp"`, `"sab"`,
 `"sblp"`, `"swb"`
 
+The default binary set leaves out `"oslp"`: it is a greedy merging
+heuristic close to `"mrblp"` whose pre-binning at quantiles of the
+distinct values can give bins of very unequal size (see
+[`ob_numerical_oslp`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_oslp.md)).
+It stays valid when passed in `values`.
+
 When tuning with mixed feature types, consider restricting `values` to
 universal algorithms only.
 
@@ -47,13 +65,18 @@ universal algorithms only.
 ## Examples
 
 ``` r
-# Default: all algorithms
+# Default set for a binary outcome
 obwoe_algorithm()
 #> Binning Algorithm (qualitative)
-#> 30 possible values include:
-#> 'auto', 'jedi', 'jedi_mwoe', 'cm', 'dp', 'dmiv', 'fetb', 'mob', 'orbe',
-#> 'sketch', 'udt', 'gmb', 'ivb', 'mba', 'milp', 'sab', 'sblp', 'swb', …, 'oslp',
-#> and 'ubsd'
+#> 28 possible values include:
+#> 'auto', 'jedi', 'cm', 'dp', 'dmiv', 'fetb', 'mob', 'orbe', 'sketch', 'udt',
+#> 'gmb', 'ivb', 'mba', 'milp', 'sab', 'sblp', 'swb', 'bb', …, 'mrblp', and 'ubsd'
+
+# Multinomial outcome
+obwoe_algorithm(outcome_type = "multinomial")
+#> Binning Algorithm (qualitative)
+#> 2 possible values include:
+#> 'auto' and 'jedi_mwoe'
 
 # Restrict to universal algorithms for mixed data
 obwoe_algorithm(values = c("jedi", "mob", "dp", "cm"))

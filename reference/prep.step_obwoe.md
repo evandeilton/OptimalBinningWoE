@@ -27,7 +27,7 @@ prep(x, training, info = NULL, ...)
 
 - ...:
 
-  Additional arguments (currently unused).
+  Not used.
 
 ## Value
 

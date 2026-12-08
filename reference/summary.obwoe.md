@@ -30,7 +30,7 @@ summary(object, sort_by = "iv", decreasing = TRUE, ...)
 
 - ...:
 
-  Additional arguments (currently ignored).
+  Ignored.
 
 ## Value
 
@@ -39,7 +39,8 @@ An S3 object of class `"summary.obwoe"` containing:
 - `feature_summary`:
 
   Data frame with per-feature statistics including IV classification
-  (Unpredictive/Weak/Medium/Strong/Suspicious)
+  (Unpredictive/Weak/Medium/Strong/Suspicious; Undefined for a missing
+  IV of a successful feature, Error for a failed feature)
 
 - `aggregate`:
 
@@ -57,17 +58,22 @@ An S3 object of class `"summary.obwoe"` containing:
 
   :   Features with errors
 
+  `n_undefined_iv`
+
+  :   Successful features whose IV is undefined (`woe_smoothing = 0`
+      with a bin lacking events or non-events)
+
   `total_iv_sum`
 
-  :   Sum of all feature IVs
+  :   Sum of the defined feature IVs
 
   `mean_iv`
 
-  :   Mean IV across features
+  :   Mean of the defined feature IVs
 
   `median_iv`
 
-  :   Median IV across features
+  :   Median of the defined feature IVs
 
   `mean_bins`
 
@@ -140,10 +146,10 @@ summary(result)
 #> 
 #> Aggregate Statistics:
 #>   Features: 3 total, 3 successful, 0 errors
-#>   Total IV: 0.0930
-#>   Mean IV: 0.0310 (SD: 0.0423)
-#>   Median IV: 0.0109
-#>   IV Range: [0.0025, 0.0796]
+#>   Total IV: 0.0908
+#>   Mean IV: 0.0303 (SD: 0.0394)
+#>   Median IV: 0.0134
+#>   IV Range: [0.0021, 0.0753]
 #>   Mean Bins: 5.0
 #> 
 #> IV Classification (Siddiqi, 2006):
@@ -152,8 +158,8 @@ summary(result)
 #> 
 #> Feature Details:
 #>  feature      type n_bins    total_iv     iv_class
-#>       x3 numerical      5 0.079623601         Weak
-#>       x1 numerical      5 0.010895822 Unpredictive
-#>       x2 numerical      5 0.002463832 Unpredictive
+#>       x3 numerical      5 0.075345201         Weak
+#>       x1 numerical      5 0.013377673 Unpredictive
+#>       x2 numerical      5 0.002066363 Unpredictive
 # }
 ```

@@ -13,7 +13,7 @@ tibble."><meta property="og:image" content="https://evandeilton.github.io/Optima
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -26,7 +26,7 @@ tibble."><meta property="og:image" content="https://evandeilton.github.io/Optima
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -45,7 +45,7 @@ tibble."><meta property="og:image" content="https://evandeilton.github.io/Optima
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Tidy Method for step_obwoe</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/step_obwoe.R" class="external-link"><code>R/step_obwoe.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/step_obwoe.R" class="external-link"><code>R/step_obwoe.R</code></a></small>
       <div class="d-none name"><code>tidy.step_obwoe.Rd</code></div>
     </div>
 
@@ -71,7 +71,7 @@ tibble.</p>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Additional arguments (currently unused).</p></dd>
+<dd><p>Not used.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -86,7 +86,23 @@ tibble.</p>
 <dd><p>Numeric. Weight of Evidence value for the bin.</p></dd>
 
   <dt>iv</dt>
-<dd><p>Numeric. Information Value contribution of the bin.</p></dd>
+<dd><p>Numeric. Information Value contribution of the bin, as fitted
+    by <code><a href="obwoe.html">obwoe</a></code>; its sum over a feature's bins is the feature's
+    total IV. For a multinomial outcome <code>woe</code> and <code>iv</code> are
+    matrix columns with one column per class.</p></dd>
+
+  <dt>is_na_bin</dt>
+<dd><p>Logical. <code>TRUE</code> for the missing-value bin.</p></dd>
+
+  <dt>is_special_bin</dt>
+<dd><p>Logical. <code>TRUE</code> for a special-value bin (see
+    <code>special_values</code> in <code><a href="control.obwoe.html">control.obwoe</a></code>).</p></dd>
+
+  <dt>event_level</dt>
+<dd><p>Character. Label of the outcome value treated as the
+    event (<code>"1"</code> for a numeric 0/1 outcome); <code>NA</code> for a
+    multinomial outcome, for an untrained step and for steps prepped
+    without this record.</p></dd>
 
   <dt>id</dt>
 <dd><p>Character. Step identifier.</p></dd>

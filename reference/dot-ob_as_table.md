@@ -1,9 +1,8 @@
-# Internal: Coerce a data.frame to data.table When Available
+# Internal: Coerce a Table to a tibble
 
-Returns a `data.table` when the data.table package is installed (the
-fast path preferred for wide feature bases) and the original
-`data.frame` otherwise. Because `data.table` inherits from `data.frame`,
-downstream code is unaffected either way.
+Returns the table as a tibble, whether it was built as a `data.frame`
+or, on the data.table fast path, as a `data.table`, so the class of the
+result never depends on the installed packages.
 
 ## Usage
 
@@ -15,8 +14,8 @@ downstream code is unaffected either way.
 
 - x:
 
-  A `data.frame`.
+  A `data.frame` or `data.table`.
 
 ## Value
 
-A `data.table` or the input `data.frame`.
+A tibble.

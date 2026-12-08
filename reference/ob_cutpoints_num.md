@@ -89,15 +89,10 @@ expects as `obresults` (which needs top-level `cutpoints`, `woe` and
 `id`), because `woebin` also carries `count`/ `iv` columns. To
 round-trip, reassemble it:
 `list(cutpoints = result$cutpoints, woe = result$woebin$woe, id = result$id, bin = result$woebin$bin)`.
-Before 1.13.1, `result` carried no `id` or top-level `cutpoints` at all
-(so a round trip through
-[`ob_apply_woe_num`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_apply_woe_num.md)
-was not even possible without reconstructing them by hand), and the bin
-boundaries were left-closed \\\[a, b)\\, the opposite of
+Bins are right-closed \\(a, b\]\\, as with
 [`ob_apply_woe_num`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_apply_woe_num.md)'s
-`include_upper_bound = TRUE` default – a value that landed exactly on a
-cutpoint got a different, often sign-flipped, WoE depending on whether
-it went through the fit or the apply side.
+`include_upper_bound = TRUE` default, so a value exactly on a cutpoint
+gets the same WoE on the fit and the apply side.
 
 ## Note
 
@@ -111,8 +106,7 @@ it went through the fit or the apply side.
 
 - Missing values (`NA`/`NaN`) in `feature` are not binned: they are left
   out of the bin counts and get a `NA` WoE in `woefeature`, as in
-  [`ob_apply_woe_num`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_apply_woe_num.md)
-  (they used to be counted in the first bin).
+  [`ob_apply_woe_num`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_apply_woe_num.md).
 
 - Interval notation uses "(" for exclusive and "\]" for inclusive bounds
   – a value exactly equal to a cutpoint falls in the bin that *ends* at

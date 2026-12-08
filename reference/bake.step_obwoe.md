@@ -24,7 +24,7 @@ bake(object, new_data, ...)
 
 - ...:
 
-  Additional arguments (currently unused).
+  Not used.
 
 ## Value
 

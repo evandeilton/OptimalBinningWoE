@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -20,7 +20,7 @@
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -39,11 +39,80 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="1.15.0" id="optimalbinningwoe-1150">OptimalBinningWoE 1.15.0<a class="anchor" aria-label="anchor" href="#optimalbinningwoe-1150"></a></h2>
+<h2 class="pkg-version" data-toc-text="1.16.0" id="optimalbinningwoe-1160">OptimalBinningWoE 1.16.0<a class="anchor" aria-label="anchor" href="#optimalbinningwoe-1160"></a></h2>
+<p>One reporting convention for every algorithm, missing values in their own bin, and engine options reachable from <code><a href="../reference/obwoe.html">obwoe()</a></code>. <strong>Reported WoE and IV change for every algorithm.</strong> With the default settings of <code><a href="../reference/obwoe.html">obwoe()</a></code>, the cut points and level groups that the engines find are unchanged on complete data without rare levels.</p>
+<div class="section level3">
+<h3 id="breaking-changes-and-numerical-results-1-16-0">Breaking changes and numerical results<a class="anchor" aria-label="anchor" href="#breaking-changes-and-numerical-results-1-16-0"></a></h3>
+<ul><li>
+<code><a href="../reference/obwoe.html">obwoe()</a></code> recounts every bin from the data and reports WoE, IV and <code>total_iv</code> with one convention for all algorithms: Laplace smoothing with <code>control.obwoe(woe_smoothing = 0.5)</code>, the missing-value bin included. <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code>, <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code>, <code><a href="../reference/obwoe_select.html">obwoe_select()</a></code>, <code><a href="../reference/obwoe_gains.html">obwoe_gains()</a></code>, <code><a href="../reference/obwoe_sql.html">obwoe_sql()</a></code>, <code><a href="../reference/step_obwoe.html">step_obwoe()</a></code> and the scorecard report the same values. Each engine’s own values are kept in <code>woe_engine</code>, <code>iv_engine</code> and <code>total_iv_engine</code>.</li>
+<li>
+<code><a href="../reference/obwoe.html">obwoe()</a></code>: missing values always form a bin of their own (<code>"NA"</code>, flagged by <code>is_na_bin</code>), whatever its size, with estimated WoE and IV, for every algorithm and feature type. It is never merged with another bin, and <code><a href="../reference/obwoe_apply.html">obwoe_apply()</a></code>, <code><a href="../reference/obwoe_sql.html">obwoe_sql()</a></code>, <code><a href="../reference/step_obwoe.html">step_obwoe()</a></code> and the scorecard score missing values with its WoE.</li>
+<li>
+<code>ob_numerical_*()</code> and <code>ob_categorical_*()</code>: missing values of <code>feature</code> (<code>NA</code>, <code>NaN</code>, and the level <code>"NA"</code> of a categorical feature) get their own trailing bin <code>"NA"</code> (flagged by <code>is_na_bin</code>), never merged; the engine bins the other rows. With that bin, WoE, IV and <code>total_iv</code> are recomputed with the package formula, and the engine’s values are kept in <code>woe_engine</code>, <code>iv_engine</code> and <code>total_iv_engine</code>. Outputs without missing values are unchanged. <code>ob_apply_woe_cat(missing_values = "NA")</code> and <code>ob_apply_woe_num(missing_values = numeric(0))</code> score only missing values with that bin.</li>
+<li>
+<code><a href="../reference/ob_preprocess.html">ob_preprocess()</a></code>: its <code>num_miss_value</code> code (default -999) is an ordinary value to the binning engines; declare it in <code>control.obwoe(special_values = )</code> to give it a bin of its own.</li>
+<li>Categorical levels with fewer than <code>control.obwoe(min_level_count = 20)</code> rows are pooled into an <code>"(other)"</code> bin before binning; unseen levels are scored with that bin.</li>
+<li>Numerical bins share one label format, e.g. <code>"(-Inf;7]"</code>; categorical levels are converted to UTF-8 at fit and at scoring.</li>
+<li>Numeric targets must be coded 0/1, or 0, …, K - 1 with K &gt;= 3 for a multinomial target; other codings such as 1/2 are an error. A missing outcome in <code><a href="../reference/step_obwoe.html">step_obwoe()</a></code> is an error at <code><a href="https://recipes.tidymodels.org/reference/prep.html" class="external-link">prep()</a></code>.</li>
+<li>
+<code><a href="../reference/step_obwoe.html">step_obwoe()</a></code> defaults to <code>max_bins = 7</code>, as <code><a href="../reference/obwoe.html">obwoe()</a></code> does, and stops with an error on a multinomial outcome.</li>
+<li>
+<code><a href="../reference/ob_numerical_dmiv.html">ob_numerical_dmiv()</a></code> and <code><a href="../reference/ob_categorical_dmiv.html">ob_categorical_dmiv()</a></code> default to <code>bin_method = "woe"</code>.</li>
+<li>
+<code>jedi_mwoe</code> requires a target with three or more classes.</li>
+<li>
+<code><a href="../reference/control.obwoe.html">control.obwoe()</a></code> rejects unknown or partially matched argument names and checks the type and range of every value.</li>
+<li>
+<code><a href="../reference/obwoe_select.html">obwoe_select()</a></code> always returns a tibble, and so do the screening tables of <code><a href="../reference/obwoe_scorecard.html">obwoe_scorecard()</a></code>.</li>
+<li>
+<code><a href="../reference/obwoe_gains.html">obwoe_gains()</a></code> reports the AUC, Gini and KS of the WoE score, whatever the row order of the table, with Gini = 100 (2 AUC - 1) in percent. On a data frame it computes WoE and IV with the same convention (new argument <code>woe_smoothing</code>), so grouping by a fitted <code>_bin</code> column reproduces the fit.</li>
+<li>
+<code><a href="../reference/obwoe.html">obwoe()</a></code> warns when a feature misses <code>min_bins</code>, <code>max_bins</code>, <code>bin_cutoff</code> or the requested monotonic trend, when the events or non-events are few for <code>max_bins</code> (class <code>obwoe_few_events</code>), when a categorical feature has many levels (<code>obwoe_many_levels</code>), and when a categorical level is the string <code>"NA"</code>, which goes to the missing-value bin (<code>obwoe_literal_na</code>). For a factor or character target it names the event level in a message (class <code>obwoe_event_message</code>; <code><a href="https://rdrr.io/r/base/message.html" class="external-link">suppressMessages()</a></code> silences it).</li>
+<li>
+<code><a href="../reference/obwoe_apply.html">obwoe_apply()</a></code> warns, naming the features and row counts, when missing values of a feature without a missing-value bin are scored at <code>na_woe</code>.</li>
+<li>The default value set of <code><a href="../reference/obwoe_algorithm.html">obwoe_algorithm()</a></code> leaves out <code>"oslp"</code>.</li>
+<li>
+<code>.valid_algorithms()</code>, <code>.numerical_only_algorithms()</code>, <code>.categorical_only_algorithms()</code> and <code>.universal_algorithms()</code> are no longer exported; <code>obwoe_algorithms(type = )</code> returns the same sets.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="new-features-1-16-0">New features<a class="anchor" aria-label="anchor" href="#new-features-1-16-0"></a></h3>
+<ul><li>
+<code>control.obwoe(monotonic_trend = )</code> sets the WoE shape of every engine that has a shape argument, and <code>algorithm_args</code> passes any other engine argument, from <code><a href="../reference/obwoe.html">obwoe()</a></code>, <code><a href="../reference/step_obwoe.html">step_obwoe()</a></code> and <code><a href="../reference/obwoe_scorecard.html">obwoe_scorecard()</a></code>.</li>
+<li>
+<code>event_level = c("second", "first")</code> selects the event of a factor, character or logical target in <code><a href="../reference/obwoe.html">obwoe()</a></code>, <code><a href="../reference/step_obwoe.html">step_obwoe()</a></code> and <code><a href="../reference/obwoe_scorecard.html">obwoe_scorecard()</a></code>.</li>
+<li>The summary reports bin sizes, empty cells, monotonicity, missing and special values, and whether the binning constraints are met (<code>constraints_met</code>); <code>control.obwoe(enforce_constraints = TRUE)</code> merges bins below <code>bin_cutoff</code> after the search.</li>
+<li>
+<code>control.obwoe(special_values = )</code> gives codes such as -1 or 999999 bins of their own, labeled <code>"special:&lt;value&gt;"</code>.</li>
+<li>
+<code>unseen_woe</code> (<code><a href="../reference/obwoe_apply.html">obwoe_apply()</a></code>, <code><a href="../reference/step_obwoe.html">step_obwoe()</a></code>) and <code>unseen_value</code> (<code><a href="../reference/obwoe_sql.html">obwoe_sql()</a></code>) set the score of levels without a bin.</li>
+<li>
+<code><a href="../reference/obwoe_algorithms.html">obwoe_algorithms()</a></code> reports each engine’s mechanism, whether its search is exact and its monotonic-trend argument, and filters by <code>type</code>.</li>
+<li>
+<code><a href="../reference/obwoe_sql.html">obwoe_sql()</a></code> on an <code>obwoe_scorecard</code> returns the points SQL.</li>
+<li>
+<code>obwoe_select(data = , iv_folds = )</code> estimates the out-of-fold IV of each feature (<code>iv_oof</code>); <code>iv_use = "oof"</code> screens on it.</li>
+<li>
+<code><a href="../reference/obwoe_algorithm.html">obwoe_algorithm()</a></code> gains <code>outcome_type</code>.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="bug-fixes-1-16-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-16-0"></a></h3>
+<ul><li>
+<code><a href="../reference/obwoe_sql.html">obwoe_sql()</a></code>: DuckDB reads numeric literals as the exact <code>DOUBLE</code>, so a value equal to a cut point stays in its bin; BigQuery compares categorical levels as <code>STRING</code>, so integer-coded columns work; Oracle trims <code>CHAR</code> padding and gets the subquery alias it requires; <code>style = "view"</code> writes statements that SQLite, Hive and SQL Server accept; <code>indent</code> is validated.</li>
+<li>Features whose binning fails are named, with the reason, in one warning from <code><a href="../reference/obwoe.html">obwoe()</a></code> and <code><a href="../reference/step_obwoe.html">step_obwoe()</a></code>.</li>
+<li>
+<code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, <code><a href="../reference/obwoe_gains.html">obwoe_gains()</a></code> and <code><a href="../reference/obwoe_select.html">obwoe_select()</a></code> report the same IV as <code><a href="../reference/obwoe.html">obwoe()</a></code>.</li>
+<li>
+<code><a href="../reference/obwoe_select.html">obwoe_select()</a></code> and <code><a href="../reference/obwoe_scorecard.html">obwoe_scorecard()</a></code> keep features whose missing-value or special-value bin lacks events or non-events or is small: <code>DEGENERATE_BIN</code>, <code>SMALL_BIN</code>, the Excellent tier, <code>n_degenerate_bins</code>, <code>min_bin_pct</code> and <code>min_bin_count</code> check the other bins, and <code>min_bin_pct</code> equals the one in the <code><a href="../reference/obwoe.html">obwoe()</a></code> summary. A feature whose IV is <code>NA</code> or infinite is rejected with the new reason code <code>IV_UNDEFINED</code>.</li>
+<li>
+<code><a href="../reference/obwoe_gains.html">obwoe_gains()</a></code> stops with a clear error on a multinomial fit, and <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> draws multinomial fits.</li>
+</ul></div>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="1.15.0" id="optimalbinningwoe-1150">OptimalBinningWoE 1.15.0<a class="anchor" aria-label="anchor" href="#optimalbinningwoe-1150"></a></h2><p class="text-muted">CRAN release: 2026-12-06</p>
 <p>New binning method and correctness fixes for the C++ binning engines. <strong>Results change for the engines listed below; every other engine gives the same result as 1.14.1.</strong></p>
 <div class="section level3">
 <h3 id="bug-fixes-numerical-results-change-1-15-0">Bug fixes (numerical results change)<a class="anchor" aria-label="anchor" href="#bug-fixes-numerical-results-change-1-15-0"></a></h3>

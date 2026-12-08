@@ -19,7 +19,7 @@ ob_categorical_dmiv(
   bin_separator = "%;%",
   convergence_threshold = 1e-06,
   max_iterations = 1000,
-  bin_method = "woe1",
+  bin_method = "woe",
   divergence_method = "l2"
 )
 ```
@@ -29,8 +29,8 @@ ob_categorical_dmiv(
 - feature:
 
   A character vector or factor representing the categorical predictor
-  variable to be binned. Missing values are automatically converted to
-  the category `"NA"`.
+  variable. Missing values (`NA` and the level `"NA"`) get a bin of
+  their own (see "Missing values").
 
 - target:
 
@@ -53,7 +53,7 @@ ob_categorical_dmiv(
 
   Numeric. Frequency threshold for rare category handling. Categories
   with relative frequency below this value are pooled with their
-  neighbours in event-rate order before the merging phase (see
+  neighbors in event-rate order before the merging phase (see
   Pre-binning Strategy). Must be in (0, 1). Defaults to 0.05.
 
 - max_n_prebins:
@@ -87,20 +87,26 @@ ob_categorical_dmiv(
 
 - bin_method:
 
-  Character string specifying the Weight of Evidence calculation method.
-  Must be one of:
+  Character string specifying the formula of the returned `woe`, with
+  \\b_i\\ events and \\g_i\\ non-events in bin \\i\\, and totals \\B\\
+  and \\G\\. Must be one of:
 
   `"woe"`
 
-  :   Traditional WoE: \\\ln\left(\frac{p_i/P}{n_i/N}\right)\\
+  :   (default) standard WoE without smoothing,
+      \\\ln\[(b_i/B)/(g_i/G)\]\\, each share floored at \\10^{-10}\\
 
   `"woe1"`
 
-  :   Smoothed WoE (Zeng): \\\ln\left(\frac{g_i + 0.5}{b_i +
-      0.5}\right)\\
+  :   Zeng's log odds \\\ln\[(b_i + 0.5)/(g_i + 0.5)\]\\, which differs
+      from WoE by about \\\ln(G/B)\\
 
-  The smoothed variant provides numerical stability for sparse bins.
-  Defaults to `"woe1"`.
+  The bins are ordered by this WoE before they are merged, and ties in
+  divergence go to the first pair in that order, so the value can change
+  the level groups when divergences tie, and it sets the order of the
+  returned bins.
+  [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+  uses `"woe1"`.
 
 - divergence_method:
 
@@ -243,13 +249,35 @@ own bin. While more than `max_n_prebins` bins remain, the adjacent pair
 (in event-rate order) with the smallest divergence is merged. Pooled
 bins are labeled with the categories they contain, so they can be mapped
 when the binning is applied. Pooling is skipped when it would leave
-fewer than `min_bins` bins. (Up to version 1.14.1 `bin_cutoff` had no
-effect and only categories with fewer than 5 rows were pooled.)
+fewer than `min_bins` bins.
 
 **Ties:** categories with equal event rates or WoE values are ordered by
 ascending count, then by category name (byte-wise), and equal counts by
 name, so the fitted bins do not depend on the row order of the data or
 on the platform.
+
+## Missing values
+
+Missing values of `feature` (`NA`, and the level `"NA"`, with a warning
+of class `"obwoe_literal_na"`) always get a bin of their own, whatever
+their number, labeled `"NA"`, placed last and flagged by `is_na_bin`; it
+is never merged with another bin. The engine groups the levels of the
+other rows, so the other bins are those of the non-missing rows. With
+that bin present, `woe`, `iv` and `total_iv` of every bin are computed
+over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. An engine that reports no
+`total_iv` (`ob_categorical_fetb`) gains one, and its `total_iv_engine`
+is the sum of `iv_engine`. The engine's scalar summaries, such as
+`total_divergence`, `total_iv_corrected` and `log_score`, describe the
+non-missing rows only, while `total_iv` covers all rows. Without missing
+values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error, as
+is a single non-missing level for `ob_categorical_cm`,
+`ob_categorical_dmiv` and `ob_categorical_ivb`, which need two.
 
 ## References
 
@@ -306,10 +334,10 @@ print(data.frame(
   event_rate = round(result$count_pos / result$count, 3)
 ))
 #>                  bin    woe count event_rate
-#> 1             Doctor -3.780   111      0.018
-#> 2 Engineer%;%Teacher -2.562   355      0.070
-#> 3    Manager%;%Clerk -2.086   275      0.109
-#> 4      Sales%;%Other -1.524   259      0.178
+#> 1             Doctor -1.834   111      0.018
+#> 2 Engineer%;%Teacher -0.416   355      0.070
+#> 3    Manager%;%Clerk  0.064   275      0.109
+#> 4      Sales%;%Other  0.632   259      0.178
 
 # Example 2: Comparing divergence methods
 result_js <- ob_categorical_dmiv(feature, target,

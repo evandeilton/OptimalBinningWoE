@@ -9,7 +9,7 @@ in control.obwoe or obwoe_select."><meta property="og:image" content="https://ev
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -22,7 +22,7 @@ in control.obwoe or obwoe_select."><meta property="og:image" content="https://ev
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -41,7 +41,7 @@ in control.obwoe or obwoe_select."><meta property="og:image" content="https://ev
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Control Parameters for the Scorecard Pipeline</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obwoe_scorecard.R" class="external-link"><code>R/obwoe_scorecard.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obwoe_scorecard.R" class="external-link"><code>R/obwoe_scorecard.R</code></a></small>
       <div class="d-none name"><code>control.obwoe_scorecard.Rd</code></div>
     </div>
 
@@ -95,9 +95,10 @@ tables. Default <code>10</code>.</p></dd>
 
 
 <dt id="arg-na-woe">na_woe<a class="anchor" aria-label="anchor" href="#arg-na-woe"></a></dt>
-<dd><p>Numeric. WoE given to a value that falls in no fitted bin —
-an unseen category, or a missing value where the binner built no missing
-bin. Default <code>0</code>, which is the population-average contribution.</p></dd>
+<dd><p>Numeric. WoE given to a value that falls in no fitted bin:
+a category in no bin of a feature without a bin of pooled rare levels,
+or a missing value of a feature without a missing-value bin. Default
+<code>0</code>, which is the population-average contribution.</p></dd>
 
 
 <dt id="arg-drop-negative">drop_negative<a class="anchor" aria-label="anchor" href="#arg-drop-negative"></a></dt>

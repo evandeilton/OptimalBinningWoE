@@ -18,8 +18,8 @@
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><link href="extra.css" rel="stylesheet">
 <meta property="og:title" content="Optimal Binning and Weight of Evidence Framework for Modeling">
-<meta name="description" content="High-performance implementation of 29 binning algorithms (39 implementations: 22 numerical, 17 categorical) for Weight of Evidence (WoE) transformation, credit scoring, and risk modeling. Methods include dynamic programming over ordered levels, Bayesian evidence maximization under order restrictions, entropy-based (MDLP) and chi-square (ChiMerge) partitioning, isotonic regression, simulated annealing, kernel-density binning, sketch-based binning (KLL and Count-Min), and greedy merging heuristics. Features a default algorithm chosen from the target type, monotonicity enforcement where the algorithm supports it, and efficient handling of large datasets via Rcpp. Provides automated variable screening by Information Value strength and bin ordering, and generation of the equivalent SQL CASE expressions for in-database scoring. Fully integrated with the tidymodels ecosystem for building robust machine learning pipelines. Based on methods described in Siddiqi (2006) &lt;doi:10.1002/9781119201731&gt; and Navas-Palencia (2020) &lt;doi:10.48550/arXiv.2001.08025&gt;.">
-<meta property="og:description" content="High-performance implementation of 29 binning algorithms (39 implementations: 22 numerical, 17 categorical) for Weight of Evidence (WoE) transformation, credit scoring, and risk modeling. Methods include dynamic programming over ordered levels, Bayesian evidence maximization under order restrictions, entropy-based (MDLP) and chi-square (ChiMerge) partitioning, isotonic regression, simulated annealing, kernel-density binning, sketch-based binning (KLL and Count-Min), and greedy merging heuristics. Features a default algorithm chosen from the target type, monotonicity enforcement where the algorithm supports it, and efficient handling of large datasets via Rcpp. Provides automated variable screening by Information Value strength and bin ordering, and generation of the equivalent SQL CASE expressions for in-database scoring. Fully integrated with the tidymodels ecosystem for building robust machine learning pipelines. Based on methods described in Siddiqi (2006) &lt;doi:10.1002/9781119201731&gt; and Navas-Palencia (2020) &lt;doi:10.48550/arXiv.2001.08025&gt;.">
+<meta name="description" content="High-performance implementation of 29 binning algorithms (22 for numerical and 17 for categorical features, 10 of them for both) for Weight of Evidence (WoE) transformation, credit scoring, and risk modeling. Methods include exact dynamic programming over levels ordered by event rate, Bayesian evidence maximization under order restrictions, entropy-based (MDLP) partitioning, chi-square (ChiMerge) and Fisher test merging, isotonic regression, kernel-density binning, divergence-based merging, sketch-based binning (KLL and Count-Min), and greedy merging heuristics. Features a default algorithm chosen from the target type, monotonicity enforcement where the algorithm supports it, and efficient handling of large datasets via Rcpp. Provides automated variable screening by Information Value strength and bin ordering, and generation of the equivalent SQL CASE expressions for in-database scoring. Fully integrated with the tidymodels ecosystem for building robust machine learning pipelines. Based on methods described in Siddiqi (2006) &lt;doi:10.1002/9781119201731&gt; and Navas-Palencia (2020) &lt;doi:10.48550/arXiv.2001.08025&gt;.">
+<meta property="og:description" content="High-performance implementation of 29 binning algorithms (22 for numerical and 17 for categorical features, 10 of them for both) for Weight of Evidence (WoE) transformation, credit scoring, and risk modeling. Methods include exact dynamic programming over levels ordered by event rate, Bayesian evidence maximization under order restrictions, entropy-based (MDLP) partitioning, chi-square (ChiMerge) and Fisher test merging, isotonic regression, kernel-density binning, divergence-based merging, sketch-based binning (KLL and Count-Min), and greedy merging heuristics. Features a default algorithm chosen from the target type, monotonicity enforcement where the algorithm supports it, and efficient handling of large datasets via Rcpp. Provides automated variable screening by Information Value strength and bin ordering, and generation of the equivalent SQL CASE expressions for in-database scoring. Fully integrated with the tidymodels ecosystem for building robust machine learning pipelines. Based on methods described in Siddiqi (2006) &lt;doi:10.1002/9781119201731&gt; and Navas-Palencia (2020) &lt;doi:10.48550/arXiv.2001.08025&gt;.">
 <meta property="og:image" content="https://evandeilton.github.io/OptimalBinningWoE/logo.png">
 </head>
 <body>
@@ -30,7 +30,7 @@
 
     <a class="navbar-brand me-2" href="index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -45,7 +45,7 @@
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul>
 </li>
 <li class="nav-item dropdown">
@@ -77,7 +77,7 @@
 </div>
 <!-- badges: start -->
 
-<p>Optimal binning and Weight of Evidence transformation for credit scoring and risk modeling, with 39 C++ binning algorithms behind one R interface.</p>
+<p>Optimal binning and Weight of Evidence transformation for credit scoring and risk modeling, with 29 algorithm identifiers (22 numerical and 17 categorical C++ implementations) behind one R interface.</p>
 <p>The package covers the whole path from a raw feature store to a deployed scorecard: fit the binning, screen the variables against IV strength and bin ordering, transform the data, and export the same transformation as SQL so the scoring runs where the data lives.</p>
 <table class="table">
 <colgroup>
@@ -86,12 +86,12 @@
 </colgroup>
 <tbody>
 <tr>
-<td><strong>39 algorithms</strong></td>
-<td>22 numerical, 17 categorical — entropy, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>χ</mi><mn>2</mn></msup><annotation encoding="application/x-tex">\chi^2</annotation></semantics></math>, exact optimization, Bayesian scoring, shape-constrained and streaming methods</td>
+<td><strong>29 algorithm identifiers</strong></td>
+<td>22 numerical and 17 categorical implementations: exact dynamic programming, Bayesian scoring, entropy partitioning, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>χ</mi><mn>2</mn></msup><annotation encoding="application/x-tex">\chi^2</annotation></semantics></math> and Fisher merging, isotonic regression, density, divergence and greedy IV merging</td>
 </tr>
 <tr>
 <td><strong>C++ engine</strong></td>
-<td>Rcpp throughout, no linear-algebra dependency; 500 variables over 20,000 rows bin and screen in about two seconds</td>
+<td>Rcpp throughout, no linear-algebra dependency; 500 variables over 20,000 rows bin and screen in a few seconds</td>
 </tr>
 <tr>
 <td><strong>Automated screening</strong></td>
@@ -105,7 +105,7 @@
 </tr>
 <tr>
 <td><strong>Regulatory fit</strong></td>
-<td>monotonic binning, auditable bin-level evidence, reason codes</td>
+<td>monotonic binning, traceable bin-level evidence, reason codes</td>
 </tr>
 <tr>
 <td><strong>tidymodels ready</strong></td>
@@ -147,38 +147,69 @@
 </h2>
 <p><strong>1. Fit.</strong> One call bins every column, routing numerical and categorical variables to the right algorithm.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">model</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/obwoe.html">obwoe</a></span><span class="op">(</span><span class="va">german</span>, target <span class="op">=</span> <span class="st">"default"</span>, max_bins <span class="op">=</span> <span class="fl">6</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">model</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/obwoe.html">obwoe</a></span><span class="op">(</span><span class="va">german</span>, target <span class="op">=</span> <span class="st">"default"</span>, max_bins <span class="op">=</span> <span class="fl">6</span><span class="op">)</span></span>
+<span><span class="co">#&gt; Warning: 6 feature(s) do not meet the binning constraints (see summary columns</span></span>
+<span><span class="co">#&gt; min_bin_pct, n_bins_below_cutoff, monotonic, constraints_met;</span></span>
+<span><span class="co">#&gt; control.obwoe(enforce_constraints = TRUE) merges bins below bin_cutoff): credit_history,</span></span>
+<span><span class="co">#&gt; savings, other_debtors, other_installment_plans, job, foreign_worker.</span></span></code></pre></div>
+<p>The warning names the features whose bins miss a binning constraint, most often a bin holding less than <code>bin_cutoff</code> of the rows; the summary columns say which constraint, and <code>control.obwoe(enforce_constraints = TRUE)</code> merges such bins after the search.</p>
 <p><strong>2. Screen.</strong> <code><a href="reference/obwoe_select.html">obwoe_select()</a></code> applies the two criteria that govern variable admission — Information Value strength and guaranteed rank ordering — and returns one row per candidate with the decision and the reason behind it.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sel</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/obwoe_select.html">obwoe_select</a></span><span class="op">(</span><span class="va">model</span><span class="op">)</span></span>
-<span><span class="va">sel</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"feature"</span>, <span class="st">"total_iv"</span>, <span class="st">"iv_class"</span>, <span class="st">"ks"</span>, <span class="st">"monotonic"</span>, <span class="st">"selected"</span>, <span class="st">"reason"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;            feature total_iv     iv_class      ks monotonic selected        reason</span></span>
-<span><span class="co">#&gt; 1:  credit_history   0.2932       Medium  0.1805      TRUE     TRUE            OK</span></span>
-<span><span class="co">#&gt; 2:        duration   0.2727       Medium  0.1900      TRUE     TRUE            OK</span></span>
-<span><span class="co">#&gt; ...</span></span>
-<span><span class="co">#&gt; 14:         status   0.6660   Suspicious  0.3671      TRUE    FALSE IV_SUSPICIOUS</span></span>
-<span><span class="co">#&gt; 15: number_credits   0.0101 Unpredictive  0.0481      TRUE    FALSE  IV_BELOW_MIN</span></span></code></pre></div>
-<p><code>status</code> is the strongest variable in the file and is rejected for it: an IV above 0.50 is far more often leakage than signal. Nothing is silently dropped — 500 candidates return 500 rows, so the automatic verdict can be reviewed.</p>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">sel</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"feature"</span>, <span class="st">"total_iv"</span>, <span class="st">"iv_class"</span>, <span class="st">"monotonic"</span>, <span class="st">"selected"</span>, <span class="st">"reason"</span><span class="op">)</span><span class="op">]</span>,</span>
+<span>      n <span class="op">=</span> <span class="cn">Inf</span><span class="op">)</span></span>
+<span><span class="co">#&gt; # A tibble: 20 × 6</span></span>
+<span><span class="co">#&gt;    feature                  total_iv iv_class     monotonic selected reason       </span></span>
+<span><span class="co">#&gt;    &lt;chr&gt;                       &lt;dbl&gt; &lt;fct&gt;        &lt;lgl&gt;     &lt;lgl&gt;    &lt;chr&gt;        </span></span>
+<span><span class="co">#&gt;  1 credit_history          0.291     Medium       TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt;  2 duration                0.257     Medium       TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt;  3 savings                 0.188     Medium       FALSE     TRUE     OK           </span></span>
+<span><span class="co">#&gt;  4 purpose                 0.153     Medium       TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt;  5 property                0.112     Medium       TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt;  6 age                     0.0889    Weak         TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt;  7 employment_duration     0.0857    Weak         TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt;  8 housing                 0.0838    Weak         TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt;  9 other_installment_plans 0.0584    Weak         TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt; 10 personal_status_sex     0.0448    Weak         TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt; 11 foreign_worker          0.0393    Weak         TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt; 12 other_debtors           0.0311    Weak         TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt; 13 installment_rate        0.0255    Weak         TRUE      TRUE     OK           </span></span>
+<span><span class="co">#&gt; 14 status                  0.659     Suspicious   TRUE      FALSE    IV_SUSPICIOUS</span></span>
+<span><span class="co">#&gt; 15 number_credits          0.00992   Unpredictive TRUE      FALSE    IV_BELOW_MIN </span></span>
+<span><span class="co">#&gt; 16 job                     0.00900   Unpredictive TRUE      FALSE    IV_BELOW_MIN </span></span>
+<span><span class="co">#&gt; 17 telephone               0.00628   Unpredictive TRUE      FALSE    IV_BELOW_MIN </span></span>
+<span><span class="co">#&gt; 18 amount                  0.00165   Unpredictive TRUE      FALSE    IV_BELOW_MIN </span></span>
+<span><span class="co">#&gt; 19 present_residence       0.00164   Unpredictive TRUE      FALSE    IV_BELOW_MIN </span></span>
+<span><span class="co">#&gt; 20 people_liable           0.0000226 Unpredictive TRUE      FALSE    IV_BELOW_MIN</span></span></code></pre></div>
+<p><code>status</code> is the strongest variable in the file (IV 0.659) and is rejected for it: an in-sample IV above 0.50 is suspicious and calls for a leakage check. Nothing is silently dropped: 20 candidates return 20 rows, so the automatic verdict can be reviewed. Ordering is required of numerical features only by default (<code>require_monotonic = "numeric"</code>), since the bins of a nominal feature can always be sorted by WoE.</p>
 <p><strong>3. Transform.</strong> Apply the fitted binning to any frame, in R or inside a <code>recipes</code> pipeline.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">scored</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/obwoe_apply.html">obwoe_apply</a></span><span class="op">(</span><span class="va">new_data</span>, <span class="va">model</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="va">scored</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/obwoe_apply.html">obwoe_apply</a></span><span class="op">(</span><span class="va">german</span>, <span class="va">model</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">scored</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"duration"</span>, <span class="st">"duration_bin"</span>, <span class="st">"duration_woe"</span><span class="op">)</span><span class="op">]</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   duration duration_bin duration_woe</span></span>
+<span><span class="co">#&gt; 1        6     (-Inf;7]   -1.2701827</span></span>
+<span><span class="co">#&gt; 2       48    (33;+Inf]    0.7714198</span></span>
+<span><span class="co">#&gt; 3       12      (10;16]   -0.3031502</span></span>
 <span></span>
 <span><span class="va">rec</span> <span class="op">&lt;-</span> <span class="fu">recipes</span><span class="fu">::</span><span class="fu"><a href="https://recipes.tidymodels.org/reference/recipe.html" class="external-link">recipe</a></span><span class="op">(</span><span class="va">default</span> <span class="op">~</span> <span class="va">.</span>, data <span class="op">=</span> <span class="va">german</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="reference/step_obwoe.html">step_obwoe</a></span><span class="op">(</span><span class="fu">recipes</span><span class="fu">::</span><span class="fu"><a href="https://recipes.tidymodels.org/reference/has_role.html" class="external-link">all_predictors</a></span><span class="op">(</span><span class="op">)</span>, outcome <span class="op">=</span> <span class="st">"default"</span>, max_bins <span class="op">=</span> <span class="fl">6</span><span class="op">)</span></span></code></pre></div>
 <p><strong>4. Deploy.</strong> Export the same transformation as SQL.</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="reference/obwoe_sql.html">obwoe_sql</a></span><span class="op">(</span><span class="va">model</span>, table <span class="op">=</span> <span class="st">"risk.applications"</span>,</span>
-<span>          features <span class="op">=</span> <span class="va">sel</span><span class="op">$</span><span class="va">feature</span><span class="op">[</span><span class="va">sel</span><span class="op">$</span><span class="va">selected</span><span class="op">]</span>, dialect <span class="op">=</span> <span class="st">"postgres"</span><span class="op">)</span></span></code></pre></div>
-<div class="sourceCode" id="cb7"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="cf">CASE</span></span>
-<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="kw">IS</span> <span class="kw">NULL</span> <span class="cf">THEN</span> <span class="dv">0</span></span>
-<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&lt;=</span> <span class="dv">7</span> <span class="cf">THEN</span> <span class="op">-</span><span class="fl">1.3121863889661687</span></span>
-<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&gt;</span> <span class="dv">7</span> <span class="kw">AND</span> duration <span class="op">&lt;=</span> <span class="dv">10</span> <span class="cf">THEN</span> <span class="op">-</span><span class="fl">0.45198512374305744</span></span>
-<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&gt;</span> <span class="dv">10</span> <span class="kw">AND</span> duration <span class="op">&lt;=</span> <span class="dv">16</span> <span class="cf">THEN</span> <span class="op">-</span><span class="fl">0.3028722379457563</span></span>
-<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&gt;</span> <span class="dv">16</span> <span class="kw">AND</span> duration <span class="op">&lt;=</span> <span class="dv">33</span> <span class="cf">THEN</span> <span class="fl">0.10461674470498177</span></span>
-<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&gt;</span> <span class="dv">33</span> <span class="kw">AND</span> duration <span class="op">&lt;=</span> <span class="dv">39</span> <span class="cf">THEN</span> <span class="fl">0.5728610146854435</span></span>
-<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&gt;</span> <span class="dv">39</span> <span class="cf">THEN</span> <span class="fl">0.993901334579079</span></span>
-<span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a>    <span class="cf">ELSE</span> <span class="dv">0</span></span>
-<span id="cb7-10"><a href="#cb7-10" tabindex="-1"></a><span class="cf">END</span> <span class="kw">AS</span> duration_woe</span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">sql</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/obwoe_sql.html">obwoe_sql</a></span><span class="op">(</span><span class="va">model</span>, table <span class="op">=</span> <span class="st">"risk.applications"</span>,</span>
+<span>                 features <span class="op">=</span> <span class="va">sel</span><span class="op">$</span><span class="va">feature</span><span class="op">[</span><span class="va">sel</span><span class="op">$</span><span class="va">selected</span><span class="op">]</span>, dialect <span class="op">=</span> <span class="st">"postgres"</span><span class="op">)</span></span></code></pre></div>
+<p>The statement holds one <code>CASE</code> expression per selected feature; the one for <code>duration</code> reads:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode sql"><code class="sourceCode sql"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="kw">SELECT</span></span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="cf">CASE</span></span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="kw">IS</span> <span class="kw">NULL</span> <span class="cf">THEN</span> <span class="dv">0</span></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&lt;=</span> <span class="dv">7</span> <span class="cf">THEN</span> <span class="op">-</span><span class="fl">1.270182739880572</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&gt;</span> <span class="dv">7</span> <span class="kw">AND</span> duration <span class="op">&lt;=</span> <span class="dv">10</span> <span class="cf">THEN</span> <span class="op">-</span><span class="fl">0.43780712927623355</span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&gt;</span> <span class="dv">10</span> <span class="kw">AND</span> duration <span class="op">&lt;=</span> <span class="dv">16</span> <span class="cf">THEN</span> <span class="op">-</span><span class="fl">0.3031502441299764</span></span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&gt;</span> <span class="dv">16</span> <span class="kw">AND</span> duration <span class="op">&lt;=</span> <span class="dv">24</span> <span class="cf">THEN</span> <span class="fl">0.092471229781210112</span></span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&gt;</span> <span class="dv">24</span> <span class="kw">AND</span> duration <span class="op">&lt;=</span> <span class="dv">33</span> <span class="cf">THEN</span> <span class="fl">0.1607469983331649</span></span>
+<span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a>    <span class="cf">WHEN</span> duration <span class="op">&gt;</span> <span class="dv">33</span> <span class="cf">THEN</span> <span class="fl">0.7714198276280474</span></span>
+<span id="cb7-10"><a href="#cb7-10" tabindex="-1"></a>    <span class="cf">ELSE</span> <span class="dv">0</span></span>
+<span id="cb7-11"><a href="#cb7-11" tabindex="-1"></a><span class="cf">END</span> <span class="kw">AS</span> duration_woe</span>
+<span id="cb7-12"><a href="#cb7-12" tabindex="-1"></a><span class="kw">FROM</span> risk.applications;</span></code></pre></div>
 <p>Intervals are half-open on the right, <code>(a, b]</code>, reproducing <code><a href="reference/obwoe_apply.html">obwoe_apply()</a></code> exactly; cut points are written at full round-trip precision; and every expression opens with an explicit <code>IS NULL</code> branch, because <code>NULL &lt;= 5</code> is <code>NULL</code> in SQL, not <code>FALSE</code>.</p>
 </div>
 <div class="section level2">
@@ -217,26 +248,30 @@
 
     B --&gt; D{Must the WoE be&lt;br/&gt;monotone?}
     D --&gt;|"Yes — regulatory"| E["&lt;b&gt;ir&lt;/b&gt; · &lt;b&gt;mrblp&lt;/b&gt; · &lt;b&gt;mblp&lt;/b&gt;&lt;br/&gt;&lt;b&gt;mob&lt;/b&gt; · oslp"]
-    D --&gt;|No| F{Millions of rows&lt;br/&gt;or streaming?}
+    D --&gt;|No| F{Millions of rows&lt;br/&gt;held in memory?}
     F --&gt;|Yes| G["&lt;b&gt;sketch&lt;/b&gt; · ewb · kmb"]
-    F --&gt;|No| H{Need the global&lt;br/&gt;optimum?}
-    H --&gt;|Yes| I["&lt;b&gt;dp&lt;/b&gt; · milp · bb · sblp"]
+    F --&gt;|No| H{Need an exact search&lt;br/&gt;over candidate cut points?}
+    H --&gt;|Yes| I["&lt;b&gt;orbe&lt;/b&gt; · sketch"]
     H --&gt;|No| J["&lt;b&gt;jedi&lt;/b&gt; · &lt;b&gt;mdlp&lt;/b&gt;&lt;br/&gt;fast_mdlp · dmiv · cm"]
 
     C --&gt; K{High cardinality&lt;br/&gt;with rare levels?}
     K --&gt;|Yes| L["&lt;b&gt;sketch&lt;/b&gt; · mba · swb"]
-    K --&gt;|No| M{Must the WoE be&lt;br/&gt;monotone?}
+    K --&gt;|No| Q{Need an exact search&lt;br/&gt;over ordered categories?}
+    Q --&gt;|Yes| R["&lt;b&gt;dp&lt;/b&gt; · &lt;b&gt;ivb&lt;/b&gt; · sblp&lt;br/&gt;sab · orbe"]
+    Q --&gt;|No| M{Must the WoE be&lt;br/&gt;monotone?}
     M --&gt;|Yes| N["&lt;b&gt;gmb&lt;/b&gt; · &lt;b&gt;mob&lt;/b&gt; · udt"]
-    M --&gt;|No| O["&lt;b&gt;jedi&lt;/b&gt; · &lt;b&gt;cm&lt;/b&gt;&lt;br/&gt;ivb · dmiv · fetb · dp"]
+    M --&gt;|No| O["&lt;b&gt;jedi&lt;/b&gt; · &lt;b&gt;cm&lt;/b&gt;&lt;br/&gt;dmiv · fetb"]
 
     E --&gt; P([obwoe algorithm = ...])
     G --&gt; P
     I --&gt; P
     J --&gt; P
     L --&gt; P
+    R --&gt; P
     N --&gt; P
     O --&gt; P</code></pre>
 <p>Bold entries are the defaults worth trying first. <code>algorithm = "auto"</code> picks <code>jedi</code>, a good general-purpose choice for both types.</p>
+<p>Several engines are named after methods they do not run (<code>bb</code> builds no search tree, <code>milp</code> and <code>mblp</code> solve no integer or linear program, <code>sab</code> runs no annealing). The table groups them by what the code does, from the <code>mechanism_numerical</code> and <code>mechanism_categorical</code> columns of <code><a href="reference/obwoe_algorithms.html">obwoe_algorithms()</a></code>:</p>
 <table class="table">
 <colgroup>
 <col width="33%">
@@ -244,61 +279,88 @@
 <col width="33%">
 </colgroup>
 <thead><tr>
-<th>Family</th>
-<th>Algorithms</th>
-<th>Optimises</th>
+<th align="left">Mechanism</th>
+<th align="left">Numerical</th>
+<th align="left">Categorical</th>
 </tr></thead>
 <tbody>
 <tr>
-<td>Information-theoretic</td>
-<td>
-<code>mdlp</code>, <code>fast_mdlp</code>, <code>dmiv</code>, <code>ivb</code>, <code>jedi</code>
+<td align="left">statistical merging</td>
+<td align="left">
+<code>cm</code>, <code>fetb</code>
 </td>
-<td>entropy or IV gain per split, with an MDL stopping rule</td>
+<td align="left">
+<code>cm</code>, <code>fetb</code>
+</td>
 </tr>
 <tr>
-<td>Statistical merging</td>
-<td>
-<code>cm</code>, <code>fetb</code>, <code>mob</code>
+<td align="left">divergence-driven merging</td>
+<td align="left"><code>dmiv</code></td>
+<td align="left">
+<code>dmiv</code>, <code>swb</code>, <code>udt</code>
 </td>
-<td>merges neighbours whose difference fails a <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>χ</mi><mn>2</mn></msup><annotation encoding="application/x-tex">\chi^2</annotation></semantics></math> or Fisher test</td>
 </tr>
 <tr>
-<td>Shape-constrained</td>
-<td>
-<code>ir</code>, <code>mrblp</code>, <code>mblp</code>, <code>oslp</code>, <code>gmb</code>
+<td align="left">greedy merging under an IV or WoE criterion</td>
+<td align="left">
+<code>bb</code>, <code>dp</code>, <code>jedi</code>, <code>jedi_mwoe</code>, <code>mblp</code>, <code>mob</code>, <code>mrblp</code>, <code>oslp</code>
 </td>
-<td>best fit subject to a monotonicity constraint</td>
+<td align="left">
+<code>gmb</code>, <code>jedi</code>, <code>jedi_mwoe</code>, <code>mba</code>, <code>milp</code>, <code>mob</code>
+</td>
 </tr>
 <tr>
-<td>Exact optimization</td>
-<td>
-<code>dp</code>, <code>milp</code>, <code>sblp</code>, <code>bb</code>
-</td>
-<td>global optimum of IV under bin-count and size constraints</td>
+<td align="left">exact Bayesian score maximization</td>
+<td align="left"><code>orbe</code></td>
+<td align="left"><code>orbe</code></td>
 </tr>
 <tr>
-<td>Bayesian score</td>
-<td><code>orbe</code></td>
-<td>bins and their number by exact maximization of a predictive score or the evidence, under a monotone, peak or valley WoE; posterior WoE with credible intervals</td>
+<td align="left">exact dynamic programming</td>
+<td align="left"><code>sketch</code></td>
+<td align="left">
+<code>dp</code>, <code>ivb</code>, <code>sab</code>, <code>sblp</code>
+</td>
 </tr>
 <tr>
-<td>Metaheuristic</td>
-<td>
-<code>sab</code>, <code>mba</code>, <code>swb</code>, <code>udt</code>
+<td align="left">recursive entropy partitioning</td>
+<td align="left">
+<code>fast_mdlp</code>, <code>udt</code>
 </td>
-<td>simulated annealing, agglomerative or tree-based search</td>
+<td align="left">-</td>
 </tr>
 <tr>
-<td>Unsupervised</td>
-<td>
-<code>ewb</code>, <code>kmb</code>, <code>ubsd</code>, <code>sketch</code>
+<td align="left">distribution-based initialization</td>
+<td align="left">
+<code>ewb</code>, <code>kmb</code>, <code>ubsd</code>
 </td>
-<td>equal width, k-means, standard deviation, streaming quantiles</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">isotonic regression</td>
+<td align="left"><code>ir</code></td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">density-based</td>
+<td align="left">
+<code>ldb</code>, <code>lpdb</code>
+</td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">bottom-up MDL cost</td>
+<td align="left"><code>mdlp</code></td>
+<td align="left">-</td>
+</tr>
+<tr>
+<td align="left">streaming summaries</td>
+<td align="left">-</td>
+<td align="left"><code>sketch</code></td>
 </tr>
 </tbody>
 </table>
-<p><code><a href="reference/obwoe_algorithms.html">obwoe_algorithms()</a></code> lists all 39 with the feature types each supports; every one is also callable directly as <code>ob_numerical_*()</code> or <code>ob_categorical_*()</code>.</p>
+<p>Exact search over contiguous groups of the ordered pre-bins, for each number of bins, under each engine’s own objective: <code>orbe</code>, <code>sketch</code> (numerical), <code>dp</code> (categorical), <code>ivb</code> (categorical), <code>sab</code> (categorical), <code>sblp</code> (categorical). Each of them also chooses the number of bins in <code>[min_bins, max_bins]</code>: <code>sketch</code> by BIC, <code>orbe</code> by its Bayesian score, and the categorical dynamic programs by the largest IV.</p>
+<p><code><a href="reference/obwoe_algorithms.html">obwoe_algorithms()</a></code> lists all 29 identifiers with the feature types each supports; every one is also callable directly as <code>ob_numerical_*()</code> or <code>ob_categorical_*()</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="key-functions">Key functions<a class="anchor" aria-label="anchor" href="#key-functions"></a>
@@ -381,7 +443,7 @@
 <div class="section level2">
 <h2 id="interpreting-information-value">Interpreting Information Value<a class="anchor" aria-label="anchor" href="#interpreting-information-value"></a>
 </h2>
-<p>The package grades IV with the bands from Siddiqi (2006), and <code><a href="reference/obwoe_select.html">obwoe_select()</a></code> acts on them.</p>
+<p>The package grades IV with the rule-of-thumb bands usually credited to Siddiqi (2006), and <code><a href="reference/obwoe_select.html">obwoe_select()</a></code> acts on them. The bands are rules of thumb for the in-sample IV that <code><a href="reference/obwoe.html">obwoe()</a></code> reports for every algorithm, computed from the final bins on the data that chose them; for high-cardinality predictors and in small samples the in-sample IV overstates the strength the variable shows on new data. With <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>b</mi><mi>j</mi></msub><annotation encoding="application/x-tex">b_j</annotation></semantics></math> of the <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>B</mi><annotation encoding="application/x-tex">B</annotation></semantics></math> events and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>g</mi><mi>j</mi></msub><annotation encoding="application/x-tex">g_j</annotation></semantics></math> of the <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>G</mi><annotation encoding="application/x-tex">G</annotation></semantics></math> non-events in bin <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>j</mi><annotation encoding="application/x-tex">j</annotation></semantics></math> of <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>J</mi><annotation encoding="application/x-tex">J</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>p</mi><mi>j</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>b</mi><mi>j</mi></msub><mo>+</mo><mn>0.5</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mi>B</mi><mo>+</mo><mn>0.5</mn><mi>J</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">p_j = (b_j + 0.5)/(B + 0.5J)</annotation></semantics></math>, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>q</mi><mi>j</mi></msub><mo>=</mo><mo stretchy="false" form="prefix">(</mo><msub><mi>g</mi><mi>j</mi></msub><mo>+</mo><mn>0.5</mn><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mi>G</mi><mo>+</mo><mn>0.5</mn><mi>J</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">q_j = (g_j + 0.5)/(G + 0.5J)</annotation></semantics></math> and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">I</mi><mi mathvariant="normal">V</mi></mrow><mo>=</mo><msub><mo>∑</mo><mi>j</mi></msub><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mi>j</mi></msub><mo>−</mo><msub><mi>q</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">)</mo><mrow><mi mathvariant="normal">ln</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>p</mi><mi>j</mi></msub><mi>/</mi><msub><mi>q</mi><mi>j</mi></msub><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\mathrm{IV} = \sum_j (p_j - q_j)\ln(p_j/q_j)</annotation></semantics></math> (the constant 0.5 is <code>control.obwoe(woe_smoothing = )</code>; see <code><a href="reference/obwoe.html">?obwoe</a></code>).</p>
 <table class="table">
 <thead><tr>
 <th>IV</th>
@@ -412,7 +474,7 @@
 <tr>
 <td><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>≥</mo><mn>0.50</mn></mrow><annotation encoding="application/x-tex">\ge 0.50</annotation></semantics></math></td>
 <td>Suspicious</td>
-<td>almost always leakage</td>
+<td>check for leakage</td>
 </tr>
 </tbody>
 </table>
@@ -435,12 +497,13 @@
 <div class="section level2">
 <h2 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
 </h2>
-<div class="sourceCode" id="cb10"><pre class="sourceCode bibtex"><code class="sourceCode bibtex"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a><span class="co">@software{optimalbinningwoe,</span></span>
-<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a><span class="co">  author = {José Evandeilton Lopes},</span></span>
-<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a><span class="co">  title  = {OptimalBinningWoE: Optimal Binning and Weight of Evidence Framework for Modeling},</span></span>
-<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a><span class="co">  year   = {2026},</span></span>
-<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a><span class="co">  url    = {https://github.com/evandeilton/OptimalBinningWoE}</span></span>
-<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a><span class="co">}</span></span></code></pre></div>
+<div class="sourceCode" id="cb10"><pre class="sourceCode bibtex"><code class="sourceCode bibtex"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a><span class="va">@Manual</span>{<span class="ot">optimalbinningwoe</span>,</span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a>  <span class="dt">author</span> = {José Evandeilton Lopes},</span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a>  <span class="dt">title</span>  = {{OptimalBinningWoE}: Optimal Binning and Weight of Evidence Framework for Modeling},</span>
+<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a>  <span class="dt">year</span>   = {2026},</span>
+<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a>  <span class="dt">doi</span>    = {10.32614/CRAN.package.OptimalBinningWoE},</span>
+<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a>  <span class="dt">url</span>    = {https://CRAN.R-project.org/package=OptimalBinningWoE}</span>
+<span id="cb10-7"><a href="#cb10-7" tabindex="-1"></a>}</span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>

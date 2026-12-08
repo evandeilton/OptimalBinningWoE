@@ -1,15 +1,15 @@
-# Optimal Binning for Numerical Features using Minimum Description Length Principle
+# Bottom-Up MDL-Cost Merging for Numerical Features (mdlp)
 
-Implements the Minimum Description Length Principle (MDLP) for
-supervised discretization of numerical features. MDLP balances model
-complexity (number of bins) and data fit (information gain) through a
-rigorous information-theoretic framework, automatically determining the
-optimal number of bins without arbitrary thresholds.
-
-Unlike heuristic methods, MDLP provides a **theoretically grounded
-stopping criterion** based on the trade-off between encoding the binning
-structure and encoding the data given that structure. This makes it
-particularly robust against overfitting in noisy datasets.
+Discretizes numerical features by bottom-up merging under a Minimum
+Description Length (MDL) cost: starting from equal-frequency pre-bins,
+it merges, one adjacent pair at a time, the pair whose merge lowers the
+cost \\\log_2(k-1) + \sum_i m_i \mathrm{Ent}(S_i)\\ the most, and stops
+at a local optimum of that cost, at `max_bins` or at `min_bins`. Further
+merges then enforce `max_bins`, `bin_cutoff` and monotonicity. The
+search is greedy, not exact, and it is not the recursive Fayyad-Irani
+criterion, which
+[`ob_numerical_fast_mdlp`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_fast_mdlp.md)
+implements.
 
 ## Usage
 
@@ -31,11 +31,10 @@ ob_numerical_mdlp(
 
 - feature:
 
-  Numeric vector of feature values to be binned. Missing values (NA)
-  Missing values (`NA`/`NaN`) are excluded from the fit silently, so the
-  bin counts sum to the number of non-missing rows. Infinite values are
-  legitimate extremes: they never become cutpoints and are counted in
-  the first (`-Inf`) or last (`+Inf`) bin.
+  A numeric vector representing the continuous predictor variable.
+  Missing values (`NA`/`NaN`) get a bin of their own (see "Missing
+  values"); `-Inf` and `+Inf` fall in the first and last bin and never
+  become a cutpoint.
 
 - target:
 
@@ -74,8 +73,8 @@ ob_numerical_mdlp(
 - convergence_threshold:
 
   Convergence threshold for iterative optimization (default: 1e-6).
-  Currently used internally for future extensions; MDLP convergence is
-  primarily determined by the MDL cost function.
+  Accepted for interface compatibility and not used: the MDL cost
+  function and `max_iterations` decide when merging stops.
 
 - max_iterations:
 
@@ -158,8 +157,8 @@ Input data is validated for:
 
 - Parameter consistency (`min_bins <= max_bins`, valid ranges)
 
-- Missing values: `NA`/`NaN` rows are excluded silently and `Inf` values
-  are kept in the extreme bins
+- Missing values: `NA`/`NaN` rows get a bin of their own, and `Inf`
+  values are kept in the extreme bins
 
 Feature-target pairs are sorted by feature value in ascending order,
 enabling efficient bin assignment via linear scan.
@@ -217,11 +216,6 @@ minimizing MDL cost is merged, continuing until:
 
 3.  `max_iterations` is reached
 
-**Theoretical Guarantee** (Fayyad & Irani, 1993): The MDL criterion
-provides a \*\*consistent estimator\*\* of the true discretization
-complexity under mild regularity conditions, unlike ad-hoc stopping
-rules.
-
 **Phase 4: Rare Bin Handling**
 
 Bins with frequency \\n_i / N \< \text{bin\\cutoff}\\ are merged with
@@ -276,7 +270,7 @@ Information Value is computed as:
 |  |  |  |
 |----|----|----|
 | **Method** | **Stopping Criterion** | **Optimality** |
-| MDLP | Information-theoretic (MDL cost) | Local optimum with theoretical guarantees |
+| MDLP | Information-theoretic (MDL cost) | Local optimum of the MDL cost (greedy) |
 | LDB | Heuristic (density minima) | No formal optimality |
 | MBLP | Heuristic (IV loss threshold) | Greedy approximation |
 | ChiMerge | Statistical (\\\chi^2\\ test) | Dependent on significance level |
@@ -294,6 +288,28 @@ Information Value is computed as:
 
 For typical credit scoring datasets (\\N \sim 10^5\\, \\k \sim 5\\),
 runtime is dominated by sorting.
+
+## Missing values
+
+Missing values of `feature` (`NA` and `NaN`) always get a bin of their
+own, whatever their number, labeled `"NA"`, placed last and flagged by
+`is_na_bin`; it is never merged with another bin. The engine bins the
+other rows, so `cutpoints` and the other bins are those of the
+non-missing rows. With that bin present, `woe`, `iv` and `total_iv` of
+every bin are computed over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. The engines that report no
+`total_iv` (`ob_numerical_fast_mdlp`, `ob_numerical_fetb`,
+`ob_numerical_jedi` and `ob_numerical_jedi_mwoe`) gain one, and their
+`total_iv_engine` is the sum of `iv_engine`. The engine's scalar
+summaries, such as `gini`, `ks`, `monotonic`, `total_divergence` and
+`total_iv_corrected`, describe the non-missing rows only, while
+`total_iv` covers all rows. Without missing values the output is the
+engine's. A feature whose values are all missing, or whose non-missing
+rows lack a target class, is an error.
 
 ## References
 

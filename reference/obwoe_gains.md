@@ -18,6 +18,28 @@ This function accepts three types of input:
 
 3.  Any `data.frame` with a grouping variable (e.g., score deciles)
 
+For an `"obwoe"` object the counts, WoE, IV and total IV are the fitted
+values (see
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md),
+section "Weight of evidence and information value"), so
+`metrics$total_iv` equals `summary(obj)` and
+[`obwoe_select`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_select.md).
+Objects whose results lack `is_na_bin` report their stored `woe`, `iv`
+and total IV. Only binary targets are supported: a feature fitted on a
+multinomial target is an error.
+
+For a `data.frame`, the table's WoE and IV (and the total IV) are
+computed from the event and non-event counts of the groups in `obj` by
+the same formula, with smoothing `woe_smoothing` (\\a\\) and \\J\\ the
+number of groups: \\p_j = (n\_{j,1} + a) / (N_1 + a J)\\, \\q_j =
+(n\_{j,0} + a) / (N_0 + a J)\\, \\WoE_j = \ln(p_j / q_j)\\, \\IV_j =
+(p_j - q_j) WoE_j\\. Grouping the training rows by the `<feature>_bin`
+column of
+[`obwoe_apply`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md)
+therefore reproduces the fitted WoE, IV and total IV when the model was
+fitted with the same smoothing; on other data they are that sample's own
+WoE and IV, not the fitted ones.
+
 ## Usage
 
 ``` r
@@ -27,7 +49,8 @@ obwoe_gains(
   feature = NULL,
   use_column = c("auto", "bin", "woe", "direct"),
   sort_by = c("id", "woe", "event_rate", "bin"),
-  n_groups = NULL
+  n_groups = NULL,
+  woe_smoothing = 0.5
 )
 ```
 
@@ -80,10 +103,10 @@ obwoe_gains(
 
   `"id"`
 
-  :   The algorithm's own internal bin order - default. For a
-      `data.frame`, the groups' natural order: factor levels, ascending
-      value for a numeric column (earlier versions sorted numeric values
-      as text), alphabetical order otherwise.
+  :   The bin order of the fit (default), with the missing-value bin
+      last. For a `data.frame`, the groups' natural order: factor
+      levels, ascending value for a numeric column, alphabetical order
+      otherwise.
 
   `"woe"`
 
@@ -98,15 +121,23 @@ obwoe_gains(
   :   The bins' natural (level) order if `obj` is a factor column,
       alphabetical order of the bin labels otherwise
 
-  **Note:** the default is `"id"`, not `"woe"` – kept as-is in 1.13.1 to
-  avoid changing existing callers' output; only this documentation was
-  wrong before.
+  The order sets the rows of `table` and its cumulative columns; it does
+  not affect `metrics`.
 
 - n_groups:
 
   Integer. For continuous variables (e.g., scores), the number of groups
   (deciles) to create. Default is `NULL` (use existing groups). Set to
   10 for standard decile analysis.
+
+- woe_smoothing:
+
+  Non-negative number. Smoothing constant of the WoE and IV computed for
+  a `data.frame`; default `0.5`, the default of
+  [`control.obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/control.obwoe.md).
+  `0` gives the unsmoothed values, with `NA` WoE and IV (and `NA` total
+  IV and metrics) for a group without events or non-events. Ignored for
+  an `"obwoe"` object, whose fitted values are used.
 
 ## Value
 
@@ -122,15 +153,17 @@ An S3 object of class `"obwoe_gains"` containing:
 
   `ks`
 
-  :   Kolmogorov-Smirnov statistic (%)
+  :   Kolmogorov-Smirnov statistic of the score (percent)
 
   `gini`
 
-  :   Gini coefficient (%)
+  :   Gini coefficient, \\100 (2 AUC - 1)\\ (percent)
 
   `auc`
 
-  :   Area Under ROC Curve
+  :   AUC of the score, where a larger score indicates a higher event
+      rate (proportion); the score is the WoE for an `"obwoe"` object
+      (see Details for a `data.frame`)
 
   `total_iv`
 
@@ -138,7 +171,11 @@ An S3 object of class `"obwoe_gains"` containing:
 
   `ks_bin`
 
-  :   Bin where maximum KS occurs
+  :   Bin where the maximum KS occurs, bins sorted by decreasing score
+
+  `auc`, `gini`, `ks` and `ks_bin` are `NA` when the score of a
+  non-empty bin is undefined (a WoE with `woe_smoothing = 0` and a bin
+  lacking events or non-events) or the target has one class.
 
 - `feature`:
 
@@ -182,14 +219,16 @@ as risk score increases.
 | `count_pct` | \\n_i / N\\ | Proportion of total population |
 | `pos_count` | \\n\_{i,1}\\ | Event count (Bad, target=1) |
 | `neg_count` | \\n\_{i,0}\\ | Non-event count (Good, target=0) |
+| `is_na_bin` | \- | `TRUE` for the missing-value bin |
+| `is_special_bin` | \- | `TRUE` for a special-value bin |
 | `pos_rate` | \\n\_{i,1} / n_i\\ | Event rate (Bad rate) in bin |
 | `neg_rate` | \\n\_{i,0} / n_i\\ | Non-event rate (Good rate) |
 | `pos_pct` | \\n\_{i,1} / N_1\\ | Distribution of events |
 | `neg_pct` | \\n\_{i,0} / N_0\\ | Distribution of non-events |
 | `odds` | \\n\_{i,1} / n\_{i,0}\\ | Odds of event |
 | `log_odds` | \\\ln(\text{odds})\\ | Log-odds (logit) |
-| `woe` | \\\ln(p_i / q_i)\\ | Weight of Evidence |
-| `iv` | \\(p_i - q_i) \cdot WoE_i\\ | Information Value contribution |
+| `woe` | \\\ln(p_i / q_i)\\ | Weight of Evidence (fitted value) |
+| `iv` | \\(p_i - q_i) \cdot WoE_i\\ | Information Value contribution (fitted value) |
 | `cum_pos_pct` | \\\sum\_{j \le i} p_j\\ | Cumulative events captured |
 | `cum_neg_pct` | \\\sum\_{j \le i} q_j\\ | Cumulative non-events |
 | `ks` | \\\|F_1(i) - F_0(i)\|\\ | KS statistic at bin |
@@ -198,9 +237,42 @@ as risk score increases.
 
 ### Global Performance Metrics
 
+The metrics describe a score that is constant within each bin, with a
+larger score indicating a higher event rate. They are computed from the
+bins sorted by decreasing score, the missing-value bin included; bins
+with equal score are merged, so a tie between an event and a non-event
+counts one half. The score is:
+
+- for an `"obwoe"` object, the fitted WoE;
+
+- for a `<feature>_bin` column, the deployed WoE of the bin, read from
+  the `<feature>_woe` column of the same
+  [`obwoe_apply`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md)
+  output (an error if it is not constant within a bin). Without that
+  column, the WoE computed from the counts of `obj`, which uses the
+  sample's own labels: on data not used for fitting it ranks the bins by
+  their observed event rate and overstates the AUC of the deployed
+  score;
+
+- for a numeric column (a score, or a `<feature>_woe` column), the value
+  of the group;
+
+- for quantile groups (`n_groups`) and ordered factors, the group order
+  (`G01 < G02 < ...`, the order of the score);
+
+- for character columns and unordered factors, which have no order of
+  their own, the WoE of the group computed from its counts. This ranks
+  the groups by their observed event rate, the most favorable order, so
+  the AUC is an upper bound for any score on those groups.
+
+A score where larger values mean a lower event rate, such as a credit
+score where higher is safer, has an AUC below 0.5 and a negative Gini;
+its discrimination is \\1 - AUC\\.
+
 **Kolmogorov-Smirnov (KS) Statistic**: Maximum absolute difference
-between cumulative distributions of events and non-events. Measures the
-model's ability to separate populations.
+between cumulative distributions of events and non-events, accumulated
+by decreasing score. The `ks` column of `table` follows the display
+order instead.
 
 \$\$KS = \max_i \|F_1(i) - F_0(i)\|\$\$
 
@@ -213,18 +285,23 @@ model's ability to separate populations.
 | 60-75%       | Very good                           |
 | \> 75%       | Excellent (verify for data leakage) |
 
-**Gini Coefficient**: Measure of inequality between event and non-event
-distributions. Equivalent to 2\*AUC - 1, representing the area between
-the Lorenz curve and the line of equality.
+**Area Under ROC Curve (AUC)**: AUC of the score, where a larger score
+indicates a higher event rate: the probability that a randomly chosen
+event has a larger score than a randomly chosen non-event, ties counted
+one half. For an `"obwoe"` object it is the AUC of the WoE score. It
+equals the trapezoidal area under the ROC curve of the bins sorted by
+decreasing score and the Mann-Whitney statistic of the binned score on
+the observations.
 
-\$\$Gini = 2 \times AUC - 1\$\$
+\$\$AUC = \frac{1}{N_1 N_0} \sum\_{i} n\_{i,1} \left( \sum\_{j : s_j \<
+s_i} n\_{j,0} + \tfrac{1}{2} n\_{i,0} \right)\$\$
 
-**Area Under ROC Curve (AUC)**: Probability that a randomly chosen event
-is ranked higher than a randomly chosen non-event. Computed via the
-trapezoidal rule.
+**Gini Coefficient**: \$\$Gini = 2 \times AUC - 1,\$\$ reported in
+percent; negative when the score ranks events below non-events.
 
-**Total Information Value (IV)**: Sum of IV contributions across all
-bins. See
+**Total Information Value (IV)**: For an `"obwoe"` object, the fitted
+total IV (the sum of the `iv` column). For a `data.frame`, the sum of
+the `iv` column computed from the grouped counts. See
 [`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
 for interpretation guidelines.
 
@@ -293,18 +370,23 @@ print(gains)
 #> ================================================== 
 #> 
 #> Observations: 1000  |  Bins: 4
-#> Total IV: 0.0180
+#> Total IV: 0.0203
 #> 
 #> Performance Metrics:
 #>   KS Statistic: 5.47%
 #>   Gini Coefficient: 6.76%
-#>   AUC: 0.4662
+#>   AUC: 0.5338
 #> 
-#>                    bin count pos_rate     woe     iv cum_pos_pct   ks lift
-#>       (-Inf;37.699632]   450   14.00% -0.1270 0.0069       40.4% 5.5% 0.90
-#>  (37.699632;59.237138]   450   16.22%  0.0465 0.0010       87.2% 3.3% 1.04
-#>  (59.237138;62.999207]    50   20.00%  0.3020 0.0050       93.6% 1.7% 1.28
-#>       (62.999207;+Inf]    50   20.00%  0.3020 0.0050      100.0% 0.0% 1.28
+#>                                  bin count pos_rate     woe     iv cum_pos_pct
+#>              (-Inf;37.6996316400753]   450   14.00% -0.1308 0.0073       40.4%
+#>  (37.6996316400753;59.2371379468396]   450   16.22%  0.0416 0.0008       87.2%
+#>  (59.2371379468396;62.9992073824344]    50   20.00%  0.3280 0.0061       93.6%
+#>              (62.9992073824344;+Inf]    50   20.00%  0.3280 0.0061      100.0%
+#>    ks lift
+#>  5.5% 0.90
+#>  3.3% 1.04
+#>  1.7% 1.28
+#>  0.0% 1.28
 
 # Access metrics
 cat("KS:", gains$metrics$ks, "%\n")
@@ -351,24 +433,24 @@ print(gains_score)
 #> ================================================== 
 #> 
 #> Observations: 1000  |  Bins: 10
-#> Total IV: 0.0517
+#> Total IV: 0.0489
 #> 
 #> Performance Metrics:
-#>   KS Statistic: 5.16%
-#>   Gini Coefficient: 0.91%
-#>   AUC: 0.5046
+#>   KS Statistic: 9.57%
+#>   Gini Coefficient: 12.76%
+#>   AUC: 0.5638
 #> 
 #>  bin count pos_rate     woe     iv cum_pos_pct   ks lift
-#>    1   100   15.00% -0.0463 0.0002        9.6% 0.5% 0.96
-#>    2   100   15.00% -0.0463 0.0002       19.2% 0.9% 0.96
-#>    3   100   14.00% -0.1270 0.0015       28.2% 2.1% 0.90
-#>    4   100   19.00%  0.2383 0.0062       40.4% 0.5% 1.22
-#>    5   100   13.00% -0.2127 0.0042       48.7% 1.5% 0.83
-#>    6   100   21.00%  0.3634 0.0149       62.2% 2.6% 1.35
-#>    7   100   19.00%  0.2383 0.0062       74.4% 5.2% 1.22
-#>    8   100   11.00% -0.4024 0.0141       81.4% 1.7% 0.71
-#>    9   100   13.00% -0.2127 0.0042       89.7% 0.3% 0.83
-#>   10   100   16.00%  0.0301 0.0001      100.0% 0.0% 1.03
+#>    1   100   15.00% -0.0450 0.0002        9.6% 0.5% 0.96
+#>    2   100   15.00% -0.0450 0.0002       19.2% 0.9% 0.96
+#>    3   100   14.00% -0.1233 0.0015       28.2% 2.1% 0.90
+#>    4   100   19.00%  0.2325 0.0058       40.4% 0.5% 1.22
+#>    5   100   13.00% -0.2063 0.0040       48.7% 1.5% 0.83
+#>    6   100   21.00%  0.3550 0.0142       62.2% 2.6% 1.35
+#>    7   100   19.00%  0.2325 0.0058       74.4% 5.2% 1.22
+#>    8   100   11.00% -0.3892 0.0132       81.4% 1.7% 0.71
+#>    9   100   13.00% -0.2063 0.0040       89.7% 0.3% 0.83
+#>   10   100   16.00%  0.0293 0.0001      100.0% 0.0% 1.03
 
 # =============================================================================
 # Example 5: Automatic Decile Creation

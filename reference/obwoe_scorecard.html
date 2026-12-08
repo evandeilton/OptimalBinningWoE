@@ -15,7 +15,7 @@ a model committee, a validation team and a deployment engineer can each read."><
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -28,7 +28,7 @@ a model committee, a validation team and a deployment engineer can each read."><
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -47,7 +47,7 @@ a model committee, a validation team and a deployment engineer can each read."><
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Automated Scorecard Pipeline</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obwoe_scorecard.R" class="external-link"><code>R/obwoe_scorecard.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obwoe_scorecard.R" class="external-link"><code>R/obwoe_scorecard.R</code></a></small>
       <div class="d-none name"><code>obwoe_scorecard.Rd</code></div>
     </div>
 
@@ -75,7 +75,8 @@ a model committee, a validation team and a deployment engineer can each read.</p
 <span>  engine_args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  control <span class="op">=</span> <span class="fu"><a href="control.obwoe_scorecard.html">control.obwoe_scorecard</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  seed <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  verbose <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  event_level <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"second"</span>, <span class="st">"first"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -88,9 +89,13 @@ a model committee, a validation team and a deployment engineer can each read.</p
 
 
 <dt id="arg-target">target<a class="anchor" aria-label="anchor" href="#arg-target"></a></dt>
-<dd><p>Character string naming the target column. Binary; a factor's
-<strong>second</strong> level is the event, and which level that was is recorded in
-the result.</p></dd>
+<dd><p>Character string naming the target column. Binary: numeric
+<code>0</code>/<code>1</code> (event <code>1</code>), or a factor, character or logical
+vector with two distinct values whose event is chosen by
+<code>event_level</code> (character values are ordered as
+<code>sort(unique(target))</code>, logical values as <code>FALSE</code>,
+<code>TRUE</code>). The event label is recorded in the result, and announced in
+a message for a factor or character target. See <code><a href="obwoe.html">obwoe</a></code>.</p></dd>
 
 
 <dt id="arg-feature">feature<a class="anchor" aria-label="anchor" href="#arg-feature"></a></dt>
@@ -138,13 +143,20 @@ computes everything and writes nothing; pass the result to
 
 <dt id="arg-binning">binning<a class="anchor" aria-label="anchor" href="#arg-binning"></a></dt>
 <dd><p>Named list of arguments for <code><a href="obwoe.html">obwoe</a></code> — typically
-<code>min_bins</code>, <code>max_bins</code>, <code>algorithm</code>, <code>control</code>.</p></dd>
+<code>min_bins</code>, <code>max_bins</code>, <code>algorithm</code>, <code>control</code>
+(where <code><a href="control.obwoe.html">control.obwoe</a>(monotonic_trend = )</code> requests a WoE
+shape) and <code>algorithm_args</code> (arguments of the engine function).</p></dd>
 
 
 <dt id="arg-screening">screening<a class="anchor" aria-label="anchor" href="#arg-screening"></a></dt>
 <dd><p>Named list of arguments for <code><a href="obwoe_select.html">obwoe_select</a></code> —
 typically <code>iv_min</code>, <code>iv_max</code>, <code>require_monotonic</code>,
-<code>min_bin_pct</code>, <code>top_n</code>.</p></dd>
+<code>min_bin_pct</code>, <code>top_n</code>. The degenerate-bin rule
+(<code>allow_degenerate = FALSE</code>, a bin without events or without
+non-events) and the bin-size rule (<code>min_bin_pct</code>) check the
+engine's bins only: the missing-value and special-value bins are exempt,
+so a feature is not screened out because its few missing values are all
+of one class or few in number.</p></dd>
 
 
 <dt id="arg-engine">engine<a class="anchor" aria-label="anchor" href="#arg-engine"></a></dt>
@@ -169,6 +181,13 @@ typically <code>iv_min</code>, <code>iv_max</code>, <code>require_monotonic</cod
 
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>
 <dd><p>Logical. Report progress? Default <code>FALSE</code>.</p></dd>
+
+
+<dt id="arg-event-level">event_level<a class="anchor" aria-label="anchor" href="#arg-event-level"></a></dt>
+<dd><p>Which of the two ordered values of a factor, character
+or logical target is the event: <code>"second"</code> (default) or
+<code>"first"</code>. Ignored for a numeric <code>0</code>/<code>1</code> target. Set it
+here, not in <code>binning</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -197,7 +216,7 @@ typically <code>iv_min</code>, <code>iv_max</code>, <code>require_monotonic</cod
 
     <dt><code>control</code></dt>
 <dd><p>the resolved <code>"obwoe_scorecard_control"</code> this
-      object was actually built with (as of 1.13.1) – <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> and
+      object was built with – <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> and
       <code><a href="obwoe_report.html">obwoe_report</a></code> read <code>na_woe</code> from here so every
       output agrees on the fallback for an unseen category or an
       unmodeled missing value</p></dd>
@@ -272,7 +291,9 @@ everyone, because a bin whose value depended on who was being scored would
 not be a scorecard. Rounding \(k\) terms moves the total by at most
 \(k/2\) points against the unrounded model score; that drift is measured
 and reported rather than hidden, and the card — the sum of the integers — is
-the deployed definition.</p>
+the deployed definition. <code>obwoe_sql(sc)</code> returns the SQL that
+computes it in a database: the points of each variable and their sum, equal
+to <code>predict(sc, type = "card")</code> row by row.</p>
 </div>
 
 <div class="section">
@@ -317,7 +338,8 @@ Press</em>.</p>
     <div class="dont-index"><p><code><a href="obwoe_report.html">obwoe_report</a></code> to write the workbook,
 <code><a href="predict.obwoe_scorecard.html">predict.obwoe_scorecard</a></code> to score new data,
 <code><a href="obwoe_select.html">obwoe_select</a></code> for the screening rules,
-<code><a href="obwoe_sql.html">obwoe_sql</a></code> for the deployment SQL,
+<code><a href="obwoe_sql.html">obwoe_sql</a></code> for the deployment SQL (the points SQL of a
+scorecard, or the WoE transform of its binning),
 <code><a href="obwoe_scale.html">obwoe_scale</a></code> and <code><a href="obwoe_psi.html">obwoe_psi</a></code>.</p></div>
     </div>
 
@@ -334,6 +356,7 @@ Press</em>.</p>
 <span class="r-in"><span><span class="va">german</span><span class="op">$</span><span class="va">credit_risk</span> <span class="op">&lt;-</span> <span class="cn">NULL</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">sc</span> <span class="op">&lt;-</span> <span class="fu">obwoe_scorecard</span><span class="op">(</span><span class="va">german</span>, target <span class="op">=</span> <span class="st">"default"</span>, seed <span class="op">=</span> <span class="fl">42</span><span class="op">)</span></span></span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>6 feature(s) do not meet the binning constraints (see summary columns min_bin_pct, n_bins_below_cutoff, monotonic, constraints_met; control.obwoe(enforce_constraints = TRUE) merges bins below bin_cutoff): credit_history, savings, other_debtors, other_installment_plans, job, foreign_worker.</span>
 <span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>210 events for 15 variables (14.0 per variable): below the 20-events-per-variable rule of thumb, so the coefficients are unstable.</span>
 <span class="r-in"><span><span class="va">sc</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Scorecard</span>
@@ -346,21 +369,21 @@ Press</em>.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Performance:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   sample   n events     ks   gini    auc</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    train 699    210 0.5354 0.6257 0.8129</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  holdout 301     90 0.3338 0.4231 0.7115</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    train 699    210 0.5265 0.6246 0.8123</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  holdout 301     90 0.3735 0.4443 0.7222</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Points      : 64 rows; max card-vs-model drift 2.60 (bound 7.5)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Points      : 64 rows; max card-vs-model drift 3.28 (bound 7.5)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 warning(s); see $warnings.</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">sc</span><span class="op">$</span><span class="va">points</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"variable"</span>, <span class="st">"bin"</span>, <span class="st">"woe"</span>, <span class="st">"points"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   variable                   bin         woe points</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 duration       (-Inf;7.000000] -1.81150195     79</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 duration  (7.000000;11.000000] -0.56165869     48</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 duration (11.000000;16.000000] -0.25335733     40</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4 duration (16.000000;27.000000]  0.08396997     32</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5 duration (27.000000;36.000000]  0.61699631     19</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6 duration      (36.000000;+Inf]  0.91194633     12</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   variable       bin         woe points</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 duration  (-Inf;7] -1.71052100     77</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 duration    (7;11] -0.53905747     48</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 duration   (11;16] -0.25423146     41</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 duration   (16;27]  0.07930182     32</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 duration   (27;36]  0.61151455     19</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6 duration (36;+Inf]  0.90278383     11</span>
 <span class="r-in"><span><span class="va">sc</span><span class="op">$</span><span class="va">samples</span><span class="op">$</span><span class="va">train</span><span class="op">$</span><span class="va">metrics</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $n</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 699</span>
@@ -372,13 +395,13 @@ Press</em>.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.3004292</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $auc</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.8128542</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.8122992</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $gini</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.6257084</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.6245983</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $ks</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.5353783</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.5265264</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># write the workbook</span></span></span>

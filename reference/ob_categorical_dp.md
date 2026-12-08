@@ -1,11 +1,12 @@
-# Optimal Binning for Categorical Variables using Dynamic Programming
+# Exact Dynamic Programming for Categorical Variables
 
-Performs supervised discretization of categorical variables using a
-dynamic programming algorithm with optional monotonicity constraints.
-This method maximizes the total Information Value (IV) while ensuring
-optimal bin formation that respects user-defined constraints on bin
-count and frequency. The algorithm guarantees global optimality through
-dynamic programming.
+Performs supervised discretization of categorical variables by exact
+dynamic programming. Categories are pooled into pre-bins and sorted by
+event rate; for every number of bins in `[min_bins, max_bins]` a dynamic
+program finds the contiguous partition of that order with the largest
+smoothed Information Value (IV), and the best of these is returned. The
+search is exact over the pre-bins; the pooling of rare categories and
+the limit of `max_n_prebins` pre-bins are greedy steps.
 
 ## Usage
 
@@ -29,8 +30,8 @@ ob_categorical_dp(
 - feature:
 
   A character vector or factor representing the categorical predictor
-  variable to be binned. Missing values are automatically converted to
-  the category `"NA"`.
+  variable. Missing values (`NA` and the level `"NA"`) get a bin of
+  their own (see "Missing values").
 
 - target:
 
@@ -63,14 +64,14 @@ ob_categorical_dp(
 
 - convergence_threshold:
 
-  Numeric. Convergence tolerance for the iterative dynamic programming
-  updates. Smaller values require stricter convergence. Must be \> 0.
-  Defaults to 1e-6.
+  Numeric. Must be \> 0; accepted for interface compatibility and not
+  used: the dynamic program is solved once, without iterating. Defaults
+  to 1e-6.
 
 - max_iterations:
 
-  Integer. Maximum number of dynamic programming iterations. Prevents
-  excessive computation in edge cases. Must be \> 0. Defaults to 1000.
+  Integer. Must be \> 0; accepted for interface compatibility and not
+  used. Defaults to 1000.
 
 - bin_separator:
 
@@ -159,9 +160,9 @@ A list containing the binning results with the following components:
 
 ## Details
 
-This implementation uses dynamic programming to find the globally
-optimal binning solution that maximizes total Information Value subject
-to constraints.
+This implementation uses dynamic programming to find the contiguous
+partition of the event-rate-ordered pre-bins that maximizes the total
+Information Value, for each number of bins.
 
 **Algorithm Workflow:**
 
@@ -176,7 +177,8 @@ to constraints.
 
 5.  Dynamic programming table initialization
 
-6.  Iterative DP optimization with optional monotonicity constraints
+6.  One exact DP for each number of bins in `[min_bins, max_bins]`; the
+    largest total IV wins
 
 7.  Backtracking to construct optimal bins
 
@@ -198,25 +200,49 @@ excluded.
 
 **Computational Complexity:**
 
-- Time: \\O(n^2 \cdot k)\\ where \\n\\ = pre-bins and \\k\\ = max_bins
-  (a single exact pass)
+- Time: \\O(k \cdot n^3)\\ for each number of bins \\k\\, where \\n\\ =
+  pre-bins (at most `max_n_prebins`)
 
-- Space: \\O(n \cdot k)\\ for DP tables
+- Space: \\O(k \cdot n^2)\\ for DP tables
 
 **Advantages over Heuristic Methods:**
 
-- Guarantees global optimality (within constraint space)
+- Exact over contiguous partitions of the ordered pre-bins
 
-- Explicit monotonicity enforcement
+- Monotone event rates by construction
 
 - Deterministic and reproducible results
 
 - Efficient caching mechanism for bin statistics
 
+## Missing values
+
+Missing values of `feature` (`NA`, and the level `"NA"`, with a warning
+of class `"obwoe_literal_na"`) always get a bin of their own, whatever
+their number, labeled `"NA"`, placed last and flagged by `is_na_bin`; it
+is never merged with another bin. The engine groups the levels of the
+other rows, so the other bins are those of the non-missing rows. With
+that bin present, `woe`, `iv` and `total_iv` of every bin are computed
+over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. An engine that reports no
+`total_iv` (`ob_categorical_fetb`) gains one, and its `total_iv_engine`
+is the sum of `iv_engine`. The engine's scalar summaries, such as
+`total_divergence`, `total_iv_corrected` and `log_score`, describe the
+non-missing rows only, while `total_iv` covers all rows. Without missing
+values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error, as
+is a single non-missing level for `ob_categorical_cm`,
+`ob_categorical_dmiv` and `ob_categorical_ivb`, which need two.
+
 ## References
 
-Navas-Palencia, G. (2022). Optimal Binning: Mathematical Programming
-Formulation. *arXiv preprint arXiv:2001.08025*.
+Navas-Palencia, G. (2020). Optimal binning: mathematical programming
+formulation. *arXiv preprint* arXiv:2001.08025.
+[doi:10.48550/arXiv.2001.08025](https://doi.org/10.48550/arXiv.2001.08025)
 
 Bellman, R. (1954). The theory of dynamic programming. *Bulletin of the
 American Mathematical Society*, 60(6), 503-515.
@@ -224,8 +250,9 @@ American Mathematical Society*, 60(6), 503-515.
 Siddiqi, N. (2017). *Intelligent Credit Scoring: Building and
 Implementing Better Credit Risk Scorecards* (2nd ed.). Wiley.
 
-Thomas, L. C., Edelman, D. B., & Crook, J. N. (2017). *Credit Scoring
+Thomas, L. C., Crook, J. N., & Edelman, D. B. (2017). *Credit Scoring
 and Its Applications* (2nd ed.). SIAM.
+[doi:10.1137/1.9781611974560](https://doi.org/10.1137/1.9781611974560)
 
 ## See also
 
@@ -356,14 +383,9 @@ result_dp_na <- ob_categorical_dp(
   max_bins = 4
 )
 
-# Check if NA was treated as a category
-na_bin <- grep("NA", result_dp_na$bin, value = TRUE)
-if (length(na_bin) > 0) {
-  cat("\nNA handling:\n")
-  cat("  Bin containing NA:", na_bin, "\n")
-}
-#> 
-#> NA handling:
-#>   Bin containing NA: PhD%;%Master%;%NA 
+# The missing values form the last bin
+na_bin <- result_dp_na$bin[result_dp_na$is_na_bin]
+cat("  Missing-value bin:", na_bin, "\n")
+#>   Missing-value bin: NA 
 # }
 ```

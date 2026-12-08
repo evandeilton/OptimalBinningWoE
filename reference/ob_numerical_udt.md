@@ -5,12 +5,11 @@ Implements a supervised binning algorithm that uses Information Gain
 followed by a bottom-up merging process to satisfy constraints (minimum
 frequency, monotonicity, max bins).
 
-Although historically referred to as "Unsupervised Decision Trees" in
-some contexts, this method is strictly \*\*supervised\*\* (uses target
-variable) and operates \*\*bottom-up\*\* after an initial entropy-based
-selection of cutpoints. It is particularly effective when the
-relationship between feature and target is non-linear but highly
-informative in specific regions.
+Despite the name (`udt`, for "Unsupervised Decision Trees"), this method
+is strictly \*\*supervised\*\* (uses target variable) and operates
+\*\*bottom-up\*\* after an initial entropy-based selection of cutpoints.
+It is particularly effective when the relationship between feature and
+target is non-linear but highly informative in specific regions.
 
 ## Usage
 
@@ -33,10 +32,10 @@ ob_numerical_udt(
 
 - feature:
 
-  Numeric vector of feature values. Missing values (NA) are handled by
-  placing them in a separate bin (labelled "NA"). Infinite values are
-  valid numeric extremes: `-Inf` falls in the first bin and `Inf` in the
-  last bin, and they never become cut points.
+  A numeric vector representing the continuous predictor variable.
+  Missing values (`NA`/`NaN`) get a bin of their own (see "Missing
+  values"); `-Inf` and `+Inf` fall in the first and last bin and never
+  become a cutpoint.
 
 - target:
 
@@ -152,8 +151,7 @@ A list containing:
   the reported direction when one is fixed), checked on the reported WoE
   and on the reference WoE `log((count_pos + 0.5) / (count_neg + 0.5))`.
   When monotonicity was requested and this is FALSE (the merges stop at
-  `min_bins`), a warning is raised. Up to version 1.14.1 nothing
-  signalled it.
+  `min_bins`), a warning is raised.
 
 - iterations:
 
@@ -180,9 +178,9 @@ both children must hold at least
 is the usual minimum leaf size of CART, `rpart`'s `minbucket`; it only
 binds for small samples). Splitting stops at `max_n_prebins` cutpoints
 or when no split has a positive gain (if fewer than `min_bins` leaves
-exist at that point, the largest leaf is split at its median). Up to
-version 1.14.1 the `max_n_prebins` cutpoints with the highest IG at the
-root were used, and they piled up next to a single change point.
+exist at that point, the largest leaf is split at its median). Splitting
+inside each leaf keeps the cutpoints from piling up next to a single
+change point.
 
 **Phase 2: Rare Bin Merging**
 
@@ -216,6 +214,28 @@ and rare events.
 The pre-binning phase evaluates Information Gain for *all* unique
 values, once per tree split: \\O(N \log N + N \cdot P)\\ for \\P\\
 pre-bins.
+
+## Missing values
+
+Missing values of `feature` (`NA` and `NaN`) always get a bin of their
+own, whatever their number, labeled `"NA"`, placed last and flagged by
+`is_na_bin`; it is never merged with another bin. The engine bins the
+other rows, so `cutpoints` and the other bins are those of the
+non-missing rows. With that bin present, `woe`, `iv` and `total_iv` of
+every bin are computed over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. The engines that report no
+`total_iv` (`ob_numerical_fast_mdlp`, `ob_numerical_fetb`,
+`ob_numerical_jedi` and `ob_numerical_jedi_mwoe`) gain one, and their
+`total_iv_engine` is the sum of `iv_engine`. The engine's scalar
+summaries, such as `gini`, `ks`, `monotonic`, `total_divergence` and
+`total_iv_corrected`, describe the non-missing rows only, while
+`total_iv` covers all rows. Without missing values the output is the
+engine's. A feature whose values are all missing, or whose non-missing
+rows lack a target class, is an error.
 
 ## References
 

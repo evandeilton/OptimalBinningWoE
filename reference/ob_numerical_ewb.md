@@ -27,8 +27,9 @@ ob_numerical_ewb(
 - feature:
 
   A numeric vector representing the continuous predictor variable.
-  Missing values (`NA`/`NaN`) are excluded from the fit; `-Inf`/`Inf`
-  fall in the first/last bin.
+  Missing values (`NA`/`NaN`) get a bin of their own (see "Missing
+  values"); `-Inf` and `+Inf` fall in the first and last bin and never
+  become a cutpoint.
 
 - target:
 
@@ -66,8 +67,8 @@ ob_numerical_ewb(
 
 - convergence_threshold:
 
-  Numeric. The threshold for determining convergence during the
-  iterative merging process. Defaults to 1e-6.
+  Numeric. Accepted for interface compatibility and not used. Defaults
+  to 1e-6.
 
 - max_iterations:
 
@@ -103,7 +104,7 @@ A list containing the binning results:
   reported WoE and on the reference WoE
   `log((count_pos + 0.5) / (count_neg + 0.5))`. When monotonicity was
   requested and this is FALSE (the merges stop at `min_bins`), a warning
-  is raised. Up to version 1.14.1 nothing signalled it.
+  is raised.
 
 ## Details
 
@@ -128,8 +129,7 @@ function implements a **Hybrid Discretization Pipeline**:
     strictly increasing or decreasing relationship, which is a key
     requirement for interpretable Logistic Regression scorecards. Both
     directions are tried and the one that reaches a monotone WoE (else
-    the larger total IV) is kept; up to version 1.14.1 the first two
-    bins decided the direction.
+    the larger total IV) is kept.
 
 4.  **Phase 4: IV-Based Optimization** If the number of bins exceeds
     `max_bins`, the algorithm applies a hierarchical bottom-up merging
@@ -147,8 +147,30 @@ consider using
 (Quantile/ChiMerge) or winsorizing the data before using this function.
 Intervals left empty are dropped; if that leaves fewer than `min_bins`
 bins, the most populous bin holding at least two distinct values is
-split at the midpoint of its values until `min_bins` is reached (up to
-version 1.14.1 a single outlier could leave 2 bins).
+split at the midpoint of its values until `min_bins` is reached, so a
+single outlier cannot collapse the binning to 2 bins.
+
+## Missing values
+
+Missing values of `feature` (`NA` and `NaN`) always get a bin of their
+own, whatever their number, labeled `"NA"`, placed last and flagged by
+`is_na_bin`; it is never merged with another bin. The engine bins the
+other rows, so `cutpoints` and the other bins are those of the
+non-missing rows. With that bin present, `woe`, `iv` and `total_iv` of
+every bin are computed over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. The engines that report no
+`total_iv` (`ob_numerical_fast_mdlp`, `ob_numerical_fetb`,
+`ob_numerical_jedi` and `ob_numerical_jedi_mwoe`) gain one, and their
+`total_iv_engine` is the sum of `iv_engine`. The engine's scalar
+summaries, such as `gini`, `ks`, `monotonic`, `total_divergence` and
+`total_iv_corrected`, describe the non-missing rows only, while
+`total_iv` covers all rows. Without missing values the output is the
+engine's. A feature whose values are all missing, or whose non-missing
+rows lack a target class, is an error.
 
 ## References
 
@@ -166,9 +188,9 @@ Learning on Machine Learning*, 164-178.
 ## See also
 
 [`ob_numerical_cm`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_cm.md)
-for Quantile/Chi-Square binning,
-[`ob_numerical_dp`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_dp.md)
-for Dynamic Programming approaches.
+for chi-square merging,
+[`ob_numerical_orbe`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_orbe.md)
+for an exact search over ordered pre-bins.
 
 ## Examples
 

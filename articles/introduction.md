@@ -9,7 +9,7 @@ extra downloads.
 The companion vignette, [An Industrial Scorecard
 Pipeline](https://evandeilton.github.io/OptimalBinningWoE/articles/industrial-pipeline.md),
 takes the same machinery to a wide production base with out-of-time
-validation, a `recipes` pipeline and deployment artefacts.
+validation, a `recipes` pipeline and deployment artifacts.
 
 ``` r
 
@@ -25,8 +25,8 @@ continuous variable does not give you:
 - **A bounded, monotone transformation.** Outliers and skew stop
   mattering; the relationship with risk becomes a step function you can
   plot on one page.
-- **Missing values as first-class citizens.** A missing income is a
-  level, not an imputation problem.
+- **Missing values as first-class citizens.** A missing income gets a
+  bin and a WoE of its own, not an imputation.
 - **A linear-in-the-logit predictor.** After the WoE transform, logistic
   regression coefficients are directly interpretable and the model is a
   table.
@@ -74,7 +74,7 @@ package grades it with the usual rule-of-thumb bands (the 0.02, 0.10 and
 | $`\ge 0.50`$      | Suspicious   | check for leakage or overfitting |
 
 IV never decreases when you split a bin, so it cannot be used on its own
-to choose the number of bins — that is what the optimisation algorithms
+to choose the number of bins — that is what the optimization algorithms
 are for.
 
 ### Monotonicity
@@ -92,7 +92,7 @@ So “the event rate is monotone across bins” and “the WoE is monotone
 across bins” are the same statement, and checking either one suffices.
 For a numerical variable this is a genuine constraint — the bin order is
 the interval order. For a nominal variable it is not: the bins can
-always be relabelled in WoE order, so monotonicity there is free.
+always be relabeled in WoE order, so monotonicity there is free.
 
 ## The data
 
@@ -147,12 +147,13 @@ fit
 #> ===================================
 #> 
 #> Target: default ( binary )
+#> Event: 1
 #> Features processed: 1 
 #> 
 #> Results:  1  successful
 #> 
 #> Top features by IV:
-#>   duration: IV = 0.2641 (6 bins, jedi)
+#>   duration: IV = 0.2567 (6 bins, jedi)
 ```
 
 The per-variable result carries everything the transformation needs.
@@ -168,20 +169,20 @@ data.frame(
   woe   = round(res$woe, 4),
   iv    = round(res$iv, 4)
 )
-#>                     bin count pos   rate     woe     iv
-#> 1       (-Inf;7.000000]    87   9 0.1034 -1.3122 0.1068
-#> 2  (7.000000;10.000000]    84  18 0.2143 -0.4520 0.0155
-#> 3 (10.000000;16.000000]   262  63 0.2405 -0.3029 0.0225
-#> 4 (16.000000;24.000000]   337 108 0.3205  0.0957 0.0031
-#> 5 (24.000000;33.000000]    60  20 0.3333  0.1542 0.0015
-#> 6      (33.000000;+Inf]   170  82 0.4824  0.7767 0.1147
+#>         bin count pos   rate     woe     iv
+#> 1  (-Inf;7]    87   9 0.1034 -1.2702 0.1020
+#> 2    (7;10]    84  18 0.2143 -0.4378 0.0147
+#> 3   (10;16]   262  63 0.2405 -0.3032 0.0225
+#> 4   (16;24]   337 108 0.3205  0.0925 0.0029
+#> 5   (24;33]    60  20 0.3333  0.1607 0.0016
+#> 6 (33;+Inf]   170  82 0.4824  0.7714 0.1129
 ```
 
-Two things to read here. The event rate climbs from 10% to 54% across
-the bins — longer loans default more, and the ordering never reverses.
-And the IV column shows where the information sits: the two extreme bins
-carry 73% of it between them, while the largest bin, holding 40% of the
-portfolio, contributes almost nothing.
+Two things to read here. The event rate climbs from 10.3% to 48.2%
+across the bins — longer loans default more, and the ordering never
+reverses. And the IV column shows where the information sits: the two
+extreme bins carry 83.7% of it between them, while the largest bin,
+holding 33.7% of the portfolio, contributes 1.1%.
 
 `cutpoints` is the authoritative boundary vector; bin labels are for
 humans.
@@ -216,20 +217,20 @@ gains
 #> ================================================== 
 #> 
 #> Observations: 1000  |  Bins: 6
-#> Total IV: 0.2641
+#> Total IV: 0.2567
 #> 
 #> Performance Metrics:
 #>   KS Statistic: 19.00%
 #>   Gini Coefficient: 26.41%
 #>   AUC: 0.6321
 #> 
-#>                    bin count pos_rate     woe     iv cum_pos_pct    ks lift
-#>       (33.000000;+Inf]   170   48.24%  0.7767 0.1147       27.3% 14.8% 1.61
-#>  (24.000000;33.000000]    60   33.33%  0.1542 0.0015       34.0% 15.7% 1.11
-#>  (16.000000;24.000000]   337   32.05%  0.0957 0.0031       70.0% 19.0% 1.07
-#>  (10.000000;16.000000]   262   24.05% -0.3029 0.0225       91.0% 11.6% 0.80
-#>   (7.000000;10.000000]    84   21.43% -0.4520 0.0155       97.0%  8.1% 0.71
-#>        (-Inf;7.000000]    87   10.34% -1.3122 0.1068      100.0%  0.0% 0.34
+#>        bin count pos_rate     woe     iv cum_pos_pct    ks lift
+#>  (33;+Inf]   170   48.24%  0.7714 0.1129       27.3% 14.8% 1.61
+#>    (24;33]    60   33.33%  0.1607 0.0016       34.0% 15.7% 1.11
+#>    (16;24]   337   32.05%  0.0925 0.0029       70.0% 19.0% 1.07
+#>    (10;16]   262   24.05% -0.3032 0.0225       91.0% 11.6% 0.80
+#>     (7;10]    84   21.43% -0.4378 0.0147       97.0%  8.1% 0.71
+#>   (-Inf;7]    87   10.34% -1.2702 0.1020      100.0%  0.0% 0.34
 ```
 
 The three headline numbers:
@@ -271,16 +272,17 @@ model
 #> ===================================
 #> 
 #> Target: default ( binary )
+#> Event: 1
 #> Features processed: 20 
 #> 
 #> Results:  20  successful
 #> 
 #> Top features by IV:
-#>   status: IV = 0.6640 (4 bins, jedi)
+#>   status: IV = 0.6591 (4 bins, jedi)
 #>   credit_history: IV = 0.2908 (5 bins, jedi)
-#>   duration: IV = 0.2641 (6 bins, jedi)
-#>   savings: IV = 0.1946 (5 bins, jedi)
-#>   purpose: IV = 0.1544 (6 bins, jedi)
+#>   duration: IV = 0.2567 (6 bins, jedi)
+#>   savings: IV = 0.1879 (5 bins, jedi)
+#>   purpose: IV = 0.1528 (6 bins, jedi)
 #>   ... and 15 more
 ```
 
@@ -294,10 +296,10 @@ summary(model)
 #> 
 #> Aggregate Statistics:
 #>   Features: 20 total, 20 successful, 0 errors
-#>   Total IV: 2.1691
-#>   Mean IV: 0.1085 (SD: 0.1565)
-#>   Median IV: 0.0509
-#>   IV Range: [0.0000, 0.6640]
+#>   Total IV: 2.1450
+#>   Mean IV: 0.1073 (SD: 0.1551)
+#>   Median IV: 0.0516
+#>   IV Range: [0.0000, 0.6591]
 #>   Mean Bins: 3.6
 #> 
 #> IV Classification (Siddiqi, 2006):
@@ -308,26 +310,26 @@ summary(model)
 #> 
 #> Feature Details:
 #>                  feature        type n_bins  total_iv     iv_class
-#>                   status categorical      4 6.640e-01   Suspicious
+#>                   status categorical      4 6.591e-01   Suspicious
 #>           credit_history categorical      5 2.908e-01       Medium
-#>                 duration   numerical      6 2.641e-01       Medium
-#>                  savings categorical      5 1.946e-01       Medium
-#>                  purpose categorical      6 1.544e-01       Medium
-#>                 property categorical      4 1.122e-01       Medium
-#>                      age   numerical      5 8.868e-02         Weak
-#>      employment_duration categorical      5 8.606e-02         Weak
-#>                  housing categorical      3 8.298e-02         Weak
-#>  other_installment_plans categorical      3 5.731e-02         Weak
-#>      personal_status_sex categorical      4 4.447e-02         Weak
-#>           foreign_worker categorical      2 4.294e-02         Weak
-#>            other_debtors categorical      3 3.162e-02         Weak
-#>         installment_rate   numerical      4 2.632e-02         Weak
-#>           number_credits   numerical      2 1.008e-02 Unpredictive
-#>                      job categorical      4 8.724e-03 Unpredictive
-#>                telephone categorical      2 6.364e-03 Unpredictive
-#>        present_residence   numerical      2 1.841e-03 Unpredictive
-#>                   amount   numerical      2 1.552e-03 Unpredictive
-#>            people_liable   numerical      2 4.339e-05 Unpredictive
+#>                 duration   numerical      6 2.567e-01       Medium
+#>                  savings categorical      5 1.879e-01       Medium
+#>                  purpose categorical      6 1.528e-01       Medium
+#>                 property categorical      4 1.118e-01       Medium
+#>                      age   numerical      5 8.886e-02         Weak
+#>      employment_duration categorical      5 8.566e-02         Weak
+#>                  housing categorical      3 8.380e-02         Weak
+#>  other_installment_plans categorical      3 5.844e-02         Weak
+#>      personal_status_sex categorical      4 4.483e-02         Weak
+#>           foreign_worker categorical      2 3.927e-02         Weak
+#>            other_debtors categorical      3 3.113e-02         Weak
+#>         installment_rate   numerical      4 2.547e-02         Weak
+#>           number_credits   numerical      2 9.918e-03 Unpredictive
+#>                      job categorical      4 9.001e-03 Unpredictive
+#>                telephone categorical      2 6.282e-03 Unpredictive
+#>                   amount   numerical      2 1.646e-03 Unpredictive
+#>        present_residence   numerical      2 1.645e-03 Unpredictive
+#>            people_liable   numerical      2 2.256e-05 Unpredictive
 ```
 
 ### Screening with `obwoe_select()`
@@ -343,52 +345,41 @@ variable, with the reason attached.
 sel <- obwoe_select(model)
 head(sel[, c("feature", "type", "n_bins", "total_iv", "iv_class",
              "ks", "gini", "monotonic", "quality", "selected")], 10)
-#>                     feature        type n_bins total_iv iv_class      ks    gini monotonic
-#>                      <char>      <char>  <int>    <num>   <fctr>   <num>   <num>    <lgcl>
-#>  1:          credit_history categorical      5  0.29323   Medium 0.18048 0.25361      TRUE
-#>  2:                duration   numerical      6  0.26411   Medium 0.19000 0.26411      TRUE
-#>  3:                 savings categorical      5  0.19601   Medium 0.18667 0.19826     FALSE
-#>  4:                 purpose categorical      6  0.15528   Medium 0.17095 0.21354      TRUE
-#>  5:                property categorical      4  0.11264   Medium 0.11714 0.17066      TRUE
-#>  6:                     age   numerical      5  0.08868     Weak 0.13143 0.16225      TRUE
-#>  7:     employment_duration categorical      5  0.08643     Weak 0.11952 0.16164      TRUE
-#>  8:                 housing categorical      3  0.08329     Weak 0.13286 0.13436      TRUE
-#>  9: other_installment_plans categorical      3  0.05761     Weak 0.09619 0.09637      TRUE
-#> 10:     personal_status_sex categorical      4  0.04467     Weak 0.10000 0.10485      TRUE
-#>       quality selected
-#>        <fctr>   <lgcl>
-#>  1:      Good     TRUE
-#>  2: Excellent     TRUE
-#>  3:      Fair     TRUE
-#>  4: Excellent     TRUE
-#>  5: Excellent     TRUE
-#>  6:      Fair     TRUE
-#>  7:      Fair     TRUE
-#>  8:      Fair     TRUE
-#>  9:      Fair     TRUE
-#> 10:      Fair     TRUE
+#> # A tibble: 10 × 10
+#>    feature                 type    n_bins total_iv iv_class     ks   gini monotonic quality selected
+#>    <chr>                   <chr>    <int>    <dbl> <fct>     <dbl>  <dbl> <lgl>     <fct>   <lgl>   
+#>  1 credit_history          catego…      5   0.291  Medium   0.180  0.253  TRUE      Good    TRUE    
+#>  2 duration                numeri…      6   0.257  Medium   0.19   0.264  TRUE      Excell… TRUE    
+#>  3 savings                 catego…      5   0.188  Medium   0.187  0.198  FALSE     Fair    TRUE    
+#>  4 purpose                 catego…      6   0.153  Medium   0.171  0.214  TRUE      Excell… TRUE    
+#>  5 property                catego…      4   0.112  Medium   0.117  0.171  TRUE      Excell… TRUE    
+#>  6 age                     numeri…      5   0.0889 Weak     0.131  0.162  TRUE      Fair    TRUE    
+#>  7 employment_duration     catego…      5   0.0857 Weak     0.120  0.162  TRUE      Fair    TRUE    
+#>  8 housing                 catego…      3   0.0838 Weak     0.133  0.134  TRUE      Fair    TRUE    
+#>  9 other_installment_plans catego…      3   0.0584 Weak     0.0962 0.0964 TRUE      Fair    TRUE    
+#> 10 personal_status_sex     catego…      4   0.0448 Weak     0.1    0.105  TRUE      Fair    TRUE
 ```
 
-Nothing is ever dropped from the output. A base with 500 candidates
-returns 500 rows, so the automatic verdict can be reviewed rather than
-trusted.
+Nothing is ever dropped from the output: the 20 candidates return 20
+rows, so the automatic verdict can be reviewed rather than trusted.
 
 ``` r
 
 sel[!sel$selected, c("feature", "total_iv", "iv_class", "reason")]
-#>              feature  total_iv     iv_class        reason
-#>               <char>     <num>       <fctr>        <char>
-#> 1:            status 6.660e-01   Suspicious IV_SUSPICIOUS
-#> 2:    number_credits 1.008e-02 Unpredictive  IV_BELOW_MIN
-#> 3:               job 8.763e-03 Unpredictive  IV_BELOW_MIN
-#> 4:         telephone 6.378e-03 Unpredictive  IV_BELOW_MIN
-#> 5: present_residence 1.841e-03 Unpredictive  IV_BELOW_MIN
-#> 6:            amount 1.552e-03 Unpredictive  IV_BELOW_MIN
-#> 7:     people_liable 4.339e-05 Unpredictive  IV_BELOW_MIN
+#> # A tibble: 7 × 4
+#>   feature            total_iv iv_class     reason       
+#>   <chr>                 <dbl> <fct>        <chr>        
+#> 1 status            0.659     Suspicious   IV_SUSPICIOUS
+#> 2 number_credits    0.00992   Unpredictive IV_BELOW_MIN 
+#> 3 job               0.00900   Unpredictive IV_BELOW_MIN 
+#> 4 telephone         0.00628   Unpredictive IV_BELOW_MIN 
+#> 5 amount            0.00165   Unpredictive IV_BELOW_MIN 
+#> 6 present_residence 0.00164   Unpredictive IV_BELOW_MIN 
+#> 7 people_liable     0.0000226 Unpredictive IV_BELOW_MIN
 ```
 
 `status` — the checking-account balance — is the strongest variable in
-the file and is rejected for it. An IV of 0.67 sits in the *Suspicious*
+the file and is rejected for it. An IV of 0.66 sits in the *Suspicious*
 band, where single-variable strength deserves a check for target leakage
 before it is trusted. Raise `iv_max` to admit it deliberately:
 
@@ -397,9 +388,10 @@ before it is trusted. Raise `iv_max` to admit it deliberately:
 admitted <- obwoe_select(model, iv_max = Inf)
 admitted[admitted$feature == "status",
          c("feature", "total_iv", "quality", "selected", "reason")]
-#>    feature total_iv   quality selected reason
-#>     <char>    <num>    <fctr>   <lgcl> <char>
-#> 1:  status    0.666 Excellent     TRUE     OK
+#> # A tibble: 1 × 5
+#>   feature total_iv quality   selected reason
+#>   <chr>      <dbl> <fct>     <lgl>    <chr> 
+#> 1 status     0.659 Excellent TRUE     OK
 ```
 
 The policy is configurable end to end. Each rule that fires is appended
@@ -413,7 +405,7 @@ strict <- obwoe_select(
   iv_max            = 0.50,      # drop the Suspicious band
   require_monotonic = "numeric", # ordering is intrinsic only for numerics
   monotonicity      = "strict",  # no ties between adjacent bins
-  min_bin_pct       = 0.05,      # every bin holds at least 5% of the base
+  min_bin_pct       = 0.05,      # each bin >= 5% of the non-missing rows
   allow_degenerate  = FALSE,     # no bin without events or without non-events
   top_n             = 8,
   sort_by           = "ks"
@@ -428,7 +420,7 @@ table(strict$reason)
 
 ### The bin-level view
 
-`detail = "full"` returns one row per variable *and* optimised bin,
+`detail = "full"` returns one row per variable *and* optimized bin,
 joined to the complete gains table of each. This is the object to hand
 to a model validation team.
 
@@ -436,17 +428,18 @@ to a model validation team.
 
 detail <- obwoe_select(model, detail = "full")
 dim(detail)
-#> [1] 73 51
+#> [1] 73 53
 
 detail[detail$feature == "savings",
        c("bin", "n_categories", "count", "pos_rate", "woe", "iv", "lift")]
-#>                           bin n_categories count pos_rate     woe      iv   lift
-#>                        <char>        <int> <num>    <num>   <num>   <num>  <num>
-#> 1:             ... >= 1000 DM            1    48   0.1250 -1.0986 0.04394 0.4167
-#> 2: unknown/no savings account            1   183   0.1749 -0.7042 0.07680 0.5829
-#> 3:       500 <= ... < 1000 DM            1    63   0.1746 -0.7061 0.02656 0.5820
-#> 4:        100 <= ... < 500 DM            1   103   0.3301  0.1396 0.00206 1.1003
-#> 5:               ... < 100 DM            1   603   0.3599  0.2714 0.04665 1.1996
+#> # A tibble: 5 × 7
+#>   bin                        n_categories count pos_rate    woe      iv  lift
+#>   <chr>                             <int> <dbl>    <dbl>  <dbl>   <dbl> <dbl>
+#> 1 ... >= 1000 DM                        1    48    0.125 -1.04  0.0404  0.417
+#> 2 unknown/no savings account            1   183    0.175 -0.697 0.0754  0.583
+#> 3 500 <= ... < 1000 DM                  1    63    0.175 -0.676 0.0248  0.582
+#> 4 100 <= ... < 500 DM                   1   103    0.330  0.142 0.00215 1.10 
+#> 5 ... < 100 DM                          1   603    0.360  0.268 0.0452  1.20
 ```
 
 ### Rare levels and `bin_cutoff`
@@ -498,18 +491,35 @@ setNames(sapply(cuts, function(cut) {
 
 ## Choosing an algorithm
 
-The package ships 39 algorithms: 22 numerical, 17 categorical. They
-differ in what they optimise, not in what they return.
+The package ships 29 algorithm identifiers: 22 numerical and 17
+categorical implementations. They differ in how they search for the
+bins, not in what they return. Several are named after methods they do
+not run, so the table groups them by what the code does (the
+`mechanism_numerical` and `mechanism_categorical` columns of
+[`obwoe_algorithms()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_algorithms.md)):
 
-| Family | Algorithms | Optimises |
-|----|----|----|
-| Information-theoretic | `mdlp`, `fast_mdlp`, `dmiv`, `ivb` | entropy or IV gain per split, with an MDL stopping rule |
-| Statistical merging | `cm`, `fetb`, `mob` | merges neighbours whose difference fails a $`\chi^2`$ or Fisher test |
-| Shape-constrained | `ir`, `mrblp`, `mblp`, `oslp` | best fit subject to a monotonicity constraint |
-| Exact optimization | `dp`, `milp`, `sblp`, `bb` | global optimum of IV under bin-count and size constraints |
-| Bayesian score | `orbe` | bins and their number by exact maximization of a predictive score or the evidence, under a monotone, peak or valley WoE |
-| Metaheuristic | `sab`, `gmb`, `mba` | simulated annealing, greedy or agglomerative search |
-| Unsupervised | `ewb`, `kmb`, `ubsd`, `sketch` | equal width, k-means, standard deviation, streaming quantiles |
+| Mechanism | Numerical | Categorical |
+|:---|:---|:---|
+| statistical merging | `cm`, `fetb` | `cm`, `fetb` |
+| divergence-driven merging | `dmiv` | `dmiv`, `swb`, `udt` |
+| greedy merging under an IV or WoE criterion | `bb`, `dp`, `jedi`, `jedi_mwoe`, `mblp`, `mob`, `mrblp`, `oslp` | `gmb`, `jedi`, `jedi_mwoe`, `mba`, `milp`, `mob` |
+| exact Bayesian score maximization | `orbe` | `orbe` |
+| exact dynamic programming | `sketch` | `dp`, `ivb`, `sab`, `sblp` |
+| recursive entropy partitioning | `fast_mdlp`, `udt` | \- |
+| distribution-based initialization | `ewb`, `kmb`, `ubsd` | \- |
+| isotonic regression | `ir` | \- |
+| density-based | `ldb`, `lpdb` | \- |
+| bottom-up MDL cost | `mdlp` | \- |
+| streaming summaries | \- | `sketch` |
+
+The exact searches find, for each number of bins, the best contiguous
+grouping of the ordered pre-bins under the engine’s own objective:
+`orbe` (both types), `ivb`, `dp`, `sblp` and `sab` on categorical
+features, and `sketch` on numerical ones, over candidate cuts from a
+quantile sketch. Each also chooses the number of bins in
+`[min_bins, max_bins]`: `sketch` by BIC, `orbe` by its Bayesian score
+(under a monotone, peak or valley WoE), and the categorical dynamic
+programs by the largest IV.
 
 Three questions settle the choice in practice.
 
@@ -519,13 +529,17 @@ monotone, and a shape-constrained method (`ir`, `mrblp`, `mblp`) or
 and merges the bins it pools, so the bins it returns are monotone in
 their own observed event rate.
 
-**Is the relationship expected to be non-monotone?** Utilisation and age
+**Is the relationship expected to be non-monotone?** Utilization and age
 often are U-shaped. Use an information-theoretic method (`mdlp`, `dmiv`)
 or `jedi` and let the data pick the shape.
 
-**How large is the base?** `sketch` is designed for streaming and very
-large $`n`$; the exact optimisers (`milp`, `bb`) are the most expensive
-and are best kept for a shortlist.
+**How large is the base?** Every engine holds the feature in memory and
+counts it exactly; `sketch` takes its candidate cuts or heavy hitters
+from a sketch but does not reduce memory use. After counting, the cost
+of the exact searches depends on the number of pre-bins rather than
+rows. `max_n_prebins` bounds the pre-bins of the categorical searches;
+numerical `sketch` searches a fixed grid of at most 36 sketch quantiles
+whatever `max_n_prebins` says.
 
 ``` r
 
@@ -550,22 +564,24 @@ compare <- function(alg) {
              ks = round(s$ks, 4), monotonic = s$monotonic)
 }
 
-do.call(rbind, lapply(c("jedi", "mdlp", "mob", "ir", "dp"), compare))
+cmp <- do.call(rbind, lapply(c("jedi", "mdlp", "mob", "ir", "dp"), compare))
+cmp
 #>   algorithm n_bins     iv     ks monotonic
 #> 1      jedi      2 0.0016 0.0162      TRUE
 #> 2      mdlp      2 0.1056 0.1443      TRUE
-#> 3       mob      2 0.0046 0.0143      TRUE
-#> 4        ir      3 0.0934 0.1152      TRUE
-#> 5        dp      4 0.1142 0.1443      TRUE
+#> 3       mob      2 0.0039 0.0143      TRUE
+#> 4        ir      3 0.0933 0.1152      TRUE
+#> 5        dp      4 0.1139 0.1443      TRUE
 ```
 
 `amount` is a hard case, and the spread is the point. `mdlp` and `dp`
-find a non-trivial partition worth `IV` ≈ 0.11; `jedi` and `mob` stop at
-two bins and find almost nothing. `ir` lands in between at three bins:
-enforcing monotonicity on a variable whose empirical rate violates it
-can only be done by pooling, so the shape constraint is paid for in
-resolution. Running four or five algorithms on the awkward variables and
-reading this table is cheap and usually decisive.
+find partitions worth an IV of 0.1056 and 0.1139; `jedi` and `mob` stop
+at 2 bins and find almost nothing (IV 0.0016 and 0.0039). `ir` lands in
+between with 3 bins and an IV of 0.0933: enforcing monotonicity on a
+variable whose empirical rate violates it can only be done by pooling,
+so the shape constraint is paid for in resolution. Running four or five
+algorithms on the awkward variables and reading this table is cheap and
+usually decisive.
 
 ## Applying the transformation
 
@@ -578,22 +594,19 @@ a validation sample, on a scoring run, or on next month’s file.
 scored <- obwoe_apply(german, model, keep_original = FALSE)
 head(scored[, c("default", "duration_bin", "duration_woe",
                 "purpose_bin", "purpose_woe")], 4)
-#>   default          duration_bin duration_woe
-#> 1       0       (-Inf;7.000000]      -1.3122
-#> 2       1      (33.000000;+Inf]       0.7767
-#> 3       0 (10.000000;16.000000]      -0.3029
-#> 4       0      (33.000000;+Inf]       0.7767
-#>                                                   purpose_bin purpose_woe
-#> 1                                         domestic appliances    -0.41020
-#> 2                                         domestic appliances    -0.41020
-#> 3                                                  retraining     0.59956
-#> 4 business%;%furniture/equipment%;%radio/television%;%repairs     0.08206
+#>   default duration_bin duration_woe                purpose_bin purpose_woe
+#> 1       0     (-Inf;7]      -1.2702        domestic appliances    -0.41000
+#> 2       1    (33;+Inf]       0.7714        domestic appliances    -0.41000
+#> 3       0      (10;16]      -0.3032                 retraining     0.60524
+#> 4       0    (33;+Inf]       0.7714 (other)%;%radio/television     0.08143
 ```
 
-Values outside the training range fall into the extreme bins; categories
-never seen during training and `NA` receive `na_woe`, which defaults to
-0 — the neutral value, since $`\mathrm{WoE}=0`$ means “portfolio
-average”.
+Values outside the training range fall into the extreme bins. A category
+never seen during training goes to the bin of the pooled rare levels,
+`"(other)"`, when there is one, and receives `unseen_woe` otherwise.
+`NA` in a variable that had no missing values at fit time receives
+`na_woe`, with a warning. Both default to 0 — the neutral value, since
+$`\mathrm{WoE}=0`$ means “portfolio average”.
 
 ``` r
 
@@ -605,11 +618,11 @@ new_data <- data.frame(
   purpose  = c("car (new)", "unseen category", "education", NA)
 )
 obwoe_apply(new_data, two, keep_original = TRUE)
-#>   duration         duration_bin duration_woe         purpose        purpose_bin purpose_woe
-#> 1        4      (-Inf;7.000000]      -1.3122       car (new)          car (new)      0.3575
-#> 2       10 (7.000000;10.000000]      -0.4520 unseen category               <NA>      0.0000
-#> 3      200     (33.000000;+Inf]       0.7767       education others%;%education      0.2392
-#> 4       NA                 <NA>       0.0000            <NA>               <NA>      0.0000
+#>   duration duration_bin duration_woe         purpose                purpose_bin purpose_woe
+#> 1        4     (-Inf;7]      -1.2702       car (new)                  car (new)     0.35569
+#> 2       10       (7;10]      -0.4378 unseen category (other)%;%radio/television     0.08143
+#> 3      200    (33;+Inf]       0.7714       education         others%;%education     0.24085
+#> 4       NA         <NA>       0.0000            <NA>                       <NA>     0.00000
 ```
 
 A WoE-transformed frame is exactly what a logistic regression wants:
@@ -623,12 +636,12 @@ train <- scored[, c("default", woe_cols)]
 glm_fit <- glm(default ~ ., data = train, family = binomial())
 round(head(coef(summary(glm_fit)), 6), 4)
 #>                    Estimate Std. Error z value Pr(>|z|)
-#> (Intercept)         -0.8530     0.0801 -10.644   0.0000
-#> credit_history_woe   0.8310     0.1511   5.501   0.0000
-#> duration_woe         0.9700     0.1695   5.724   0.0000
-#> savings_woe          0.9744     0.1912   5.096   0.0000
-#> purpose_woe          1.1196     0.2072   5.404   0.0000
-#> property_woe         0.5174     0.2719   1.903   0.0571
+#> (Intercept)         -0.8637     0.0803 -10.750   0.0000
+#> credit_history_woe   0.8313     0.1512   5.496   0.0000
+#> duration_woe         0.9864     0.1719   5.738   0.0000
+#> savings_woe          0.9926     0.1948   5.096   0.0000
+#> purpose_woe          1.1247     0.2082   5.402   0.0000
+#> property_woe         0.5160     0.2726   1.893   0.0584
 ```
 
 Coefficients on WoE predictors should all come out positive: a WoE of
@@ -652,37 +665,38 @@ obwoe_sql(
 )
 #> -- ---------------------------------------------------------------
 #> -- Weight of Evidence transformation
-#> -- Generated by OptimalBinningWoE 1.15.0
+#> -- Generated by OptimalBinningWoE 1.16.0
 #> -- Algorithm(s): jedi
 #> -- Dialect: postgres
 #> -- Interval convention: (lower, upper]  -- upper bound inclusive
 #> -- Variables: 2
 #> --
 #> -- Variable                 Type          Bins        IV
-#> --   duration               numerical        6   0.26411
-#> --   purpose                categorical      6   0.15442
+#> --   duration               numerical        6   0.25666
+#> --   purpose                categorical      6   0.15276
 #> -- ---------------------------------------------------------------
 #> SELECT
 #> application_id,
 #> CASE
 #>     WHEN duration IS NULL THEN 0
-#>     WHEN duration <= 7 THEN -1.3121863889661687
-#>     WHEN duration > 7 AND duration <= 10 THEN -0.45198512374305744
-#>     WHEN duration > 10 AND duration <= 16 THEN -0.3028722379457563
-#>     WHEN duration > 16 AND duration <= 24 THEN 0.095707083957183775
-#>     WHEN duration > 24 AND duration <= 33 THEN 0.15415067982725836
-#>     WHEN duration > 33 THEN 0.77668029317325
+#>     WHEN duration <= 7 THEN -1.270182739880572
+#>     WHEN duration > 7 AND duration <= 10 THEN -0.43780712927623355
+#>     WHEN duration > 10 AND duration <= 16 THEN -0.3031502441299764
+#>     WHEN duration > 16 AND duration <= 24 THEN 0.092471229781210112
+#>     WHEN duration > 24 AND duration <= 33 THEN 0.1607469983331649
+#>     WHEN duration > 33 THEN 0.7714198276280474
 #>     ELSE 0
 #> END AS duration_woe,
 #> CASE
 #>     WHEN purpose IS NULL THEN 0
-#>     WHEN purpose = 'car (used)' THEN -0.7700640191789392
-#>     WHEN purpose = 'domestic appliances' THEN -0.4102018501730504
-#>     WHEN purpose IN ('business', 'furniture/equipment', 'radio/television', 'repairs') THEN 0.08205675680644628
-#>     WHEN purpose IN ('others', 'education') THEN 0.23924071923058887
-#>     WHEN purpose = 'car (new)' THEN 0.357522329106064
-#>     WHEN purpose = 'retraining' THEN 0.5995570781191829
-#>     ELSE 0
+#>     WHEN CAST(purpose AS VARCHAR) = 'NA' THEN 0
+#>     WHEN purpose = 'car (used)' THEN -0.7563194467070695
+#>     WHEN purpose = 'domestic appliances' THEN -0.4099953714919932
+#>     WHEN purpose IN ('(other)', 'radio/television') THEN 0.08143240311235332
+#>     WHEN purpose IN ('others', 'education') THEN 0.2408502258723657
+#>     WHEN purpose = 'car (new)' THEN 0.35568662497055825
+#>     WHEN purpose = 'retraining' THEN 0.6052353082370653
+#>     ELSE 0.08143240311235332
 #> END AS purpose_woe
 #> FROM risk.applications;
 ```
@@ -702,11 +716,11 @@ obwoe_sql(model, features = "age", style = "case", comment = FALSE)
 #> -- age_woe
 #> CASE
 #>     WHEN age IS NULL THEN 0
-#>     WHEN age <= 24 THEN 0.4808349100823084
-#>     WHEN age > 24 AND age <= 26 THEN 0.2833624113072646
-#>     WHEN age > 26 AND age <= 29 THEN 0.13116116160255956
-#>     WHEN age > 29 AND age <= 34 THEN 0.05061000088641792
-#>     WHEN age > 34 THEN -0.3112125698619751
+#>     WHEN age <= 24 THEN 0.47859874653559303
+#>     WHEN age > 24 AND age <= 26 THEN 0.28508280833021454
+#>     WHEN age > 26 AND age <= 29 THEN 0.13232250981775925
+#>     WHEN age > 29 AND age <= 34 THEN 0.05083611450461182
+#>     WHEN age > 34 THEN -0.3127797937361944
 #>     ELSE 0
 #> END
 ```
@@ -740,12 +754,75 @@ prep$report
 #> 1 { min: -999.000000, Q1: 3042.732437, median: 4792.608602, mean: 4694.288173, Q3: 6517.601547, max: 11213.709465 }
 ```
 
-The cleaned vector is in `prep$preprocess$feature_preprocessed` and goes
-straight into
-[`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md).
-Missing values become a sentinel that the binner keeps as its own bin,
-so the information in “this field was blank” is preserved rather than
-imputed away.
+The cleaned vector is in `prep$preprocess$feature_preprocessed`, with
+the missing values replaced by the sentinel `num_miss_value`.
+[`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+does not need that step: missing values always form a bin of their own,
+labeled `NA`, whatever its size, never merged and with its own WoE;
+[`obwoe_apply()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_apply.md)
+and
+[`obwoe_sql()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md)
+score missing values with that WoE. The sentinel, by contrast, is an
+ordinary value to the engines and falls in the lowest bin unless it is
+declared in `control.obwoe(special_values = )`. In the `credit_data` set
+of the **modeldata** package, `Income` is missing for 381 applicants,
+whose default rate is more than twice that of the rest:
+
+``` r
+
+data(credit_data, package = "modeldata")
+credit_data$bad <- as.integer(credit_data$Status == "bad")
+
+fit_na <- obwoe(credit_data, target = "bad", feature = "Income")
+inc <- fit_na$results$Income
+data.frame(bin = inc$bin, count = inc$count, events = inc$count_pos,
+           woe = round(inc$woe, 4), is_na_bin = inc$is_na_bin)
+#>          bin count events     woe is_na_bin
+#> 1  (-Inf;68]   434    203  0.8062     FALSE
+#> 2    (68;86]   469    175  0.4175     FALSE
+#> 3   (86;103]   525    159  0.1032     FALSE
+#> 4  (103;138]   949    202 -0.3709     FALSE
+#> 5  (138;156]   441     88 -0.4498     FALSE
+#> 6 (156;+Inf]  1255    210 -0.6676     FALSE
+#> 7         NA   381    217  1.2144      TRUE
+
+obwoe_apply(data.frame(Income = c(NA, 120)), fit_na)
+#>   Income Income_bin Income_woe
+#> 1     NA         NA     1.2144
+#> 2    120  (103;138]    -0.3709
+```
+
+A numerical code with a meaning of its own, such as `Assets = 0` (no
+assets), can be declared a special value with
+`control.obwoe(special_values = )`. Rows holding the code are set aside
+like missing values, so the cut points come from the other rows, and the
+code gets a bin of its own, labeled `special:0`, placed before the `NA`
+bin and never merged. Scoring routes the code to that bin:
+
+``` r
+
+fit_sp <- obwoe(credit_data, target = "bad", feature = "Assets",
+                control = control.obwoe(special_values = list(Assets = 0)))
+ast <- fit_sp$results$Assets
+data.frame(bin = ast$bin, count = ast$count, events = ast$count_pos,
+           woe = round(ast$woe, 4), is_special_bin = ast$is_special_bin)
+#>            bin count events     woe is_special_bin
+#> 1  (-Inf;2650]   308     94  0.1149          FALSE
+#> 2  (2650;3850]   484    117 -0.2056          FALSE
+#> 3  (3850;4600]   435     89 -0.4190          FALSE
+#> 4  (4600;7700]   701    132 -0.5235          FALSE
+#> 5  (7700;9900]   214     40 -0.5260          FALSE
+#> 6 (9900;17000]   402     72 -0.5824          FALSE
+#> 7 (17000;+Inf]   236     35 -0.8016          FALSE
+#> 8    special:0  1627    655  0.5402           TRUE
+#> 9           NA    47     20  0.6409          FALSE
+
+obwoe_apply(data.frame(Assets = c(0, NA, 3000)), fit_sp)
+#>   Assets  Assets_bin Assets_woe
+#> 1      0   special:0     0.5402
+#> 2     NA          NA     0.6409
+#> 3   3000 (2650;3850]    -0.2056
+```
 
 ## Where to go next
 
@@ -803,25 +880,25 @@ sessionInfo()
 #> [1] stats     graphics  grDevices utils     datasets  methods   base     
 #> 
 #> other attached packages:
-#> [1] OptimalBinningWoE_1.15.0
+#> [1] OptimalBinningWoE_1.16.0
 #> 
 #> loaded via a namespace (and not attached):
-#>  [1] future_1.82.0       sass_0.5.0          generics_0.1.4      class_7.3-24       
-#>  [5] lattice_0.23-1      DiceDesign_1.10     listenv_1.1.0       digest_0.6.39      
-#>  [9] magrittr_2.0.5      timechange_0.4.0    evaluate_1.0.5      grid_4.6.2         
-#> [13] RColorBrewer_1.1-3  fastmap_1.2.0       jsonlite_2.0.0      Matrix_1.7-6       
-#> [17] nnet_7.3-21         survival_3.8-12     purrr_1.2.2         scales_1.4.0       
-#> [21] codetools_0.2-20    textshaping_1.1.0   jquerylib_0.1.4     lava_1.11          
-#> [25] cli_3.6.6           rlang_1.3.0         hardhat_1.4.4       parallelly_1.50.0  
-#> [29] future.apply_1.21.0 splines_4.6.2       withr_3.0.3         cachem_1.1.0       
-#> [33] dials_1.4.5         yaml_2.3.12         prodlim_2026.03.11  otel_0.3.0         
-#> [37] parallel_4.6.2      tools_4.6.2         dplyr_1.2.1         recipes_1.4.0      
-#> [41] globals_0.20.0      vctrs_0.7.3         R6_2.6.1            rpart_4.1.27       
-#> [45] lubridate_1.9.5     lifecycle_1.0.5     fs_2.1.0            MASS_7.3-66        
-#> [49] ragg_1.5.2          pkgconfig_2.0.3     desc_1.4.3          pkgdown_2.2.1      
-#> [53] pillar_1.11.1       bslib_0.12.0        data.table_1.18.6.1 glue_1.8.1         
-#> [57] Rcpp_1.1.2          systemfonts_1.3.4   xfun_0.62           tibble_3.3.1       
-#> [61] tidyselect_1.2.1    knitr_1.52          farver_2.1.2        htmltools_0.5.9    
-#> [65] rmarkdown_2.32      ipred_0.9-16        timeDate_4052.112   gower_1.0.2        
-#> [69] compiler_4.6.2
+#>  [1] xfun_0.63           bslib_0.12.0        recipes_1.4.0       lattice_0.23-1     
+#>  [5] vctrs_0.7.3         tools_4.6.2         generics_0.1.4      parallel_4.6.2     
+#>  [9] tibble_3.3.1        pkgconfig_2.0.3     Matrix_1.7-6        data.table_1.18.6.1
+#> [13] RColorBrewer_1.1-3  desc_1.4.3          lifecycle_1.0.5     compiler_4.6.2     
+#> [17] farver_2.1.2        textshaping_1.1.0   codetools_0.2-20    DiceDesign_1.10    
+#> [21] htmltools_0.5.9     class_7.3-24        sass_0.5.0          yaml_2.3.12        
+#> [25] prodlim_2026.03.11  pillar_1.11.1       pkgdown_2.2.1       jquerylib_0.1.4    
+#> [29] MASS_7.3-66         cachem_1.1.0        gower_1.0.2         rpart_4.1.27       
+#> [33] parallelly_1.50.0   lava_1.11           dials_1.4.5         tidyselect_1.2.1   
+#> [37] digest_0.6.39       future_1.83.0       dplyr_1.2.1         purrr_1.2.2        
+#> [41] listenv_1.1.0       splines_4.6.2       fastmap_1.2.0       grid_4.6.2         
+#> [45] cli_3.6.6           magrittr_2.0.5      utf8_1.2.6          survival_3.8-12    
+#> [49] future.apply_1.21.0 withr_3.0.3         scales_1.4.0        lubridate_1.9.5    
+#> [53] timechange_0.4.0    rmarkdown_2.32      globals_0.20.0      otel_0.3.0         
+#> [57] nnet_7.3-21         timeDate_4052.112   ragg_1.5.2          evaluate_1.0.5     
+#> [61] knitr_1.52          hardhat_1.4.4       rlang_1.3.0         Rcpp_1.1.2         
+#> [65] glue_1.8.1          modeldata_1.6.0     ipred_0.9-16        jsonlite_2.0.0     
+#> [69] R6_2.6.1            systemfonts_1.3.5   fs_2.1.0
 ```

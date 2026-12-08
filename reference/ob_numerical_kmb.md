@@ -1,10 +1,10 @@
-# Optimal Binning using K-means Inspired Initialization (KMB)
+# Equal-Width Initialization with Greedy Merging for Numerical Variables (named kmb)
 
 Performs supervised discretization of continuous numerical variables
-using a K-means inspired binning strategy. Initial bin boundaries are
-determined by placing centroids uniformly across the feature range and
-defining cuts at midpoints. The algorithm then optimizes these bins
-using statistical constraints.
+from an equal-width start: centroids are placed uniformly across the
+feature range and cuts at their midpoints, which gives equal-width bins.
+No k-means (Lloyd) iteration is run. The initial bins are then merged
+greedily under rare-bin, monotonicity and bin-count constraints.
 
 ## Usage
 
@@ -26,11 +26,10 @@ ob_numerical_kmb(
 
 - feature:
 
-  A numeric vector representing the continuous predictor variable. Rows
-  whose value is missing (`NA`/`NaN`) are excluded from the fit
-  silently, so the bin counts sum to the number of non-missing rows;
-  `-Inf` and `+Inf` are kept as extreme values of the first and last bin
-  and never become a cutpoint.
+  A numeric vector representing the continuous predictor variable.
+  Missing values (`NA`/`NaN`) get a bin of their own (see "Missing
+  values"); `-Inf` and `+Inf` fall in the first and last bin and never
+  become a cutpoint.
 
 - target:
 
@@ -66,9 +65,9 @@ ob_numerical_kmb(
 
 - convergence_threshold:
 
-  Numeric. Currently unused: every step of this algorithm stops on a
-  bin-count or monotonicity condition. Kept for interface compatibility.
-  Defaults to 1e-6.
+  Numeric. Not used: every step of this algorithm stops on a bin-count
+  or monotonicity condition. Kept for interface compatibility. Defaults
+  to 1e-6.
 
 - max_iterations:
 
@@ -107,20 +106,19 @@ A list containing the binning results:
   reported WoE and on the reference WoE
   `log((count_pos + 0.5) / (count_neg + 0.5))`. When monotonicity was
   requested and this is FALSE (the merges stop at `min_bins`), a warning
-  is raised. Up to version 1.14.1 nothing signalled it.
+  is raised.
 
 ## Details
 
-The KMB algorithm offers a unique initialization strategy compared to
-standard binning methods:
+The KMB algorithm proceeds in two steps:
 
-1.  **Initialization (K-means Style):** Instead of using quantiles,
-    \\m\\ centroids are placed uniformly, where \\m\\ is the smaller of
-    `max_n_prebins` and the number of distinct values, clamped to
-    `[min_bins, max_bins]`, across the range \\\[min(x), max(x)\]\\. Bin
-    boundaries are then defined as the midpoints between adjacent
-    centroids. This can lead to more evenly distributed initial bin
-    widths in terms of the feature's scale.
+1.  **Initialization (evenly spaced centroids):** Instead of using
+    quantiles, \\m\\ centroids are placed uniformly, where \\m\\ is the
+    smaller of `max_n_prebins` and the number of distinct values,
+    clamped to `[min_bins, max_bins]`, across the range \\\[min(x),
+    max(x)\]\\. Bin boundaries are then defined as the midpoints between
+    adjacent centroids. This can lead to more evenly distributed initial
+    bin widths in terms of the feature's scale.
 
 2.  **Optimization:** The initialized bins undergo standard
     post-processing:
@@ -128,7 +126,7 @@ standard binning methods:
     - **Rare Bin Merging:** Bins below `bin_cutoff` are merged with
       their most similar neighbor (by event rate), as long as more than
       `min_bins` bins remain. An interval that holds no observation at
-      all is always merged into its neighbour; if that leaves fewer than
+      all is always merged into its neighbor; if that leaves fewer than
       `min_bins` bins, the most populous bin is bisected at the midpoint
       of its value range until `min_bins` is reached. Only a feature
       with fewer distinct values than `min_bins` ends below it (with a
@@ -137,8 +135,7 @@ standard binning methods:
     - **Monotonicity:** If `enforce_monotonic = TRUE`, adjacent bins
       violating the WoE trend are merged. Both directions are tried and
       the one that reaches a monotone WoE (else the larger total IV) is
-      kept; up to version 1.14.1 the first two bins decided the
-      direction.
+      kept.
 
     - **Bin Count Adjustment:** If the number of bins exceeds
       `max_bins`, the algorithm greedily merges adjacent bins with the
@@ -147,6 +144,28 @@ standard binning methods:
 This method can be advantageous when the underlying distribution of the
 feature is relatively uniform, as it avoids creating overly granular
 bins in dense regions from the start.
+
+## Missing values
+
+Missing values of `feature` (`NA` and `NaN`) always get a bin of their
+own, whatever their number, labeled `"NA"`, placed last and flagged by
+`is_na_bin`; it is never merged with another bin. The engine bins the
+other rows, so `cutpoints` and the other bins are those of the
+non-missing rows. With that bin present, `woe`, `iv` and `total_iv` of
+every bin are computed over all rows by the formula of
+[`obwoe`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md)
+(smoothing 0.5, the missing-value bin counted among the bins; one class
+against the rest for a multinomial target), the engine's own values are
+kept in `woe_engine`, `iv_engine` and `total_iv_engine`, and other
+per-bin fields are `NA` for that bin. The engines that report no
+`total_iv` (`ob_numerical_fast_mdlp`, `ob_numerical_fetb`,
+`ob_numerical_jedi` and `ob_numerical_jedi_mwoe`) gain one, and their
+`total_iv_engine` is the sum of `iv_engine`. The engine's scalar
+summaries, such as `gini`, `ks`, `monotonic`, `total_divergence` and
+`total_iv_corrected`, describe the non-missing rows only, while
+`total_iv` covers all rows. Without missing values the output is the
+engine's. A feature whose values are all missing, or whose non-missing
+rows lack a target class, is an error.
 
 ## See also
 

@@ -26,14 +26,19 @@ bounds are not judged, they simply lose to the fallback.
 [`as.numeric()`](https://rdrr.io/r/base/numeric.html) still has to agree
 before a candidate is accepted. It is not trusted to decide, but a
 literal R itself reads back as a different double would be a poor thing
-to write into an audit artifact, and on x86_64 its 80-bit division
+to write into a deployed artifact, and on x86_64 its 80-bit division
 rounded down to 64 bits disagrees with the correctly rounded one about
 twice in every hundred thousand values.
+
+For a dialect with `double_exponent` (DuckDB) the literal gets the
+suffix `e0`: DuckDB reads a plain decimal as DECIMAL and converts it to
+the nearest DOUBLE only approximately, but reads a literal with an
+exponent as DOUBLE, correctly rounded.
 
 ## Usage
 
 ``` r
-.ob_sql_num(x, digits = NULL)
+.ob_sql_num(x, digits = NULL, d = NULL)
 ```
 
 ## Arguments
@@ -46,6 +51,11 @@ twice in every hundred thousand values.
 
   Optional integer. When supplied, values are written with that many
   decimal places instead of at full precision.
+
+- d:
+
+  Optional dialect list from
+  [`.ob_sql_dialect`](https://evandeilton.github.io/OptimalBinningWoE/reference/dot-ob_sql_dialect.md).
 
 ## Value
 

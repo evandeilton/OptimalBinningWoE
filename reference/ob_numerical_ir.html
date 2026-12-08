@@ -15,7 +15,7 @@ constraints like credit scoring."><meta property="og:image" content="https://eva
 
     <a class="navbar-brand me-2" href="../index.html">OptimalBinningWoE</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.15.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">1.16.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -28,7 +28,7 @@ constraints like credit scoring."><meta property="og:image" content="https://eva
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/introduction.html">Optimal Binning and Weight of Evidence: A Practical Guide</a></li>
     <li><a class="dropdown-item" href="../articles/industrial-pipeline.html">An Industrial Scorecard Pipeline</a></li>
-    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the 39 Binning Engines</a></li>
+    <li><a class="dropdown-item" href="../articles/algorithms.html">Algorithm Reference: the Binning Engines by Mechanism</a></li>
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-cheatsheet" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Cheatsheet</button>
@@ -47,7 +47,7 @@ constraints like credit scoring."><meta property="og:image" content="https://eva
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Optimal Binning using Isotonic Regression (PAVA)</h1>
-      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/v1.15.0/R/obn_ir.R" class="external-link"><code>R/obn_ir.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/evandeilton/OptimalBinningWoE/blob/main/R/obn_ir.R" class="external-link"><code>R/obn_ir.R</code></a></small>
       <div class="d-none name"><code>ob_numerical_ir.Rd</code></div>
     </div>
 
@@ -80,10 +80,9 @@ constraints like credit scoring.</p>
 
 <dl><dt id="arg-feature">feature<a class="anchor" aria-label="anchor" href="#arg-feature"></a></dt>
 <dd><p>A numeric vector representing the continuous predictor variable.
-Rows whose value is missing (<code>NA</code>/<code>NaN</code>) are excluded from the
-fit silently, so the bin counts sum to the number of non-missing rows;
-<code>-Inf</code> and <code>+Inf</code> are kept as extreme values of the first and
-last bin and never become a cutpoint.</p></dd>
+Missing values (<code>NA</code>/<code>NaN</code>) get a bin of their own (see
+"Missing values"); <code>-Inf</code> and <code>+Inf</code> fall in the first and last
+bin and never become a cutpoint.</p></dd>
 
 
 <dt id="arg-target">target<a class="anchor" aria-label="anchor" href="#arg-target"></a></dt>
@@ -127,8 +126,8 @@ Defaults to <code>TRUE</code>.</p></dd>
 
 
 <dt id="arg-convergence-threshold">convergence_threshold<a class="anchor" aria-label="anchor" href="#arg-convergence-threshold"></a></dt>
-<dd><p>Numeric. Reserved for future use. Currently not
-actively used by the PAVA algorithm, which has guaranteed convergence.
+<dd><p>Numeric. Must be positive; accepted for interface
+compatibility and not used: PAVA ends after a finite number of pooling steps.
 Defaults to 1e-6.</p></dd>
 
 
@@ -154,19 +153,21 @@ during pre-processing steps (e.g., rare bin merging). Defaults to 1000.</p></dd>
       monotone (in the reported direction when one is fixed), checked on the reported
       WoE and on the reference WoE <code>log((count_pos + 0.5) / (count_neg + 0.5))</code>.
       When monotonicity was requested and this is FALSE (the merges stop at
-      <code>min_bins</code>), a warning is raised. Up to version 1.14.1 nothing signalled it.</p></li>
+      <code>min_bins</code>), a warning is raised.</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>This function implements a <strong>shape-constrained</strong> binning approach using
-<strong>Isotonic Regression</strong>. Unlike heuristic merging strategies (ChiMerge, DP),
-this method finds the optimal monotonic fit in a single pass.</p>
+<strong>Isotonic Regression</strong>. PAVA finds the least-squares monotone fit of
+the pre-bin event rates in a single pass; the partition itself is not
+searched over all contiguous partitions.</p>
 <p><strong>Core Algorithm (PAVA):</strong>
 The Pool Adjacent Violators Algorithm (Best &amp; Chakravarti, 1990) is used to
 transform the empirical event rates of initial bins into a sequence that is
 either monotonically increasing or decreasing. It works by scanning the sequence
 and merging ("pooling") any adjacent pairs that violate the desired trend until
-a perfect fit is achieved. This guarantees an optimal solution in \(O(n)\) time.</p>
+a monotone sequence is reached. The weighted isotonic fit it returns is exact,
+in \(O(n)\) time for \(n\) pre-bins.</p>
 <p><strong>Process Flow:</strong></p><ol><li><p><strong>Pre-binning:</strong> Creates initial quantile bins, at most
         <code>max_bins</code> of them (see <code>max_n_prebins</code>).</p></li>
 <li><p><strong>Stabilization:</strong> Merges bins below <code>bin_cutoff</code>.</p></li>
@@ -189,11 +190,36 @@ only be restored by pooling, and the result may hold fewer bins than
 requested. Use a non-shape-constrained method such as
 <code><a href="ob_numerical_mdlp.html">ob_numerical_mdlp</a></code> when the bin count matters more than the
 shape constraint.</p>
-<p><strong>Advantages:</strong></p><ul><li><p><strong>Global Optimality:</strong> PAVA finds the best fit under the monotonicity constraint.</p></li>
+<p><strong>Advantages:</strong></p><ul><li><p><strong>Exact isotonic fit:</strong> PAVA finds the best weighted fit of the
+        pre-bin event rates under the monotonicity constraint.</p></li>
 <li><p><strong>No Hyperparameters:</strong> Unlike ChiMerge's p-value threshold, PAVA requires
         no significance level tuning for the core regression step.</p></li>
 <li><p><strong>Robustness:</strong> Less sensitive to arbitrary thresholds compared to greedy merging.</p></li>
 </ul></div>
+    <div class="section level2">
+    <h2 id="missing-values">Missing values<a class="anchor" aria-label="anchor" href="#missing-values"></a></h2>
+
+
+<p>Missing values of <code>feature</code> (<code>NA</code> and <code>NaN</code>) always get a
+bin of their own, whatever their number, labeled <code>"NA"</code>, placed last
+and flagged by <code>is_na_bin</code>; it is never merged with another bin. The
+engine bins the other rows, so <code>cutpoints</code> and the other bins are
+those of the non-missing rows. With that bin present, <code>woe</code>,
+<code>iv</code> and <code>total_iv</code> of every bin are computed over all rows by
+the formula of <code><a href="obwoe.html">obwoe</a></code> (smoothing 0.5, the missing-value bin
+counted among the bins; one class against the rest for a multinomial
+target), the engine's own values are kept in <code>woe_engine</code>,
+<code>iv_engine</code> and <code>total_iv_engine</code>, and other per-bin fields are
+<code>NA</code> for that bin. The engines that report no <code>total_iv</code>
+(<code>ob_numerical_fast_mdlp</code>, <code>ob_numerical_fetb</code>,
+<code>ob_numerical_jedi</code> and <code>ob_numerical_jedi_mwoe</code>) gain one, and
+their <code>total_iv_engine</code> is the sum of <code>iv_engine</code>. The engine's
+scalar summaries, such as <code>gini</code>, <code>ks</code>, <code>monotonic</code>,
+<code>total_divergence</code> and <code>total_iv_corrected</code>, describe the
+non-missing rows only, while <code>total_iv</code> covers all rows. Without
+missing values the output is the engine's. A feature whose values are all
+missing, or whose non-missing rows lack a target class, is an error.</p>
+    </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
     <p>Barlow, R. E., Bartholomew, D. J., Bremner, J. M., &amp; Brunk, H. D. (1972).
