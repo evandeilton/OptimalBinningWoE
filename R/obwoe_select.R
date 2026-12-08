@@ -401,8 +401,11 @@
   base_row$gini <- disc$gini
   base_row$auc <- disc$auc
   base_row$max_lift <- if (all(is.na(gains$lift))) NA_real_ else max(gains$lift, na.rm = TRUE)
-  base_row$min_bin_pct <- if (n_obs > 0) min(cnt) / n_obs else NA_real_
-  base_row$min_bin_count <- as.integer(min(cnt))
+  # Bin size as in the obwoe() summary: the engine bins only, as a share of
+  # the rows that are neither missing nor special.
+  size <- .ob_min_bin_size(cnt, in_order)
+  base_row$min_bin_pct <- size$min_bin_pct
+  base_row$min_bin_count <- size$min_bin_count
   # Degenerate bins are counted among the engine's bins only: the
   # missing-value and special-value bins hold whatever rows fall in them.
   base_row$n_degenerate_bins <- as.integer(sum((pos == 0 | neg == 0) & in_order))
@@ -734,10 +737,11 @@
 #'   selected. Default \code{2}.
 #' @param max_bins Numeric. Maximum admissible number of bins. Default
 #'   \code{Inf}.
-#' @param min_bin_pct Numeric in \eqn{[0, 1)}. Minimum population share of the
-#'   smallest bin, the special-value and missing-value bins included (the
-#'   \code{min_bin_pct} column of the result). Default \code{0} (no
-#'   constraint); \code{0.05} is the usual scorecard convention.
+#' @param min_bin_pct Numeric in \eqn{[0, 1)}. Minimum share of the smallest
+#'   bin, the missing-value and special-value bins left out, among the rows
+#'   that are neither missing nor special (the \code{min_bin_pct} column of
+#'   the result). Default \code{0} (no constraint); \code{0.05} is the usual
+#'   scorecard convention.
 #' @param allow_degenerate Logical. If \code{FALSE} (default), features with a
 #'   degenerate bin, one holding no events or no non-events, are rejected:
 #'   its WoE rests on the smoothing constant (\code{woe_smoothing} of
@@ -808,10 +812,10 @@
 #'       \eqn{2 AUC - 1} (proportions) \cr
 #'     \code{max_lift} \tab Largest bin lift over the base rate \cr
 #'     \code{min_bin_pct}, \code{min_bin_count} \tab Size of the smallest
-#'       bin, the special-value and missing-value bins included;
-#'       \code{min_bin_pct} is its share of all rows. The \code{min_bin_pct}
-#'       of the \code{obwoe()} summary and of \code{summary()} leaves those
-#'       bins and their rows out, so the two can differ \cr
+#'       bin, the missing-value and special-value bins left out;
+#'       \code{min_bin_pct} is its share of the rows that are neither missing
+#'       nor special. Both equal the columns of the same name in the
+#'       \code{obwoe()} summary \cr
 #'     \code{n_degenerate_bins} \tab Bins with zero events or zero
 #'       non-events, the missing-value and special-value bins left out \cr
 #'     \code{woe_min}, \code{woe_max}, \code{woe_range} \tab Spread of the WoE profile \cr
@@ -992,7 +996,7 @@
 #' \tabular{ll}{
 #'   \strong{Tier} \tab \strong{Definition} \cr
 #'   \code{Excellent} \tab Selected, strictly monotonic, \eqn{IV \ge 0.10},
-#'     at least 3 bins, no degenerate bin, smallest bin \eqn{\ge 5\%} \cr
+#'     at least 3 bins, no degenerate bin, \code{min_bin_pct} \eqn{\ge 0.05} \cr
 #'   \code{Good} \tab Selected, monotonic, \eqn{IV \ge 0.10} \cr
 #'   \code{Fair} \tab Selected under every active rule but failing one of the
 #'     structural refinements above \cr
@@ -1008,12 +1012,16 @@
 #' \tabular{ll}{
 #'   \code{OK} \tab Passed every active rule \cr
 #'   \code{BINNING_ERROR} \tab The algorithm failed on this variable \cr
+#'   \code{IV_UNDEFINED} \tab The IV is \code{NA} or infinite, e.g.
+#'     \code{woe_smoothing = 0} with a bin lacking events or non-events, or
+#'     an out-of-fold IV with no successful fold \cr
 #'   \code{IV_BELOW_MIN} \tab \eqn{IV <} \code{iv_min} \cr
 #'   \code{IV_SUSPICIOUS} \tab \eqn{IV \ge} \code{iv_max} (leakage risk) \cr
 #'   \code{NOT_MONOTONIC} \tab Event rate not ordered across bins \cr
 #'   \code{TOO_FEW_BINS} \tab Fewer bins than \code{min_bins} \cr
 #'   \code{TOO_MANY_BINS} \tab More bins than \code{max_bins} \cr
-#'   \code{SMALL_BIN} \tab Smallest bin below \code{min_bin_pct} \cr
+#'   \code{SMALL_BIN} \tab Smallest engine bin below \code{min_bin_pct}
+#'     (see \code{min_bin_pct} in Value) \cr
 #'   \code{DEGENERATE_BIN} \tab A bin other than the missing-value and
 #'     special-value bins holds no events or no non-events \cr
 #'   \code{NOT_IN_TOP_N} \tab Passed the rules but ranked below \code{top_n}
@@ -1279,8 +1287,10 @@ obwoe_select <- function(obj,
   # The IV the thresholds apply to: in-sample or out-of-fold.
   iv <- if (identical(iv_use, "oof")) summ$iv_oof else summ$total_iv
 
-  fail_iv_low <- !fail_error & (is.na(iv) | iv < iv_min)
-  fail_iv_high <- !fail_error & !is.na(iv) & iv >= iv_max
+  # An NA or infinite IV has no place on the IV scale: its own reason code.
+  fail_iv_undef <- !fail_error & !is.finite(iv)
+  fail_iv_low <- !fail_error & is.finite(iv) & iv < iv_min
+  fail_iv_high <- !fail_error & is.finite(iv) & iv >= iv_max
 
   mono_ok <- if (identical(monotonicity, "strict")) {
     summ$monotonic_strict
@@ -1305,6 +1315,7 @@ obwoe_select <- function(obj,
 
   rule_flags <- list(
     BINNING_ERROR = fail_error,
+    IV_UNDEFINED = fail_iv_undef,
     IV_BELOW_MIN = fail_iv_low,
     IV_SUSPICIOUS = fail_iv_high,
     NOT_MONOTONIC = fail_mono,
@@ -1321,6 +1332,7 @@ obwoe_select <- function(obj,
   }
   rule_desc <- c(
     BINNING_ERROR = "binning algorithm failed for this variable",
+    IV_UNDEFINED = sprintf("%s is undefined (NA or infinite)", iv_name),
     IV_BELOW_MIN = sprintf("%s below the %.4g minimum", iv_name, iv_min),
     IV_SUSPICIOUS = sprintf(
       "%s at or above %.4g (suspicious: possible target leakage)",

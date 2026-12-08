@@ -68,9 +68,10 @@ shape) and \code{algorithm_args} (arguments of the engine function).}
 typically \code{iv_min}, \code{iv_max}, \code{require_monotonic},
 \code{min_bin_pct}, \code{top_n}. The degenerate-bin rule
 (\code{allow_degenerate = FALSE}, a bin without events or without
-non-events) checks the engine's bins only: the missing-value and
-special-value bins are exempt, so a feature is not screened out because
-its few missing values are all of one class.}
+non-events) and the bin-size rule (\code{min_bin_pct}) check the
+engine's bins only: the missing-value and special-value bins are exempt,
+so a feature is not screened out because its few missing values are all
+of one class or few in number.}
 
 \item{engine}{Character string naming the model engine — \code{"glm"}
 (default), \code{"obwoe"} (the package's own C++ logistic regression) or

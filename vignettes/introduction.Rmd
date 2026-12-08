@@ -275,7 +275,7 @@ strict <- obwoe_select(
   iv_max            = 0.50,      # drop the Suspicious band
   require_monotonic = "numeric", # ordering is intrinsic only for numerics
   monotonicity      = "strict",  # no ties between adjacent bins
-  min_bin_pct       = 0.05,      # every bin holds at least 5% of the base
+  min_bin_pct       = 0.05,      # each bin >= 5% of the non-missing rows
   allow_degenerate  = FALSE,     # no bin without events or without non-events
   top_n             = 8,
   sort_by           = "ks"

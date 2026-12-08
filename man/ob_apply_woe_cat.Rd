@@ -31,6 +31,10 @@ one of these tokens (compared after trimming surrounding whitespace).
 \code{NA} inputs, and inputs equal to a token that are not a category of
 any bin, are scored with it; an input that is a category of a bin is
 scored with that bin, with \code{ismissing = 1} when it is a token.
+Inputs are also trimmed, so a whitespace-only input such as \code{"  "}
+counts as the token \code{""}: it is scored with the bin of the category
+\code{""} when the training data held that level, and with the
+missing-value bin otherwise, with \code{ismissing = 1} either way.
 The \code{ob_categorical_*} functions fitted on data with missing values
 place the missing-value bin last, labeled \code{"NA"} and flagged by
 \code{is_na_bin}. If the training data also held a real level

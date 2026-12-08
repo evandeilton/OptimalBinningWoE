@@ -102,8 +102,12 @@ levels.
 *   `summary()`, `obwoe_gains()` and `obwoe_select()` report the same IV as
     `obwoe()`.
 *   `obwoe_select()` and `obwoe_scorecard()` keep features whose
-    missing-value or special-value bin lacks events or non-events
-    (`DEGENERATE_BIN` and `n_degenerate_bins` check the other bins).
+    missing-value or special-value bin lacks events or non-events or is
+    small: `DEGENERATE_BIN`, `SMALL_BIN`, the Excellent tier,
+    `n_degenerate_bins`, `min_bin_pct` and `min_bin_count` check the other
+    bins, and `min_bin_pct` equals the one in the `obwoe()` summary. A
+    feature whose IV is `NA` or infinite is rejected with the new reason code
+    `IV_UNDEFINED`.
 *   `obwoe_gains()` stops with a clear error on a multinomial fit, and
     `plot()` draws multinomial fits.
 

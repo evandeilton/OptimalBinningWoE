@@ -71,10 +71,11 @@ selected. Default \code{2}.}
 \item{max_bins}{Numeric. Maximum admissible number of bins. Default
 \code{Inf}.}
 
-\item{min_bin_pct}{Numeric in \eqn{[0, 1)}. Minimum population share of the
-smallest bin, the special-value and missing-value bins included (the
-\code{min_bin_pct} column of the result). Default \code{0} (no
-constraint); \code{0.05} is the usual scorecard convention.}
+\item{min_bin_pct}{Numeric in \eqn{[0, 1)}. Minimum share of the smallest
+bin, the missing-value and special-value bins left out, among the rows
+that are neither missing nor special (the \code{min_bin_pct} column of
+the result). Default \code{0} (no constraint); \code{0.05} is the usual
+scorecard convention.}
 
 \item{allow_degenerate}{Logical. If \code{FALSE} (default), features with a
 degenerate bin, one holding no events or no non-events, are rejected:
@@ -155,10 +156,10 @@ A tibble (class \code{"tbl_df"}, which inherits from
       \eqn{2 AUC - 1} (proportions) \cr
     \code{max_lift} \tab Largest bin lift over the base rate \cr
     \code{min_bin_pct}, \code{min_bin_count} \tab Size of the smallest
-      bin, the special-value and missing-value bins included;
-      \code{min_bin_pct} is its share of all rows. The \code{min_bin_pct}
-      of the \code{obwoe()} summary and of \code{summary()} leaves those
-      bins and their rows out, so the two can differ \cr
+      bin, the missing-value and special-value bins left out;
+      \code{min_bin_pct} is its share of the rows that are neither missing
+      nor special. Both equal the columns of the same name in the
+      \code{obwoe()} summary \cr
     \code{n_degenerate_bins} \tab Bins with zero events or zero
       non-events, the missing-value and special-value bins left out \cr
     \code{woe_min}, \code{woe_max}, \code{woe_range} \tab Spread of the WoE profile \cr
@@ -349,7 +350,7 @@ are the values \code{\link{obwoe_gains}} reports (there \code{ks} and
 \tabular{ll}{
   \strong{Tier} \tab \strong{Definition} \cr
   \code{Excellent} \tab Selected, strictly monotonic, \eqn{IV \ge 0.10},
-    at least 3 bins, no degenerate bin, smallest bin \eqn{\ge 5\%} \cr
+    at least 3 bins, no degenerate bin, \code{min_bin_pct} \eqn{\ge 0.05} \cr
   \code{Good} \tab Selected, monotonic, \eqn{IV \ge 0.10} \cr
   \code{Fair} \tab Selected under every active rule but failing one of the
     structural refinements above \cr
@@ -365,12 +366,16 @@ variable rejected on two counts reports both:
 \tabular{ll}{
   \code{OK} \tab Passed every active rule \cr
   \code{BINNING_ERROR} \tab The algorithm failed on this variable \cr
+  \code{IV_UNDEFINED} \tab The IV is \code{NA} or infinite, e.g.
+    \code{woe_smoothing = 0} with a bin lacking events or non-events, or
+    an out-of-fold IV with no successful fold \cr
   \code{IV_BELOW_MIN} \tab \eqn{IV <} \code{iv_min} \cr
   \code{IV_SUSPICIOUS} \tab \eqn{IV \ge} \code{iv_max} (leakage risk) \cr
   \code{NOT_MONOTONIC} \tab Event rate not ordered across bins \cr
   \code{TOO_FEW_BINS} \tab Fewer bins than \code{min_bins} \cr
   \code{TOO_MANY_BINS} \tab More bins than \code{max_bins} \cr
-  \code{SMALL_BIN} \tab Smallest bin below \code{min_bin_pct} \cr
+  \code{SMALL_BIN} \tab Smallest engine bin below \code{min_bin_pct}
+    (see \code{min_bin_pct} in Value) \cr
   \code{DEGENERATE_BIN} \tab A bin other than the missing-value and
     special-value bins holds no events or no non-events \cr
   \code{NOT_IN_TOP_N} \tab Passed the rules but ranked below \code{top_n}

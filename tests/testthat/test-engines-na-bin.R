@@ -254,6 +254,37 @@ test_that("missing_values tokens and the trailing NA bin of ob_apply_woe_*()", {
   expect_identical(only_na$ismissing, c(1L, 0L, 0L, 0L))
 })
 
+test_that("a whitespace-only input counts as the token \"\" in ob_apply_woe_cat()", {
+  set.seed(1)
+  x <- sample(c("A", "B", "C", "D"), 600, TRUE)
+  x[1:40] <- NA
+  y <- rbinom(600, 1, ifelse(x %in% c("A", "B"), 0.2, 0.5))
+  # "" is not a fitted level: "  " goes to the NA bin, flagged as missing.
+  fa <- ob_categorical_cm(x, y)
+  J <- length(fa$bin)
+  expect_false("" %in% unlist(.ob_split_categories(fa$bin, "%;%")))
+  sa <- ob_apply_woe_cat(fa, c("  ", "", NA, " A "))
+  expect_identical(sa$bin, c("NA", "NA", "NA", "A"))
+  expect_equal(sa$woe[1:3], rep(fa$woe[J], 3), tolerance = 0)
+  expect_identical(sa$ismissing, c(1L, 1L, 1L, 0L))
+  # "" is a fitted level: "  " and "" go to the bin of "", still flagged.
+  x2 <- x
+  x2[41:120] <- ""
+  fb <- ob_categorical_cm(x2, y)
+  b_empty <- which(vapply(
+    .ob_split_categories(fb$bin, "%;%"), function(p) "" %in% p, logical(1)
+  ))
+  expect_length(b_empty, 1L)
+  sb <- ob_apply_woe_cat(fb, c("  ", ""))
+  expect_equal(sb$woe, rep(fb$woe[b_empty], 2), tolerance = 0)
+  expect_equal(sb$idbin, rep(fb$id[b_empty], 2), tolerance = 0)
+  expect_identical(sb$ismissing, c(1L, 1L))
+  # Without "" among the tokens the same inputs are a regular level.
+  sn <- ob_apply_woe_cat(fb, c("  ", ""), missing_values = "NA")
+  expect_equal(sn$woe, rep(fb$woe[b_empty], 2), tolerance = 0)
+  expect_identical(sn$ismissing, c(0L, 0L))
+})
+
 test_that("conditions raised on the non-missing rows name the engine", {
   # Warnings of every engine called on data with NA, by the call they carry.
   set.seed(2)

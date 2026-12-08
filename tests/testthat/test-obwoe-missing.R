@@ -482,3 +482,77 @@ test_that("the scorecard keeps Job and Marital and scores missing values at thei
   }, numeric(1))
   expect_equal(card[2] - card[1], sum(c(7, 54, 16)) - sum(obs_pts))
 })
+
+test_that("selection measures bin size on the engine bins, as the obwoe() summary", {
+  skip_if_not_installed("modeldata")
+  cd <- miss_cd()
+  m <- suppressWarnings(obwoe(cd, target = "bad", algorithm = "jedi"))
+  sel <- as.data.frame(obwoe_select(m, min_bin_pct = 0.05))
+  rownames(sel) <- sel$feature
+  smry <- m$summary
+  expect_identical(sel[smry$feature, "min_bin_pct"], smry$min_bin_pct)
+  expect_identical(sel[smry$feature, "min_bin_count"], smry$min_bin_count)
+  # Assets: 47 missing rows (1.06% of all rows) and a smallest engine bin of
+  # 291 of the 4407 non-missing rows.
+  r <- m$results$Assets
+  expect_equal(r$count[r$is_na_bin], 47)
+  expect_identical(sel["Assets", "min_bin_count"], 291L)
+  expect_identical(sel["Assets", "min_bin_pct"], 291 / 4407)
+  expect_true(sel["Assets", "selected"])
+  expect_identical(sel["Assets", "reason"], "OK")
+  # Home: a smallest engine bin of 20 of the 4448 non-missing rows.
+  expect_identical(sel["Home", "min_bin_pct"], 20 / 4448)
+  expect_false(sel["Home", "selected"])
+  expect_identical(sel["Home", "reason"], "SMALL_BIN")
+  expect_false(any(sel$selected & sel$min_bin_pct < 0.05))
+  # The Excellent tier reads the same size: Assets has every bin of at
+  # least 5% once its missing-value bin is set aside.
+  dflt <- as.data.frame(obwoe_select(m))
+  rownames(dflt) <- dflt$feature
+  expect_lt(min(r$count) / sum(r$count), 0.05)
+  expect_identical(as.character(dflt["Assets", "quality"]), "Excellent")
+  exc <- dflt[as.character(dflt$quality) == "Excellent", ]
+  expect_true(all(exc$min_bin_pct >= 0.05))
+})
+
+test_that("a small special-value bin does not trigger SMALL_BIN", {
+  set.seed(1)
+  x <- c(rnorm(500), rep(-999, 4), rep(NA, 3))
+  y <- c(rbinom(500, 1, plogis(x[1:500])), rbinom(4, 1, 0.5), rbinom(3, 1, 0.5))
+  m <- obwoe(data.frame(x = x, target = y), target = "target",
+    algorithm = "jedi", control = control.obwoe(special_values = -999)
+  )
+  r <- m$results$x
+  eng <- !r$is_special_bin & !r$is_na_bin
+  sel <- as.data.frame(obwoe_select(m, iv_max = Inf, min_bin_pct = 0.02))
+  expect_identical(sel$min_bin_pct, min(r$count[eng]) / 500)
+  expect_identical(sel$min_bin_pct, m$summary$min_bin_pct)
+  expect_gt(sel$min_bin_pct, 0.02)
+  # The 4-row special-value bin is 0.79% of all rows.
+  expect_equal(r$count[r$is_special_bin], 4)
+  expect_lt(min(r$count) / sum(r$count), 0.02)
+  expect_false(grepl("SMALL_BIN", sel$reason))
+})
+
+test_that("an undefined IV is reported as IV_UNDEFINED, not IV_BELOW_MIN", {
+  skip_if_not_installed("modeldata")
+  cd <- miss_cd()
+  m0 <- suppressWarnings(obwoe(cd,
+    target = "bad", feature = c("Job", "Income"), algorithm = "jedi",
+    control = control.obwoe(woe_smoothing = 0)
+  ))
+  expect_true(is.na(m0$summary$total_iv[m0$summary$feature == "Job"]))
+  s0 <- as.data.frame(obwoe_select(m0, iv_min = 0))
+  rownames(s0) <- s0$feature
+  expect_identical(s0[c("Job", "Income"), "reason"], c("IV_UNDEFINED", "OK"))
+  expect_identical(s0["Job", "selected"], FALSE)
+  expect_identical(as.character(s0["Job", "iv_class"]), "Undefined")
+  expect_match(s0["Job", "reason_desc"], "Information Value is undefined")
+  # With the default smoothing the IV of Job is finite and Job passes.
+  m1 <- suppressWarnings(obwoe(cd,
+    target = "bad", feature = "Job", algorithm = "jedi"
+  ))
+  s1 <- as.data.frame(obwoe_select(m1))
+  expect_identical(s1$reason, "OK")
+  expect_equal(s1$total_iv, 0.3349085, tolerance = 1e-6)
+})

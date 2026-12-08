@@ -1823,6 +1823,18 @@ obwoe <- function(data,
 }
 
 
+# Rows of the smallest engine bin (in_order) and their share of the rows in
+# engine bins; the missing-value and special-value bins are left out.
+.ob_min_bin_size <- function(count, in_order) {
+  cnt <- as.numeric(count)[in_order]
+  n <- sum(cnt)
+  list(
+    min_bin_count = if (length(cnt) > 0L) as.integer(min(cnt)) else NA_integer_,
+    min_bin_pct = if (length(cnt) > 0L && n > 0) min(cnt) / n else NA_real_
+  )
+}
+
+
 #' Constraint diagnostics of one finalized feature
 #'
 #' @param res A result of \code{.ob_finalize_bins()}.
@@ -1914,12 +1926,13 @@ obwoe <- function(data,
 
   met <- n_bins >= min_bins && n_bins <= max_bins && sum(below) == 0L &&
     !isFALSE(trend_met)
+  size <- .ob_min_bin_size(count, in_order)
   list(
     below_cutoff = below,
     trend_met = trend_met,
     summary = list(
-      min_bin_count = if (n_bins > 0L) as.integer(min(cnt)) else NA_integer_,
-      min_bin_pct = if (n_bins > 0L && n > 0) min(cnt) / n else NA_real_,
+      min_bin_count = size$min_bin_count,
+      min_bin_pct = size$min_bin_pct,
       n_bins_below_cutoff = as.integer(sum(below)),
       n_empty_cells = as.integer(n_empty),
       monotonic = monotonic,
