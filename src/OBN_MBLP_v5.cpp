@@ -492,11 +492,9 @@ std::vector<double> OBN_MBLP::calculate_quantiles(
   quantiles.push_back(std::numeric_limits<double>::infinity());
   
   // Handle possible duplicates. The quantiles are drawn from sorted distinct
-  // values, so exact comparison is the right test. The former absolute
-  // tolerance (|a - b| > 1e-10) merged genuinely distinct cutpoints of any
-  // feature measured on a small scale -- values in [0, 1e-9] collapsed to a
-  // single bin -- and never matched +/-Inf duplicates by design, only by the
-  // accident that Inf - Inf is NaN.
+  // values, so exact comparison is the right test: an absolute tolerance
+  // would merge genuinely distinct cutpoints of a feature measured on a small
+  // scale (values in [0, 1e-9]).
   std::vector<double> unique_quantiles;
   unique_quantiles.push_back(quantiles[0]);
 
@@ -567,13 +565,9 @@ void OBN_MBLP::optimize_binning() {
   // pair that breaks the monotone trend. It ends when WoE is monotone, or
   // when no merge is possible any more (min_bins reached), or on the cap.
   //
-  // The loop used to stop as soon as the total IV moved by less than
-  // convergence_threshold between passes -- tested *before* monotonicity.
-  // A pass that made no merge (every feature whose pre-bins already met
-  // max_bins) changes IV by exactly 0, so the loop returned on its first
-  // pass with a non-monotone WoE and converged = TRUE, contradicting the
-  // guaranteed monotonicity this method documents. Merges only ever reduce
-  // the bin count, so the loop terminates without an IV test.
+  // There is no IV-convergence test: a pass that makes no merge changes IV
+  // by exactly 0 and would stop the loop with a non-monotone WoE. Merges only
+  // ever reduce the bin count, so the loop terminates without an IV test.
   while (iterations_run < max_iterations) {
     iterations_run++;
 
@@ -604,9 +598,8 @@ void OBN_MBLP::optimize_binning() {
  * Enforce the maximum number of bins
  *
  * Splitting is not implemented, so a pre-binning with fewer bins than
- * min_bins (fewer distinct values than min_bins) is returned as is. The
- * warning this used to raise fired on perfectly valid input -- three distinct
- * values with min_bins = 4 -- and is gone.
+ * min_bins (fewer distinct values than min_bins) is returned as is, without
+ * a warning: it is valid input (e.g. three distinct values, min_bins = 4).
  */
 void OBN_MBLP::enforce_bin_constraints() {
   // Ensure max_bins. find_min_iv_loss_merge() always returns a pair while at
@@ -730,9 +723,7 @@ int OBN_MBLP::determine_monotonicity_direction() {
  * Enforce monotonicity in WoE values
  */
 bool OBN_MBLP::enforce_monotonicity() {
-  // First violation of the chosen direction (tolerance EPSILON). The former
-  // separate check_monotonicity() pass applied the same test, so a sequence
-  // it rejected always had a violation here.
+  // First violation of the chosen direction (tolerance EPSILON).
   size_t violation = 0;
   for (size_t i = 1; i < bin_woe.size() && violation == 0; ++i) {
     if ((monotonic_direction == 1 && bin_woe[i] < bin_woe[i-1] - EPSILON) ||
@@ -818,9 +809,9 @@ int OBN_MBLP::find_min_iv_loss_merge() {
     }
   }
 
-  // When no merge keeps the neighbours in order, fall back to the cheapest
-  // merge overall: returning -1 here left the result with more than max_bins
-  // bins. The monotonicity step that follows repairs any violation.
+  // When no merge keeps the neighbors in order, fall back to the cheapest
+  // merge overall, so the result never has more than max_bins bins. The
+  // monotonicity step that follows repairs any violation.
   return (merge_idx != -1) ? merge_idx : any_merge_idx;
 }
 
@@ -930,11 +921,9 @@ List OBN_MBLP::prepare_output() {
 }
 
 
-// Audit X-11 (B-05, C-09, E-14): honest monotonicity flag. The merge loops
-// that enforce monotonicity stop at min_bins and used to return a WoE that is
-// not monotonic with no signal at all (converged = TRUE, a direction label
-// that only states the intended direction). The final WoE of the regular bins
-// (a missing-value bin labelled "NA" is excluded) is now verified and
+// Monotonicity flag. The merge loops that enforce monotonicity stop at
+// min_bins, so the requested order may not be reached. The final WoE of the
+// regular bins (a missing-value bin labeled "NA" is excluded) is checked and
 // reported as `monotonic`: non-decreasing for dir > 0, non-increasing for
 // dir < 0, either for dir == 0 (tolerance 1e-9). The same order is required
 // of the reference WoE, log((pos + 0.5) / (neg + 0.5)) up to a constant (the

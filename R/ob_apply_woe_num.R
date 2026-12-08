@@ -50,7 +50,7 @@
 #'   \item \code{obresults$woe} and \code{obresults$id} may carry
 #'     \code{length(cutpoints) + 2} entries when the fit has a dedicated
 #'     missing-value bin (e.g. \code{\link{ob_numerical_udt}} on data with
-#'     \code{NA}): that bin is the one labelled \code{"NA"} or
+#'     \code{NA}): that bin is the one labeled \code{"NA"} or
 #'     \code{"Missing"} in \code{obresults$bin} (the last one when no label
 #'     says so), and missing values are scored with it.
 #'   \item With no cut points at all (a single bin) every non-missing value

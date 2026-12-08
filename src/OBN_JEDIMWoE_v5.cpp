@@ -78,16 +78,16 @@ static void sort_doubles(std::vector<double>& v) {
 }
 
 // ----------------------------------------------------------------------
-// Estrutura para armazenar informações de um bin (intervalo) em M classes
+// One bin (interval) with its counts, WoE and IV for each of the M classes
 // ----------------------------------------------------------------------
 struct NumBinMulti {
-  double lower_bound;                // Limite inferior do bin
-  double upper_bound;                // Limite superior do bin
-  int total_count;             // Contagem total de observações no bin
+  double lower_bound;                // Lower bound of the bin
+  double upper_bound;                // Upper bound of the bin
+  int total_count;             // Total number of observations in the bin
 
-  std::vector<int> class_counts;   // Contagem de observações por classe
-  std::vector<double> woes;        // M-WOE por classe
-  std::vector<double> ivs;         // Contribuição de IV por classe
+  std::vector<int> class_counts;   // Number of observations per class
+  std::vector<double> woes;        // M-WoE per class
+  std::vector<double> ivs;         // IV contribution per class
 
   NumBinMulti(double l, double u, size_t n_classes)
     : lower_bound(l), upper_bound(u),
@@ -98,7 +98,7 @@ struct NumBinMulti {
 };
 
 // ----------------------------------------------------------------------
-// Classe principal para Binning Numérico com M-WOE (multinomial)
+// Numerical binning with multinomial WoE (M-WoE)
 //
 // Layout: the feature values are split by class and each class is sorted once.
 // The number of observations of class k in a bin (lower, upper] is then
@@ -107,14 +107,14 @@ struct NumBinMulti {
 // ----------------------------------------------------------------------
 class OBN_JEDIMWoE {
 private:
-  // Valores da feature por classe (ordenados)
+  // Feature values of each class (sorted)
   std::vector<std::vector<double>> class_vals_;
   size_t n_obs_;
 
-  // Número de classes (0,1,2,...,n_classes_-1)
+  // Number of classes (0, 1, 2, ..., n_classes_ - 1)
   size_t n_classes_;
 
-  // Parâmetros
+  // Parameters
   int min_bins_;
   int max_bins_;
   double bin_cutoff_;
@@ -122,19 +122,19 @@ private:
   double convergence_threshold_;
   int max_iterations_;
 
-  // Bins resultantes
+  // Resulting bins
   std::vector<NumBinMulti> bins_;
 
-  // Convergência e iterações
+  // Convergence and iterations
   bool converged_;
   int iterations_run_;
 
-  // Contagem total por classe (para cálculo de M-WOE)
+  // Total count per class (for M-WoE)
   std::vector<int> total_class_counts_;
 
 public:
   // --------------------------------------------------------------------
-  // Construtor
+  // Constructor
   //   class_vals: the feature values of each class 0..K-1 (unsorted; moved in).
   // --------------------------------------------------------------------
   OBN_JEDIMWoE(std::vector<std::vector<double>>&& class_vals,
@@ -176,13 +176,13 @@ public:
   }
 
   // --------------------------------------------------------------------
-  // Método principal de ajuste
+  // Main fitting routine
   // --------------------------------------------------------------------
   void fit() {
-    // 1) Preparar vetor único de valores
+    // 1) Sorted distinct values
     const std::vector<double> unique_vals = distinct_values();
 
-    // 2) Se poucas ou nenhuma variação, trata caso trivial
+    // 2) Trivial case: one or two distinct values
     if(unique_vals.size() <= 1) {
       handle_single_bin();
       converged_ = true;
@@ -196,19 +196,19 @@ public:
       return;
     }
 
-    // 3) Caso geral: criar pre-bins (quantis) + merges
+    // 3) General case: quantile pre-bins, then merges
     initial_prebin(unique_vals);
     assign_bins();
     merge_small_bins();
     compute_mwoe_iv();
 
-    // 4) Loop de otimização
+    // 4) Optimization loop
     double prev_iv = total_iv();
     for(int iter = 0; iter < max_iterations_; iter++) {
-      // Audit D-03 / X-17: monotonic WoE is a requirement for a BINARY
-      // target. With K >= 3 classes the one-vs-rest WoE of a middle class is
-      // typically unimodal in x, and forcing all K curves to be monotone at
-      // once merged bins until one held most of the data. With K = 2 the two
+      // Monotonic WoE is a requirement for a BINARY target. With K >= 3
+      // classes the one-vs-rest WoE of a middle class is typically unimodal in
+      // x, and forcing all K curves to be monotone at once would merge bins
+      // until one held most of the data. With K = 2 the two
       // curves mirror each other, so the constraint is the binary one.
       if(n_classes_ == 2) enforce_monotonicity();
       merge_until_max_bins();
@@ -230,20 +230,20 @@ public:
   }
 
   // --------------------------------------------------------------------
-  // Cria saída no formato Rcpp::List
+  // Build the output Rcpp::List
   // --------------------------------------------------------------------
   Rcpp::List create_output() const {
     const int n_bins = static_cast<int>(bins_.size());
     const int n_cls = static_cast<int>(n_classes_);
     CharacterVector bin_names(n_bins);
-    // woes e ivs em formato (n_bins x n_classes)
+    // woes and ivs as (n_bins x n_classes) matrices
     NumericMatrix woes(n_bins, n_cls);
     NumericMatrix ivs(n_bins, n_cls);
 
     IntegerVector counts(n_bins);
     IntegerMatrix class_counts(n_bins, n_cls);
 
-    NumericVector cutpoints;  // se houver mais de 1 bin, armazenar cutpoints
+    NumericVector cutpoints;  // cutpoints, when there is more than one bin
 
     if(n_bins > 1) {
       cutpoints = NumericVector(n_bins - 1);
@@ -254,20 +254,20 @@ public:
       bin_names[i] = interval_to_string(b.lower_bound, b.upper_bound);
       counts[i]    = b.total_count;
 
-      // Guardar WOE e IV por classe
+      // WoE and IV per class
       for(int k = 0; k < n_cls; k++) {
         const size_t kk = static_cast<size_t>(k);
         woes(i, k) = b.woes[kk];
         ivs(i, k)  = b.ivs[kk];
         class_counts(i, k) = b.class_counts[kk];
       }
-      // Gerar cutpoints (exclui último bin, pois é +Inf)
+      // Cutpoints (the last bin is excluded: its upper bound is +Inf)
       if(i < n_bins - 1) {
         cutpoints[i] = b.upper_bound;
       }
     }
 
-    // IDs sequenciais
+    // Sequential IDs
     NumericVector ids(n_bins);
     for(int i = 0; i < n_bins; i++) {
       ids[i] = static_cast<double>(i + 1);
@@ -288,7 +288,7 @@ public:
   }
 
 private:
-  // Valores distintos ordenados: fusão (merge) dos vetores ordenados por classe.
+  // Sorted distinct values: merge of the per-class sorted vectors.
   std::vector<double> distinct_values() const {
     std::vector<double> u;
     std::vector<size_t> pos(n_classes_, 0);
@@ -313,7 +313,7 @@ private:
     return u;
   }
 
-  // Contagens de um bin a partir do intervalo (lower, upper].
+  // Counts of a bin from its interval (lower, upper].
   void count_interval(NumBinMulti& b) const {
     const bool lo_inf = std::isinf(b.lower_bound) && b.lower_bound < 0;
     const bool hi_inf = std::isinf(b.upper_bound) && b.upper_bound > 0;
@@ -328,7 +328,7 @@ private:
   }
 
   // --------------------------------------------------------------------
-  // Cria um único bin se todos os valores são idênticos
+  // One bin when every value is identical
   // --------------------------------------------------------------------
   void handle_single_bin() {
     bins_.clear();
@@ -340,7 +340,7 @@ private:
   }
 
   // --------------------------------------------------------------------
-  // Cria dois bins se só existem 2 valores distintos
+  // Two bins when there are exactly 2 distinct values
   // --------------------------------------------------------------------
   void handle_two_bins(const std::vector<double>& unique_vals) {
     bins_.clear();
@@ -353,13 +353,13 @@ private:
   }
 
   // --------------------------------------------------------------------
-  // Pré-binning usando quantis dos valores distintos.
+  // Pre-binning by quantiles of the distinct values.
   //
   // With at least min_bins_ distinct values the positions below are all
   // different and give exactly n_pre bins. With fewer, they collide and the
   // edges reduce to every distinct value but the largest: one bin per distinct
-  // value, the finest binning the data allow. (Halving intervals further, as
-  // this routine used to do, could only create bins with no observation.)
+  // value, the finest binning the data allow. (Halving intervals further
+  // could only create bins with no observation.)
   // --------------------------------------------------------------------
   void initial_prebin(const std::vector<double>& unique_vals) {
     bins_.clear();
@@ -367,37 +367,37 @@ private:
     int n_pre = std::min(max_n_prebins_, n_unique);
     n_pre = std::max(n_pre, min_bins_);
 
-    // Edges iniciais
+    // Initial edges
     std::vector<double> edges;
     edges.push_back(-std::numeric_limits<double>::infinity());
 
-    // Gera pontos de corte baseado em quantil
+    // Quantile-based cut points
     for(int i = 1; i < n_pre; i++) {
       double p = (double)i / n_pre;
       int idx  = (int)std::floor(p * (n_unique - 1));
       double edge = unique_vals[static_cast<size_t>(idx)];
-      // Evitar duplicação de edges
+      // Skip duplicate edges
       if(edge > edges.back()) {
         edges.push_back(edge);
       }
     }
     edges.push_back(std::numeric_limits<double>::infinity());
 
-    // Constrói bins
+    // Build the bins
     for(size_t i = 0; i + 1 < edges.size(); i++) {
       bins_.emplace_back(edges[i], edges[i+1], n_classes_);
     }
   }
 
   // --------------------------------------------------------------------
-  // Atribuir contagens a cada bin
+  // Assign counts to each bin
   // --------------------------------------------------------------------
   void assign_bins() {
     for (auto& b : bins_) count_interval(b);
   }
 
   // --------------------------------------------------------------------
-  // Mesclar bins de baixa frequência (bin_cutoff)
+  // Merge low-frequency bins (bin_cutoff)
   // --------------------------------------------------------------------
   void merge_small_bins() {
     bool merged = true;
@@ -413,7 +413,7 @@ private:
           } else if(i == bins_.size() - 1) {
             merge_two_bins(bins_.size() - 2, bins_.size() - 1);
           } else {
-            // Merge com o vizinho de menor contagem
+            // Merge with the neighbor holding fewer observations
             if(bins_[i-1].total_count <= bins_[i+1].total_count) {
               merge_two_bins(i-1, i);
             } else {
@@ -429,7 +429,7 @@ private:
   }
 
   // --------------------------------------------------------------------
-  // Cálculo de M-WOE e IV
+  // M-WoE and IV
   //
   //   class_rate_k  = bin.class_counts[k] / total_class_counts[k]
   //   others_rate_k = (bin.total - bin.class_counts[k]) / (N - total_class_counts[k])
@@ -468,7 +468,7 @@ private:
   }
 
   // --------------------------------------------------------------------
-  // Soma total do IV (across all classes e bins)
+  // Total IV over all classes and bins
   // --------------------------------------------------------------------
   double total_iv() const {
     double sum_iv = 0.0;
@@ -481,7 +481,7 @@ private:
   }
 
   // --------------------------------------------------------------------
-  // Força monotonicidade para cada classe
+  // Enforce monotonicity for each class
   // --------------------------------------------------------------------
   void enforce_monotonicity() {
     bool changed = true;
@@ -494,21 +494,21 @@ private:
         for(size_t i = 1; i < bins_.size(); i++) {
           if((increasing && (bins_[i].woes[k] < bins_[i-1].woes[k])) ||
              (!increasing && (bins_[i].woes[k] > bins_[i-1].woes[k]))) {
-            // viola monotonicidade => mescla
+            // monotonicity violated => merge
             merge_two_bins(i-1, i);
             compute_mwoe_iv();
             changed = true;
             break;
           }
         }
-        if(changed) break; // recomeçar do k=0 após a mescla
+        if(changed) break; // restart from k = 0 after a merge
       }
       local_iterations++;
     }
   }
 
   // --------------------------------------------------------------------
-  // Descobre se a classe k parece ter WOE crescente ou decrescente
+  // Whether class k looks like an increasing or decreasing WoE
   // --------------------------------------------------------------------
   bool guess_trend_for_class(size_t k) const {
     int inc = 0, dec = 0;
@@ -523,7 +523,7 @@ private:
   }
 
   // --------------------------------------------------------------------
-  // Respeitar max_bins: se houver bins demais, mesclar gradualmente
+  // Honor max_bins: merge step by step while there are too many bins
   // --------------------------------------------------------------------
   void merge_until_max_bins() {
     while((int)bins_.size() > max_bins_ && iterations_run_ < max_iterations_) {
@@ -537,10 +537,9 @@ private:
 
   // --------------------------------------------------------------------
   // Left index of the adjacent pair whose merge loses the least IV, summed
-  // over the K one-vs-rest problems (audit D-02 / X-08). The pair used to be
-  // the one with the smallest SUM of IV, which never merges two neighbours
-  // with the same extreme WoE (nothing to lose) and swallows informative
-  // bins. The loss is the change of the REPORTED total IV (compute_mwoe_iv()
+  // over the K one-vs-rest problems, so two neighbors with the same extreme
+  // WoE (nothing to lose) merge before informative bins. The loss is the
+  // change of the REPORTED total IV (compute_mwoe_iv()
   // is unsmoothed, so only the merged pair changes). Ties keep the leftmost
   // pair.
   // --------------------------------------------------------------------
@@ -576,7 +575,7 @@ private:
   }
 
   // --------------------------------------------------------------------
-  // Mescla efetivamente dois bins i e j
+  // Merge bins i and j
   // --------------------------------------------------------------------
   void merge_two_bins(size_t i, size_t j) {
     if(i > j) std::swap(i, j);
@@ -591,7 +590,7 @@ private:
   }
 
   // --------------------------------------------------------------------
-  // Gera string do tipo (lower; upper]
+  // Label of the form (lower; upper]
   // --------------------------------------------------------------------
   std::string interval_to_string(double l, double u) const {
     std::ostringstream oss;
@@ -611,7 +610,7 @@ private:
 };
 
 // ----------------------------------------------------------------------
-// Função de interface Rcpp
+// Rcpp interface function
 // ----------------------------------------------------------------------
 
 // [[Rcpp::export]]

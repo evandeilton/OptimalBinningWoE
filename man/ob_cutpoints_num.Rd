@@ -62,14 +62,10 @@ expects as \code{obresults} (which needs top-level \code{cutpoints},
 \code{woe} and \code{id}), because \code{woebin} also carries \code{count}/
 \code{iv} columns. To round-trip, reassemble it:
 \code{list(cutpoints = result$cutpoints, woe = result$woebin$woe, id =
-result$id, bin = result$woebin$bin)}. Before 1.13.1, \code{result} carried
-no \code{id} or top-level \code{cutpoints} at all (so a round trip through
-\code{\link{ob_apply_woe_num}} was not even possible without reconstructing
-them by hand), and the bin boundaries were left-closed \eqn{[a, b)}, the
-opposite of \code{\link{ob_apply_woe_num}}'s \code{include_upper_bound =
-TRUE} default -- a value that landed exactly on a cutpoint got a different,
-often sign-flipped, WoE depending on whether it went through the fit or the
-apply side.
+result$id, bin = result$woebin$bin)}. Bins are right-closed \eqn{(a, b]}, as
+with \code{\link{ob_apply_woe_num}}'s \code{include_upper_bound = TRUE}
+default, so a value exactly on a cutpoint gets the same WoE on the fit and
+the apply side.
 }
 \note{
 \itemize{
@@ -81,8 +77,7 @@ apply side.
         are an error.
   \item Missing values (\code{NA}/\code{NaN}) in \code{feature} are not
         binned: they are left out of the bin counts and get a \code{NA}
-        WoE in \code{woefeature}, as in \code{\link{ob_apply_woe_num}}
-        (they used to be counted in the first bin).
+        WoE in \code{woefeature}, as in \code{\link{ob_apply_woe_num}}.
   \item Interval notation uses "(" for exclusive and "]" for inclusive
         bounds -- a value exactly equal to a cutpoint falls in the bin that
         \emph{ends} at that cutpoint.

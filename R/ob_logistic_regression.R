@@ -114,7 +114,7 @@
   }
 
   # The C++ side maps the storage directly: it needs doubles (an integer or
-  # logical matrix used to fail with "Wrong R type for mapped matrix"), and a
+  # logical matrix fails with "Wrong R type for mapped matrix"), and a
   # missing value would silently turn every estimate into NaN.
   if (inherits(X_r, "dgCMatrix")) {
     if (anyNA(X_r@x)) stop("X_r must not contain missing values.")

@@ -94,13 +94,12 @@
 #'     \deqn{P_0 = (1 - r_0)^{n} \le 0.01}
 #'     (\eqn{r_0^{n}} for a bin without non-events), roughly
 #'     \eqn{n r_0 \ge 4.6}. Otherwise the least supported pure bin is merged with
-#'     the neighbour whose merge keeps the largest total IV, and the test is
+#'     the neighbor whose merge keeps the largest total IV, and the test is
 #'     repeated.
 #' }
 #' With rare events (a handful of training events) this keeps blocks that are
 #' empty of events only by chance from staying as separate bins; a perfect
-#' separator (\eqn{n r_0} large) is unaffected. Versions up to 1.14.1 had no such
-#' rule.
+#' separator (\eqn{n r_0} large) is unaffected.
 #'
 #' \strong{Phase 3: Initial WoE/IV Calculation}
 #'
@@ -125,10 +124,10 @@
 #'
 #' where the total is computed exactly as reported (\code{laplace_smoothing} per
 #' bin, all \eqn{k-1} bins renormalized), i.e. a greedy step on the reported
-#' objective. (Versions up to 1.14.1 merged the pair with the smallest
-#' \emph{sum} \eqn{\text{IV}_i + \text{IV}_{i+1}}, which never merges two neighbours
-#' with the same extreme WoE.) The same IV change chooses the neighbour of a rare
-#' bin in Phase 2.
+#' objective. The pair is not chosen by the smallest \emph{sum}
+#' \eqn{\text{IV}_i + \text{IV}_{i+1}}, which never merges two neighbors with the
+#' same extreme WoE. The same IV change chooses the neighbor of a rare bin in
+#' Phase 2.
 #'
 #' \strong{Theoretical Foundations}
 #'
@@ -158,15 +157,18 @@
 #'   \strong{Method} \tab \strong{Pre-binning} \tab \strong{Direction} \tab \strong{Merge (max_bins)} \tab \strong{Target Type} \cr
 #'   OSLP \tab Quantile (unique vals) \tab Majority vote \tab Min IV loss \tab double \cr
 #'   MRBLP \tab Equal-frequency \tab Majority vote \tab Min IV loss \tab int \cr
-#'   MOB \tab Equal-frequency \tab First two bins \tab Min IV loss \tab int \cr
+#'   MOB \tab Equal-frequency \tab Majority vote \tab Min IV loss \tab int \cr
 #'   MBLP \tab Quantile (data) \tab Correlation \tab Min IV loss \tab int \cr
 #' }
 #'
 #' \strong{When to Use OSLP}
 #'
 #' \itemize{
-#'   \item \strong{Use OSLP}: Never. Use MBLP or MOB instead for better pre-binning
-#'     and merge strategies.
+#'   \item \strong{OSLP}: greedy merging of quantile pre-bins (majority-vote
+#'     monotonicity, merges that keep the largest total IV), with results close to
+#'     MRBLP. Not recommended when a globally optimal partition is required (each
+#'     merge is chosen myopically) or when a linear-programming solution is
+#'     expected from the name: no LP is solved.
 #'   \item \strong{Use MBLP}: For robust direction detection via correlation.
 #'   \item \strong{Use MDLP}: For information-theoretic stopping criteria.
 #'   \item \strong{Use True LP}: For small datasets (N < 1000) where global optimality

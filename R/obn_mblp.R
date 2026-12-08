@@ -38,10 +38,10 @@
 #'     \item \code{-1}: Force decreasing monotonicity (WoE decreases with feature value).
 #'   }
 #' @param convergence_threshold Convergence threshold for iterative optimization
-#'   (default: 1e-6). Validated for compatibility but no longer used as a stopping
-#'   rule: stopping on a small change in total IV ended the loop before
-#'   monotonicity was enforced. The loop now stops when WoE is monotone or when
-#'   no merge is possible without going below \code{min_bins}.
+#'   (default: 1e-6). Validated but not used as a stopping rule: stopping on a
+#'   small change in total IV would end the loop before monotonicity is enforced.
+#'   The loop stops when WoE is monotone or when no merge is possible without
+#'   going below \code{min_bins}.
 #' @param max_iterations Maximum number of iterations for the optimization loop
 #'   (default: 1000). Prevents infinite loops in pathological cases.
 #'
@@ -63,7 +63,7 @@
 #'     (in the reported direction when one is fixed), checked on the reported WoE and on
 #'     the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}. When
 #'     monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}),
-#'     a warning is raised. Up to version 1.14.1 nothing signalled it.}
+#'     a warning is raised.}
 #'   \item{iterations}{Integer count of iterations performed during optimization.}
 #'   \item{total_iv}{Numeric scalar representing the total Information Value
 #'     (sum of all bin IVs).}

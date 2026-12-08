@@ -39,7 +39,7 @@ Turns a fitted \code{\link{obwoe_scorecard}} into a multi-sheet
 validation team asks for, and the SQL a deployment engineer runs.
 }
 \details{
-The workbook has one sheet per stage, in the order a reviewer reads them:
+The workbook has one sheet per stage, in the order a model validator reads them:
 
 \tabular{ll}{
   \code{01_Model_Summary} \tab provenance, the funnel, headline metrics \cr

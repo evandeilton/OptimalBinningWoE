@@ -108,8 +108,6 @@ private:
   // computed analytically in apply_mdl_merging()/enforce_max_bins():
   //   MDL(k) = log2(k - 1) + sum_i n_i * H(S_i)
   // (model cost plus the bits needed to encode the classes given the bins).
-  // The former full-cost helper was dead code -- its only call site discarded
-  // the result -- and it carried the opposite sign on the data term.
 
   /**
    * @brief Merge two adjacent bins
@@ -189,9 +187,8 @@ private:
    * @brief Check if bins have monotonic WoE values
    *
    * Auto-detects trend direction via Welford slope and then verifies
-   * monotonicity in that direction. Fixes the earlier bug where only
-   * ascending direction was checked, causing unnecessary merges when the
-   * true relationship is negative.
+   * monotonicity in that direction, so a negative relationship does not
+   * trigger unnecessary merges.
    *
    * @return bool True if WoE values are monotonic in the detected direction
    */
@@ -210,7 +207,7 @@ private:
    * @brief Enforce monotonicity by merging bins
    *
    * Detects the dominant trend direction first (ascending or descending) and
-   * then merges bins that violate it. Previously only ascending was enforced.
+   * then merges bins that violate it.
    */
   void enforce_monotonicity() {
     if (bins.size() <= 1) return;
@@ -357,9 +354,8 @@ private:
     }
 
     // Only report non-convergence when the cap actually left work undone: a
-    // rare bin that could still be merged. The old test fired whenever the
-    // shared iteration counter was already exhausted on entry, even with no
-    // rare bin at all.
+    // rare bin that could still be merged, not merely an iteration counter
+    // already exhausted on entry.
     if (iterations_run >= max_iterations && bins.size() > (size_t)min_bins) {
       bool rare_left = false;
       for (const auto& b : bins) {
@@ -407,14 +403,9 @@ public:
     // Input validation
     validate_inputs();
 
-    // The constructor used to build a std::set of every feature value here to
-    // "adjust min_bins/max_bins to the number of unique values". The
-    // parameters shadowed the members, so the adjustment only ever touched
-    // the local copies and had no effect, while the set cost O(n log n) with
-    // a node allocation per value (most of the run time at n = 10^6) and
-    // ordered NaN with operator<, which is undefined behaviour. Neither
-    // adjustment is needed: pre-binning never yields more bins than distinct
-    // values, and the merge loops already stop at min_bins.
+    // min_bins/max_bins are not adjusted to the number of unique values:
+    // pre-binning never yields more bins than distinct values, and the merge
+    // loops already stop at min_bins.
   }
 
   /**
@@ -460,8 +451,8 @@ public:
     }
 
     // NaN/NA feature values are excluded silently and +/-Inf are ordinary
-    // extreme values (package-wide numerical NA contract). The former
-    // "N NaN and M Inf values found" warning fired on valid input.
+    // extreme values (package-wide numerical NA contract), so neither is
+    // warned about.
   }
 
   /**
@@ -483,9 +474,8 @@ public:
     // Sort data for binning
     std::vector<std::pair<double, int>> sorted_data = prepare_sorted_data();
 
-    // Every feature value was NaN: there is nothing to bin. (This used to
-    // fall through to calculate_woe_iv() on an empty bin vector and fail
-    // with the misleading "All target values are the same".)
+    // Every feature value was NaN: there is nothing to bin, so stop with a
+    // message that says so.
     if (sorted_data.empty()) {
       Rcpp::stop("All feature values are NA/NaN; nothing to bin.");
     }
@@ -520,9 +510,8 @@ public:
       calculate_woe_iv();
     }
 
-    // (The former validate_bins() pass re-checked ordering, contiguity and
-    // the +/-Inf ends, all guaranteed by construction; the output contract is
-    // exercised by the test suite instead.)
+    // Ordering, contiguity and the +/-Inf ends hold by construction; the
+    // output contract is exercised by the test suite.
   }
 
   /**
@@ -701,7 +690,7 @@ public:
       // reported cutpoints by any interval convention.
       //
       // A pre-bin may not close on -Inf either: its upper bound would become
-      // a cutpoint of -Inf, labelled "(-Inf;-inf]". Such a bin absorbs the
+      // a cutpoint of -Inf, labeled "(-Inf;-inf]". Such a bin absorbs the
       // following run of values instead.
       while (end < sorted_data.size() &&
              (sorted_data[end].first == sorted_data[end - 1].first ||
@@ -750,7 +739,7 @@ public:
    *
    * Iteratively merges bins to minimize MDL cost.  Each candidate merge is
    * evaluated by computing the MDL delta analytically — no full-vector copy
-   * is needed, reducing complexity from O(k² × k) to O(k²) per outer step.
+   * is needed, reducing complexity from O(k^3) to O(k^2) per outer step.
    */
   void apply_mdl_merging() {
     // True once the loop stops for an algorithmic reason (MDL optimum, bin
@@ -803,9 +792,8 @@ public:
       iterations_run++;
     }
 
-    // Warn only when the cap really cut the phase short. The old test fired
-    // whenever the counter had reached the cap, including after the loop had
-    // already stopped at min_bins or at the MDL optimum.
+    // Warn only when the cap really cut the phase short, not when the loop
+    // stopped at min_bins or at the MDL optimum.
     if (!finished && bins.size() > (size_t)min_bins &&
         iterations_run >= max_iterations) {
       converged = false;
@@ -818,9 +806,9 @@ public:
    *
    * apply_mdl_merging() stops as soon as no candidate merge reduces the MDL
    * cost, and that `break` fires before the bins.size() <= max_bins test, so
-   * the loop could leave far more bins than the caller asked for (18 against
+   * the loop can leave far more bins than the caller asked for (18 against
    * max_bins = 5 on a plain continuous feature). max_bins is a documented
-   * user-facing parameter and has to be honoured, so once MDLP's own stopping
+   * user-facing parameter and has to be honored, so once MDLP's own stopping
    * rule is done we keep merging by the algorithm's own criterion -- the pair
    * with the smallest MDL delta, i.e. the least-cost merge -- until the cap is
    * met. Beyond the MDL optimum every remaining delta is positive; we take the

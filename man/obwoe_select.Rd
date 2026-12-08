@@ -34,7 +34,7 @@ unsupported rather than silently mis-scored.}
 \describe{
   \item{\code{"summary"}}{One row per feature with its headline metrics
     and the selection verdict (default).}
-  \item{\code{"full"}}{One row per feature \emph{and} optimised bin,
+  \item{\code{"full"}}{One row per feature \emph{and} optimized bin,
     carrying the complete gains table of every variable alongside the
     feature-level verdict.}
 }}
@@ -132,7 +132,7 @@ A tibble (class \code{"tbl_df"}, which inherits from
     \code{feature} \tab Variable name \cr
     \code{type} \tab \code{"numerical"} or \code{"categorical"} \cr
     \code{algorithm} \tab Binning algorithm used \cr
-    \code{n_bins} \tab Number of optimised bins \cr
+    \code{n_bins} \tab Number of optimized bins \cr
     \code{n_obs}, \code{n_pos}, \code{n_neg} \tab Population and class counts \cr
     \code{event_rate} \tab Overall event rate \cr
     \code{total_iv} \tab Total Information Value, as fitted (in-sample) \cr
@@ -158,7 +158,7 @@ A tibble (class \code{"tbl_df"}, which inherits from
     \code{n_violations} \tab Adjacent pairs breaking the dominant trend \cr
     \code{spearman} \tab Rank correlation between bin order and event rate \cr
     \code{woe_monotonic} \tab Ordering of the WoE actually applied \cr
-    \code{converged}, \code{iterations} \tab Optimiser diagnostics \cr
+    \code{converged}, \code{iterations} \tab Optimizer diagnostics \cr
     \code{error}, \code{error_msg} \tab Binning failure flag and message \cr
     \code{quality} \tab Excellence tier (see Details) \cr
     \code{selected} \tab \strong{Selection flag} \cr
@@ -382,7 +382,7 @@ model <- obwoe(df, target = "target", max_bins = 6)
 sel <- obwoe_select(model)
 sel[, c("feature", "total_iv", "iv_class", "ks", "monotonic", "selected", "reason")]
 
-# Full gains detail for every optimised bin
+# Full gains detail for every optimized bin
 det <- obwoe_select(model, detail = "full")
 head(det[, c("feature", "bin", "count", "pos_rate", "woe", "iv", "selected")])
 

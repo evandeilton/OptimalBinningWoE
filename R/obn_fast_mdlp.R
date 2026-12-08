@@ -80,8 +80,7 @@
 #'           target is not used to place them: they are splits the MDL test
 #'           rejected). This completion is used only if, against the
 #'           completion that ignores the target altogether (all splits
-#'           spread evenly over the distinct values, as up to version
-#'           1.14.1), it shortens the class-label code length
+#'           spread evenly over the distinct values), it shortens the class-label code length
 #'           \eqn{N \cdot H(Y \mid \mathrm{bins})} by more than
 #'           \eqn{\log_2(N - 1)} bits per kept MDL split, the cost of
 #'           transmitting a cut position in the Fayyad-Irani two-part code;

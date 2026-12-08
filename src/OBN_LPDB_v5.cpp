@@ -60,14 +60,13 @@ static inline double compute_correlation(const std::vector<double> &x, const std
 
   // Handle division by zero. A constant WoE or centroid vector is an
   // ordinary outcome (for example every bin with the same event rate), not
-  // something to warn the user about: the old warning fired on valid input.
+  // something to warn the user about.
   //
   // x holds bin centroids, in the units of the feature, so it is only
-  // degenerate when exactly constant. The former absolute cut-off
-  // (sum of squares < 1e-10) declared every feature measured on a small
-  // scale -- values around 1e-6 or below -- degenerate, returned 0 and so
-  // always chose an increasing trend. y holds WoE values, which are
-  // dimensionless, so the absolute tolerance is kept there.
+  // degenerate when exactly constant: an absolute cut-off would declare every
+  // feature measured on a small scale (values around 1e-6 or below)
+  // degenerate. y holds WoE values, which are dimensionless, so an absolute
+  // tolerance is used there.
   if (!(denom_x > 0.0) || denom_y < 1e-10) {
     return 0.0;
   }
@@ -77,8 +76,8 @@ static inline double compute_correlation(const std::vector<double> &x, const std
 
 /**
  * Midpoint of two finite values without overflow. (a + b) / 2 halves the
- * rounded sum exactly, so it is kept whenever finite (bit-identical to the
- * former expression); a/2 + b/2 is used only when a + b overflows.
+ * rounded sum exactly, so it is kept whenever finite; a/2 + b/2 is used only
+ * when a + b overflows.
  */
 static inline double lpdb_midpoint(double a, double b) {
   double m = (a + b) / 2.0;
@@ -401,10 +400,9 @@ Rcpp::List OBN_LPDB::fit(Rcpp::NumericVector feature, Rcpp::IntegerVector target
   // Finite values, sorted once; the distinct values come from the same pass.
   //
   // +/-Inf observations are kept -- they are counted in the first/last bin --
-  // but never shape the bins. They used to enter the unique values and the
-  // density estimate: a midpoint with an infinite value is itself infinite
-  // (or NaN for -Inf and +Inf), which produced +/-Inf cutpoints, and a single
-  // Inf made the mean, the bandwidth and every centroid non-finite.
+  // but never shape the bins: a midpoint with an infinite value is itself
+  // infinite (or NaN for -Inf and +Inf), and a single Inf would make the
+  // mean, the bandwidth and every centroid non-finite.
   std::vector<double> sorted_finite;
   sorted_finite.reserve(feature_vec.size());
   for (double v : feature_vec) {
@@ -814,7 +812,7 @@ std::vector<NumericalBin> OBN_LPDB::polynomial_density_prebinning(
     const std::vector<double> &sorted_finite) {
 
   // sorted_finite: the finite feature values, ascending (sorted once by
-  // fit(); this function used to copy and sort the whole feature again).
+  // fit()).
   const std::vector<double> &sorted_feature = sorted_finite;
 
   // Estimate bandwidth for density estimation
@@ -840,17 +838,16 @@ std::vector<NumericalBin> OBN_LPDB::polynomial_density_prebinning(
   // Estimate the density on a grid rather than at every observation.
   //
   // find_density_critical_points() differentiates the density twice by finite
-  // differences between neighbouring points. Evaluated at the sample points
+  // differences between neighboring points. Evaluated at the sample points
   // that is fine but costs O(n^2); evaluated on a grid and then interpolated
   // back it becomes piecewise linear, the differences vanish inside each
-  // segment, and the extrema and inflection points it looks for disappear --
-  // which collapsed this algorithm to two bins when it was tried that way.
+  // segment, and the extrema and inflection points it looks for disappear.
   // Feeding the grid straight in keeps the curve properly sampled, and the
   // critical points it returns are x values, which is all the caller needs.
   //
   // Values near +/-DBL_MAX overflow the moments or the range; the grid
   // estimator would then divide by an infinite spacing and cast NaN to an
-  // index (undefined behaviour). No density is usable then, and the
+  // index (undefined behavior). No density is usable then, and the
   // quantile fallback below takes over.
   KdeGrid kde;
   const double span = sorted_feature.back() - sorted_feature.front();
@@ -999,8 +996,7 @@ std::vector<NumericalBin> OBN_LPDB::polynomial_density_prebinning(
  * The bins are contiguous and right-closed, (lower, upper], with +Inf as the
  * last upper bound, so the bin of a value is the first one whose upper bound
  * is >= value; -Inf lands in the first bin and +Inf in the last. Callers never
- * pass NaN (it is removed in fit()). The former version handled NaN, both
- * ends and a linear-search fallback separately, none of which could trigger.
+ * pass NaN (it is removed in fit()).
  */
 size_t OBN_LPDB::find_bin_index(
     double value,
@@ -1140,11 +1136,8 @@ double OBN_LPDB::calculate_iv(
     int total_neg,
     int num_bins) const {
 
-  // Audit E-06 / C-14 / B-09 (theme T3): the IV used the RAW shares
-  // pos/total_pos - neg/total_neg times the SMOOTHED WoE, so a bin could get a
-  // negative IV (e.g. a bin without events whose smoothed WoE is positive).
-  // The same smoothed shares now enter WoE and IV, IV = (p - q) * ln(p / q) >=
-  // 0; the WoE estimator is unchanged.
+  // The same smoothed shares enter WoE and IV, so IV = (p - q) * ln(p / q) >= 0
+  // for every bin, including a bin without events.
   // Same shares, smoothing and floor as calculate_woe() with the same K.
   double dist_pos = (static_cast<double>(pos) + ALPHA) /
     (static_cast<double>(total_pos) + num_bins * ALPHA);
@@ -1285,9 +1278,9 @@ void OBN_LPDB::optimize_bins(
   // Step 2: Ensure max_bins constraint.
   //
   // max_bins is a hard post-condition: every pass removes one bin, so the
-  // loop is finite without the iteration cap it used to share with the rare
-  // merge above, which returned more than max_bins bins when the cap was
-  // small. Passes beyond the cap still count, so `converged` reports them.
+  // loop is finite without the iteration cap of the rare merge above, and a
+  // small cap never leaves more than max_bins bins. Passes beyond the cap
+  // still count, so `converged` reports them.
   while (bins.size() > static_cast<size_t>(max_bins)) {
     // Find pair of adjacent bins with smallest IV loss when merged
     double min_iv_loss = std::numeric_limits<double>::max();
@@ -1406,11 +1399,9 @@ std::string OBN_LPDB::format_bin_interval(
 }
 
 
-// Audit X-11 (B-05, C-09, E-14): honest monotonicity flag. The merge loops
-// that enforce monotonicity stop at min_bins and used to return a WoE that is
-// not monotonic with no signal at all (converged = TRUE, a direction label
-// that only states the intended direction). The final WoE of the regular bins
-// (a missing-value bin labelled "NA" is excluded) is now verified and
+// Monotonicity flag. The merge loops that enforce monotonicity stop at
+// min_bins, so the requested order may not be reached. The final WoE of the
+// regular bins (a missing-value bin labeled "NA" is excluded) is checked and
 // reported as `monotonic`: non-decreasing for dir > 0, non-increasing for
 // dir < 0, either for dir == 0 (tolerance 1e-9). The same order is required
 // of the reference WoE, log((pos + 0.5) / (neg + 0.5)) up to a constant (the

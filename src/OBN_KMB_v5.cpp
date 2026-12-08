@@ -102,11 +102,8 @@ private:
       return 0.0;
     }
 
-    // Audit E-06 / C-14 / B-09 (theme T3): the IV used the RAW shares
-    // pos/total_pos - neg/total_neg times the SMOOTHED WoE, so a bin could get a
-    // negative IV (e.g. a bin without events whose smoothed WoE is positive).
-    // The same smoothed shares now enter WoE and IV, IV = (p - q) * ln(p / q) >=
-    // 0; the WoE estimator is unchanged.
+    // The same smoothed shares enter WoE and IV, so IV = (p - q) * ln(p / q) >= 0
+    // for every bin, including a bin without events.
     const double alpha = 0.5;  // as in calculateWOE()
     const double num_bins = static_cast<double>(bins.size());
     const double pos_dist = (static_cast<double>(pos) + alpha) /
@@ -290,8 +287,8 @@ private:
     // K-means inspired approach: equally spaced centroids over [min, max].
     //
     // With three or more distinct values the range is positive, whatever its
-    // magnitude (the previous absolute test `range < 1e-10` collapsed any
-    // feature measured on a small scale into a single bin). The range, or its
+    // magnitude, so no absolute test such as `range < 1e-10` is applied (it
+    // would collapse a small-scale feature into one bin). The range, or its
     // product with (i + 0.5), can overflow to +Inf for extreme values such as
     // -1e308 and 1e308; the spacing is then computed from the halves.
     const double range = max_val - min_val;
@@ -376,10 +373,8 @@ private:
 
   /**
    * Set each bin's centroid to the mean of its finite feature values, as the
-   * documentation of the `centroids` output states. (It used to report the
-   * evenly spaced initial centroid, count-weighted through the merges, which
-   * is not the mean of anything in the data.) A bin holding no finite value
-   * keeps that initial centroid.
+   * documentation of the `centroids` output states. A bin holding no finite
+   * value keeps its evenly spaced initial centroid.
    */
   void computeCentroids() {
     const std::vector<double> uppers = binUppers();
@@ -461,8 +456,8 @@ private:
    * features spanning only a few ulps, intervals whose bounds coincide) can be
    * empty. mergeLowFrequencyBins() absorbs them only while more than min_bins
    * bins remain; one left over is not a bin of the data -- it has no event
-   * rate, its WoE is an artefact of the smoothing and its bounds are
-   * arbitrary. Each is merged into its lower neighbour (the first bin into the
+   * rate, its WoE is an artifact of the smoothing and its bounds are
+   * arbitrary. Each is merged into its lower neighbor (the first bin into the
    * next one). If that leaves fewer than min_bins bins, the most populous bin
    * whose values are not all equal is bisected at the midpoint of its value
    * range -- the equal-width rule applied locally, which always leaves both
@@ -555,10 +550,9 @@ private:
   /**
    * Enforce monotonicity in WoE values by merging violating bins.
    *
-   * Audit C-08: the direction used to be taken from the first two bins
-   * alone, which picks the wrong one in ~16% of runs under a weak trend and
-   * then merges in cascade down to min_bins. Both directions are now run on
-   * the same bins (as OBN_BB does) and the result kept is the one that
+   * Both directions are run on the same bins (as OBN_BB does), rather than
+   * taking the direction from the first two bins, which can pick the wrong
+   * one under a weak trend. The result kept is the one that
    * reaches a monotone WoE, or, when both or neither do, the one with the
    * larger total IV (ties: increasing).
    */
@@ -685,8 +679,7 @@ private:
 
     // If too few bins, split largest bins until min_bins reached
     while (static_cast<int>(bins.size()) < min_bins && iterations < max_iterations) {
-      // For now, we'll just error out since splitting is complex
-      // In a more advanced implementation, we could add bin splitting
+      // Bins are not split here: warn and stop.
       Rcpp::warning("Could not achieve minimum number of bins. Consider reducing min_bins parameter.");
       break;
     }
@@ -899,11 +892,9 @@ public:
 };
 
 
-// Audit X-11 (B-05, C-09, E-14): honest monotonicity flag. The merge loops
-// that enforce monotonicity stop at min_bins and used to return a WoE that is
-// not monotonic with no signal at all (converged = TRUE, a direction label
-// that only states the intended direction). The final WoE of the regular bins
-// (a missing-value bin labelled "NA" is excluded) is now verified and
+// Monotonicity flag. The merge loops that enforce monotonicity stop at
+// min_bins, so the requested order may not be reached. The final WoE of the
+// regular bins (a missing-value bin labeled "NA" is excluded) is checked and
 // reported as `monotonic`: non-decreasing for dir > 0, non-increasing for
 // dir < 0, either for dir == 0 (tolerance 1e-9). The same order is required
 // of the reference WoE, log((pos + 0.5) / (neg + 0.5)) up to a constant (the

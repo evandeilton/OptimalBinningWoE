@@ -73,13 +73,9 @@ test_that("the pipeline runs and its funnel is consistent", {
 })
 
 
-test_that("[B1/C-01] the gains table KS reconciles with the rank-based KS", {
-  # .ob_score_gains() used to do as.character(band) on the ordered factor
-  # cut() produced, which stripped the level order. .build_gains_table()
-  # then fell back to lexicographic order(df$bin) for sort_by = "bin", and
-  # because '[' (ASCII 91) sorts after '(' (ASCII 40), the lowest-score bin
-  # "[-Inf,x]" landed on the LAST row instead of the first, corrupting the
-  # cumulative KS curve.
+test_that("the gains table KS reconciles with the rank-based KS", {
+  # Score bands keep the level order of cut(): the lowest-score band
+  # "[-Inf,x]" is the first row, so the cumulative KS curve is in score order.
   skip_if_no_german()
   df <- german_credit()
 
@@ -90,8 +86,8 @@ test_that("[B1/C-01] the gains table KS reconciles with the rank-based KS", {
 
   # The banded KS evaluates the ECDF gap only at band boundaries, a subset of
   # the thresholds the rank KS takes the supremum over, so it is a lower bound;
-  # with ten bands it sits within a few points of it. The ordering bug this
-  # guards against produced a gap many times larger.
+  # with ten bands it sits within a few points of it. Bands accumulated out of
+  # score order would give a gap many times larger.
   expect_lte(gains_ks, rank_ks + 1e-12)
   expect_gt(gains_ks, rank_ks - 0.05)
 
@@ -202,14 +198,9 @@ test_that("the generated points SQL reproduces the card exactly", {
 })
 
 
-test_that("[C7/A-08] .ob_points_sql() skips a feature with inconsistent cutpoints instead of emitting a broken literal", {
-  # obwoe_sql() guards against length(cutpoints) + 1 != n_bins (e.g. a
-  # cutpoint duplicated by floating-point ties, collapsed by unique()):
-  # it warns and skips the feature. .ob_points_sql() re-implemented the
-  # CASE assembly directly, without that guard, so .ob_sql_case() indexed
-  # its per-bin literal vector one past its length, and the out-of-bounds
-  # NA silently became the literal text "NA" in the generated points SQL
-  # (e.g. "WHEN x <= NA THEN ..."), instead of a warning and a skip.
+test_that(".ob_points_sql() skips a feature with inconsistent cutpoints instead of emitting a broken literal", {
+  # Like obwoe_sql(), .ob_points_sql() warns and skips a feature whose
+  # length(cutpoints) + 1 != n_bins, so no "WHEN x <= NA" literal is emitted.
   set.seed(11)
   n <- 2000
   df <- data.frame(
@@ -223,9 +214,8 @@ test_that("[C7/A-08] .ob_points_sql() skips a feature with inconsistent cutpoint
   skip_if(length(sc$final) < 2L, "need at least 2 final variables")
 
   feat <- sc$final[1]
-  # Simulate the floating-point-tie scenario the guard exists for: every
-  # cutpoint collapses to the same value, so length(unique(cutpoints)) + 1
-  # no longer matches the number of fitted bins.
+  # Simulate floating-point ties: every cutpoint collapses to the same value,
+  # so length(unique(cutpoints)) + 1 differs from the number of fitted bins.
   cp <- sc$binning$results[[feat]]$cutpoints
   sc$binning$results[[feat]]$cutpoints <- rep(cp[1], length(cp))
 
@@ -513,14 +503,9 @@ test_that("unseen categories are counted, not silently absorbed", {
 })
 
 
-test_that("[C2/A-01] score and card agree on na_woe for unseen categories", {
-  # object$control was not persisted on the scorecard object.
-  # predict.obwoe_scorecard() hardcoded na_woe <- 0 for type = "score" (and
-  # the other WoE-based types), regardless of what na_woe the scorecard was
-  # actually fitted with, while the points table's "points_na" fallback used
-  # by type = "card" was correctly derived from control$na_woe at fit time.
-  # With na_woe != 0, an unseen category therefore scored differently under
-  # type = "score" than under type = "card" for the very same row.
+test_that("score and card agree on na_woe for unseen categories", {
+  # predict() reads na_woe from the stored control for every type, so an
+  # unseen category scores the same under type = "score" and type = "card".
   set.seed(61)
   n <- 3000
   g <- sample(c("a", "b", "c"), n, TRUE)
@@ -552,15 +537,10 @@ test_that("[C2/A-01] score and card agree on na_woe for unseen categories", {
 })
 
 
-test_that("[C3/C-06] drop_negative stops instead of returning silently when every variable is negative", {
-  # The removal loop drops exactly one variable per iteration (the worst
-  # offender) and refits. The old guard,
-  # length(features) - length(negative) < 1L, was also TRUE whenever every
-  # *remaining* variable had a negative coefficient -- not only when
-  # removing one more would empty the feature set -- so a model where every
-  # variable is negative (including the single-variable case) was returned
-  # silently, with only a warning, instead of reaching the documented
-  # stop("Every variable took a negative coefficient...").
+test_that("drop_negative stops instead of returning silently when every variable is negative", {
+  # The removal loop drops one variable per iteration (the worst offender)
+  # and refits; when every variable is negative, including the single-variable
+  # case, it stops with "Every variable took a negative coefficient...".
   set.seed(5)
   n <- 500
   df <- data.frame(x1 = rnorm(n), x2 = rnorm(n), target = rbinom(n, 1, 0.3))
@@ -645,7 +625,7 @@ test_that("input validation rejects malformed calls", {
 })
 
 
-test_that("an out-of-time split is honoured and never randomised", {
+test_that("an out-of-time split is honored and never randomized", {
   skip_if_no_german()
   df <- german_credit()
   df$vintage <- rep(c("2024H1", "2024H2"), length.out = nrow(df))
@@ -692,13 +672,13 @@ test_that("stability reports the score and every variable in the model", {
 })
 
 
-test_that("predict() reads only the stored artefacts", {
+test_that("predict() reads only the stored artifacts", {
   skip_if_no_german()
   df <- german_credit()
   sc <- suppressWarnings(obwoe_scorecard(df, target = "target", seed = 19))
 
   # A scorecard whose raw model has been dropped must still score: the
-  # deployment artefact is the binning plus the coefficients plus the scaling.
+  # deployment artifact is the binning plus the coefficients plus the scaling.
   stripped <- sc
   stripped$model <- NULL
 
@@ -824,23 +804,23 @@ test_that("the stage column names the step that actually rejected", {
   expect_equal(sum(pair$stage == "corr_pruned"), 1L)
   expect_equal(sum(pair$stage == "in_model"), 1L)
 
-  # A variable with no variation cannot be labelled as a correlation drop.
+  # A variable with no variation cannot be labeled as a correlation drop.
   expect_false(any(stages$stage[stages$feature == "flat"] == "corr_pruned"))
 
-  # And nothing dropped by the sign check may be labelled corr_pruned: those
+  # And nothing dropped by the sign check may be labeled corr_pruned: those
   # variables survived pruning, so the pruning result must still list them.
   sign_dropped <- stages$feature[stages$stage == "sign_rejected"]
   expect_true(all(sign_dropped %in% sc$correlation$keep))
 })
 
 
-test_that("a variable the model reverses is dropped and labelled as such", {
+test_that("a variable the model reverses is dropped and labeled as such", {
   # Suppression: b is positively associated with the target on its own, so its
   # WoE points the usual way, but conditionally on a the effect reverses. The
   # WoE already carries the direction, so a negative slope is a fault — the
   # variable must be dropped, and the funnel must say the sign check did it,
   # not the correlation step (pruning is switched off here precisely so that
-  # a mislabelled rejection cannot hide behind it).
+  # a mislabeled rejection cannot hide behind it).
   set.seed(101)
   n <- 6000
   z <- rnorm(n)

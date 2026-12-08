@@ -2,12 +2,10 @@
 //
 // Plain C++ Newton-Raphson (IRLS) with step halving: no linear-algebra
 // dependency. The design has at most a few dozen columns, so the p x p
-// systems are solved by a hand-written Cholesky factorisation, and the only
+// systems are solved by a hand-written Cholesky factorization, and the only
 // O(n) work per iteration is X * beta, X' (p - y) and X' W X. Newton converges
 // quadratically to the MLE (typically 4-8 iterations, the same fixed point as
-// stats::glm), where the former L-BFGS solver stopped on a gradient tolerance
-// short of it. Dropping RcppEigen / RcppNumerical also removes several hundred
-// compiler warnings their headers emit (-Wignored-attributes) on every build.
+// stats::glm) instead of stopping on a gradient tolerance short of it.
 
 #include <Rcpp.h>
 
@@ -143,7 +141,7 @@ void grad_hess(const Design& X, const std::vector<double>& eta,
   }
 }
 
-// In-place Cholesky factorisation A = L L' of a symmetric p x p matrix
+// In-place Cholesky factorization A = L L' of a symmetric p x p matrix
 // (row-major; only the lower triangle is read and L overwrites it).
 // Returns false when A is not numerically positive definite.
 bool cholesky(std::vector<double>& A, std::size_t p) {

@@ -29,7 +29,7 @@ The [practical guide](introduction.html) covers what each function computes.
 This vignette runs a full origination scorecard the way it is run in a risk
 department: a wide base with the pathologies real bases have, an out-of-time
 validation window, a `recipes` pipeline that can be versioned and shipped, and
-the artefacts a model governance committee asks for.
+the artifacts a model governance committee asks for.
 
 Everything below runs in a few seconds and uses only `recipes`, which the
 package already imports.
@@ -52,7 +52,7 @@ that shape the pipeline are not statistical:
   and are unavailable at decision time.
 - **The model must be defensible.** Every variable that enters needs a reason,
   and every variable that was dropped needs one too.
-- **It must run where the data is.** The final artefact is usually SQL in a
+- **It must run where the data is.** The final artifact is usually SQL in a
   warehouse, not an R object.
 - **It must be monitored.** A scorecard that was excellent last year and is
   never re-checked is a liability.
@@ -295,7 +295,7 @@ prepped <- prep(rec, training = dev)
 prepped
 ```
 
-`tidy()` exposes what the step learned — the artefact to archive alongside the
+`tidy()` exposes what the step learned — the artifact to archive alongside the
 model.
 
 ```{r recipe-tidy}
@@ -519,12 +519,12 @@ data.frame(
 
 ## To R
 
-For batch scoring in R, the recipe is the artefact. Save it with the
+For batch scoring in R, the recipe is the artifact. Save it with the
 coefficients and the screening decisions so the model can be reproduced and
-audited later.
+reviewed later.
 
 ```{r deploy-r, eval=FALSE}
-artefact <- list(
+artifact <- list(
   recipe       = prepped,
   coefficients = coef(fit),
   scaling      = c(factor = factor_, offset = offset_),
@@ -532,13 +532,13 @@ artefact <- list(
   built_on     = Sys.Date(),
   package      = as.character(utils::packageVersion("OptimalBinningWoE"))
 )
-saveRDS(artefact, "scorecard_v1.rds")
+saveRDS(artifact, "scorecard_v1.rds")
 
-score_batch <- function(new_data, artefact) {
-  woe <- bake(artefact$recipe, new_data = new_data)
-  lp <- as.numeric(cbind(1, as.matrix(woe[names(artefact$coefficients)[-1]])) %*%
-                     artefact$coefficients)
-  round(artefact$scaling[["offset"]] - artefact$scaling[["factor"]] * lp)
+score_batch <- function(new_data, artifact) {
+  woe <- bake(artifact$recipe, new_data = new_data)
+  lp <- as.numeric(cbind(1, as.matrix(woe[names(artifact$coefficients)[-1]])) %*%
+                     artifact$coefficients)
+  round(artifact$scaling[["offset"]] - artifact$scaling[["factor"]] * lp)
 }
 ```
 
@@ -586,7 +586,7 @@ scorecard anyone will sign.
 
 The pipeline above produces, in order, everything a model document needs:
 
-| Question | Artefact |
+| Question | Artifact |
 |---|---|
 | Which variables were considered? | `sel`, one row per candidate |
 | Why was each one dropped? | `sel$reason`, `sel$reason_desc` |

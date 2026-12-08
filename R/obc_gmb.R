@@ -57,7 +57,7 @@
 #'   \item Input validation and preprocessing
 #'   \item Initial bin creation (one category per bin)
 #'   \item Rare category merging (frequencies < \code{bin_cutoff}); if this would
-#'     leave fewer than \code{min_bins} bins, rare neighbours are pooled only
+#'     leave fewer than \code{min_bins} bins, rare neighbors are pooled only
 #'     until each pool reaches \code{bin_cutoff}
 #'   \item Pre-bin limitation (if bins > \code{max_n_prebins})
 #'   \item Greedy merging phase:

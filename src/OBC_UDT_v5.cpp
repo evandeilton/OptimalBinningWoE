@@ -23,11 +23,11 @@ using namespace OptimalBinning;
 
 
 // Global constants for better readability and consistency
-// Constant removed (uses shared definition)
+// EPSILON is defined in common/
 static constexpr double LAPLACE_ALPHA = 0.5;  // Laplace smoothing parameter
 // Category used for NA when this entry point is called directly; the R wrapper
 // already maps NA to "NA", the token every categorical binner and
-// ob_apply_woe_cat()/obwoe_sql() use (this used to be "N/A").
+// ob_apply_woe_cat()/obwoe_sql() use.
 static constexpr const char* MISSING_VALUE = "NA";
 
 // Namespace for utility functions
@@ -139,18 +139,15 @@ static bool woe_then_count(const CategoricalBin& a, const CategoricalBin& b) {
   return a.count < b.count;
 }
 
-// Greedy similarity merging shared by the optimisation loops.
+// Greedy similarity merging shared by the optimization loops.
 //
 // Repeatedly merges the pair of bins (i before j in the current order) that
-// minimises  divergence_from(i, j) * (j directly after i ? 0.95 : 1),  the
-// first such pair in (i, j) order on ties -- the rule of the former full
-// scan -- until only 'target' bins remain. The former code rescanned all
-// O(B^2) pairs (four logarithms each) after every merge, O(B^3) in total:
-// minutes to hours once a few thousand categories passed bin_cutoff. Here
-// every bin keeps its best partner among the bins after it; after a merge
-// only the merged bin, the bins whose partner or neighbour changed, and the
+// minimizes  divergence_from(i, j) * (j directly after i ? 0.95 : 1),  the
+// first such pair in (i, j) order on ties, until only 'target' bins remain.
+// Every bin keeps its best partner among the bins after it; after a merge
+// only the merged bin, the bins whose partner or neighbor changed, and the
 // candidate pairs with the merged bin are re-evaluated. The pairs chosen are
-// exactly those of the full scan.
+// exactly those of a full O(B^2) scan per merge, at a fraction of the cost.
 //
 // keep_woe_order: after each merge the bins are re-sorted with the stable
 // woe_then_count() order.
@@ -316,7 +313,7 @@ static void greedy_similarity_merge(std::vector<CategoricalBin>& bins, size_t ta
 class OBC_UDT {
 private:
   // Enhanced bin structure with uniqueness guarantee
-  // Local CategoricalBin definition removed
+  // CategoricalBin is defined in common/bin_structures.h
 
   
   // Class parameters
@@ -395,11 +392,7 @@ private:
   // Pool the categories below bin_cutoff into a single "rare" bin.
   //
   // A rare category is kept as its own bin only when that is needed to reach
-  // min_bins, and then the largest rare categories are kept. The old loop
-  // walked the bins in ascending count order and kept every bin while fewer
-  // than min_bins had been kept, i.e. it always kept the min_bins RAREST
-  // categories as separate bins (even when there were plenty of frequent
-  // ones), contradicting the documented pooling.
+  // min_bins, and then the largest rare categories are kept, as documented.
   void merge_low_frequency_bins() {
     int total_count = std::accumulate(bins_.begin(), bins_.end(), 0,
                                       [](int sum, const CategoricalBin& bin) { return sum + bin.count; });
@@ -501,8 +494,7 @@ public:
 
     // Special case: 1 or 2 unique levels
     if (ncat <= 2) {
-      // max_bins = 1 with two categories: a single bin (it used to return
-      // two bins, above max_bins)
+      // max_bins = 1 with two categories: a single bin.
       while (static_cast<int>(bins_.size()) > max_bins_ && bins_.size() > 1) {
         bins_[0].merge_with(bins_[1]);
         bins_.erase(bins_.begin() + 1);

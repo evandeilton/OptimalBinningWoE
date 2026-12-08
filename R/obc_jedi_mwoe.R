@@ -461,8 +461,7 @@ ob_categorical_jedi_mwoe <- function(feature, target,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
-  # [D8] Standardized to "NA", matching the other 14 categorical wrappers
-  # (this one and ob_categorical_sketch() were the only two using "N/A").
+  # Missing values become the category "NA", as in every categorical wrapper.
   feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
 

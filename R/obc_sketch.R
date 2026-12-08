@@ -21,11 +21,10 @@
 #'   \item \strong{Rare bins}: a bin holding less than \code{bin_cutoff} of
 #'         the observations joins the bin with the closest shrunk event rate
 #'         \eqn{(n_{pos} + m r_0)/(n + m)} (posterior mean under a beta prior
-#'         centred on the overall rate \eqn{r_0}, \eqn{m = 20}; Gelman et al.,
-#'         2013, ch. 5). Only the share of observations counts: up to version
-#'         1.14.1 each bin also had to hold \code{bin_cutoff} of the
-#'         \emph{events}, an undocumented rule that merged large low-risk
-#'         categories and every pure category.
+#'         centered on the overall rate \eqn{r_0}, \eqn{m = 20}; Gelman et al.,
+#'         2013, ch. 5). Only the share of observations counts, so large
+#'         low-risk categories and pure categories are not merged for holding
+#'         few events.
 #'   \item \strong{Optimization}: bins are sorted by WoE and, while there are
 #'         more than \code{max_bins}, the adjacent pair with the smallest IV
 #'         loss is merged. For this decision each bin's IV is computed under the
@@ -190,11 +189,7 @@ ob_categorical_sketch <- function(feature,
     feature <- as.character(feature)
   }
 
-  # Convert NA values to special string to ensure they are handled as a
-  # category. [D8] Standardized to "NA", matching the other 14 categorical
-  # wrappers (this one and ob_categorical_jedi_mwoe() were the only two
-  # using "N/A"): with the same data, jedi returned a bin literally named
-  # "NA" and sketch returned "N/A" for the identical missing values.
+  # Missing values become the category "NA", as in every categorical wrapper.
   feature[is.na(feature)] <- "NA"
 
   # Ensure target is integer

@@ -94,7 +94,7 @@ inline double calculate_chi_square(
   }
   
   // Products are formed in double: n1 * total_pos overflows int (undefined
-  // behaviour, garbage expected counts) once the two factors exceed ~46341,
+  // behavior, garbage expected counts) once the two factors exceed ~46341,
   // i.e. for any pair of bins totalling a few hundred thousand rows. For
   // smaller counts the double product is exact, so the result is unchanged.
   const double dtotal = static_cast<double>(total);

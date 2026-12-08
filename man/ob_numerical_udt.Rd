@@ -19,7 +19,7 @@ ob_numerical_udt(
 }
 \arguments{
 \item{feature}{Numeric vector of feature values. Missing values (NA) are handled
-by placing them in a separate bin (labelled "NA"). Infinite values are valid
+by placing them in a separate bin (labeled "NA"). Infinite values are valid
 numeric extremes: \code{-Inf} falls in the first bin and \code{Inf} in the last
 bin, and they never become cut points.}
 
@@ -73,8 +73,8 @@ A list containing:
   \item{monotonic}{Logical. TRUE when the final WoE of the regular bins is monotone
     (in the reported direction when one is fixed), checked on the reported WoE and on
     the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}. When
-    monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}), a
-    warning is raised. Up to version 1.14.1 nothing signalled it.}
+    monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}),
+    a warning is raised.}
   \item{iterations}{Integer iteration count.}
 }
 }
@@ -107,9 +107,8 @@ entropy (\eqn{|S| \cdot IG}) is split next, and both children must hold at least
 usual minimum leaf size of CART, \code{rpart}'s \code{minbucket}; it only binds for
 small samples). Splitting stops at \code{max_n_prebins}
 cutpoints or when no split has a positive gain (if fewer than \code{min_bins} leaves
-exist at that point, the largest leaf is split at its median). Up to version 1.14.1
-the \code{max_n_prebins} cutpoints with the highest IG at the root were used, and
-they piled up next to a single change point.
+exist at that point, the largest leaf is split at its median). Splitting inside
+each leaf keeps the cutpoints from piling up next to a single change point.
 
 \strong{Phase 2: Rare Bin Merging}
 

@@ -1,17 +1,17 @@
-# Audit regression and invariant tests for fast_mdlp, ir, jedi, jedi_mwoe, kmb.
+# Invariants and edge cases of the numerical engines fast_mdlp, ir, jedi,
+# jedi_mwoe and kmb.
 #
-# Every "fix" test below fails on the pre-audit sources; the invariant tests
-# pin properties every binning must have: counts add up, cutpoints strictly
+# The edge-case tests pin one behavior each; the invariant tests pin
+# properties every binning must have: counts add up, cutpoints strictly
 # increase and reproduce the reported counts under the right-closed (a, b]
 # convention, no bin is empty, WoE is finite and no unexpected warning is
 # raised.
 
-# Forensic audit X-11 (B-05, C-09, E-14): the numerical engines now warn when
-# a requested monotonic WoE is not reached (the merges stop at min_bins) and
-# report it in `$monotonic`. That warning is the documented signal, not a
-# defect, so the "no warning" checks in this file let it through and still
-# fail on any other warning.
-allow_x11_warning <- function(expr) {
+# The numerical engines warn when a requested monotonic WoE is not reached
+# (the merges stop at min_bins) and report it in `$monotonic`. That warning is
+# the documented signal, so the "no warning" checks in this file let it
+# through and still fail on any other warning.
+allow_monotonic_warning <- function(expr) {
   withCallingHandlers(expr, warning = function(w) {
     if (grepl("monotonic WoE was requested", conditionMessage(w), fixed = TRUE))
       invokeRestart("muffleWarning")
@@ -19,13 +19,13 @@ allow_x11_warning <- function(expr) {
 }
 
 # Recount the non-missing observations per bin from the reported cutpoints.
-numB_recount <- function(x, cutpoints) {
+numbin_recount <- function(x, cutpoints) {
   x <- x[!is.na(x)]
   idx <- findInterval(x, cutpoints, left.open = TRUE) + 1L
   tabulate(idx, nbins = length(cutpoints) + 1L)
 }
 
-numB_check_binning <- function(res, x, max_bins = Inf, info = "") {
+numbin_check_binning <- function(res, x, max_bins = Inf, info = "") {
   cnt <- res$count
   cut <- res$cutpoints
   expect_equal(sum(cnt), sum(!is.na(x)), info = info)
@@ -34,7 +34,7 @@ numB_check_binning <- function(res, x, max_bins = Inf, info = "") {
   expect_true(all(cnt > 0), info = info)
   expect_lte(length(cnt), max_bins)
   expect_true(all(is.finite(res$woe)), info = info)
-  expect_equal(numB_recount(x, cut), as.integer(cnt), info = info)
+  expect_equal(numbin_recount(x, cut), as.integer(cnt), info = info)
   if (!is.null(res$count_pos)) {
     expect_equal(res$count_pos + res$count_neg, cnt, info = info)
   }
@@ -44,7 +44,7 @@ numB_check_binning <- function(res, x, max_bins = Inf, info = "") {
 # all cuts between distinct values are evaluated, the best one (largest
 # information gain) is accepted iff
 #   Gain > (log2(N - 1) + log2(3^k - 2) - [k E(S) - k1 E(S1) - k2 E(S2)]) / N.
-numB_mdlp_reference <- function(x, y) {
+numbin_mdlp_reference <- function(x, y) {
   ent <- function(p, n) {
     q <- c(p, n) / (p + n)
     q <- q[q > 0]
@@ -94,16 +94,16 @@ numB_mdlp_reference <- function(x, y) {
 # ---------------------------------------------------------------------------
 
 test_that("fast_mdlp applies the Fayyad-Irani MDL acceptance criterion", {
-  # The previous criterion used Delta = log2(7) - 2 E(S), dropping the
-  # k1 E(S1) + k2 E(S2) term. That lowers the acceptance threshold, so it kept
-  # cuts that the MDL principle rejects (about 1 dataset in 10 of this kind).
+  # Delta = log2(3^k - 2) - [k E(S) - k1 E(S1) - k2 E(S2)]; dropping the
+  # k1 E(S1) + k2 E(S2) term would lower the acceptance threshold and keep cuts
+  # that the MDL principle rejects (about 1 dataset in 10 of this kind).
   n_multi <- 0
   for (s in 1:40) {
     set.seed(s)
     n <- c(60, 200, 800)[s %% 3 + 1]
     x <- switch(s %% 3 + 1, rnorm(n), round(rnorm(n), 1), sample(1:15, n, TRUE) + 0)
     y <- rbinom(n, 1, plogis(if (s %% 2) 2 * x else 2 * sin(2 * x)))
-    ref <- numB_mdlp_reference(x, y)
+    ref <- numbin_mdlp_reference(x, y)
     res <- ob_numerical_fast_mdlp(x, y, min_bins = 2, max_bins = 100,
                                   force_monotonicity = FALSE)
     if (length(ref) == 0) {
@@ -118,23 +118,22 @@ test_that("fast_mdlp applies the Fayyad-Irani MDL acceptance criterion", {
 })
 
 test_that("fast_mdlp monotonicity merging keeps counts consistent", {
-  # Merging bins more than once used to index the already-merged count vectors
-  # with the original bin numbers: counts no longer summed to n (e.g. 9737 for
-  # n = 3000), and reads went past the end of the vectors.
+  # Repeated merges must index the merged count vectors by the current bin
+  # numbers, so the counts still sum to n.
   for (s in 1:5) {
     set.seed(s)
     n <- 3000
     x <- runif(n)
     y <- rbinom(n, 1, 0.2 + 0.6 * (sin(12 * x) > 0))
     res <- ob_numerical_fast_mdlp(x, y, min_bins = 2, max_bins = 20)
-    numB_check_binning(res, x, max_bins = 20, info = paste("seed", s))
+    numbin_check_binning(res, x, max_bins = 20, info = paste("seed", s))
     expect_true(all(diff(res$woe) > 0) || all(diff(res$woe) < 0))
   }
 })
 
 test_that("fast_mdlp keeps the most informative cuts when max_bins binds", {
-  # max_bins used to be enforced by dropping the rightmost cuts, whatever
-  # their information: here the strongest cut (0.85) was the one discarded.
+  # max_bins is enforced by information, not by dropping the rightmost cuts:
+  # the strongest cut (0.85) must survive.
   set.seed(2024)
   n <- 4000
   x <- runif(n)
@@ -158,29 +157,27 @@ test_that("fast_mdlp returns one bin for a constant feature", {
 })
 
 test_that("fast_mdlp never splits a run of tied values", {
-  # With fewer distinct values than min_bins, equal-frequency cuts used to
-  # fall inside runs of ties: duplicated cutpoints and counts that could not
-  # be reproduced from them.
+  # With fewer distinct values than min_bins, equal-frequency cuts must not
+  # fall inside runs of ties (duplicated cutpoints, irreproducible counts).
   set.seed(3)
   x <- as.numeric(sample(1:3, 300, TRUE))
   y <- rbinom(300, 1, 0.4)
   res <- NULL
   expect_warning(res <- ob_numerical_fast_mdlp(x, y, min_bins = 5, max_bins = 5),
                  "failed to respect min_bins")
-  numB_check_binning(res, x)
+  numbin_check_binning(res, x)
   expect_equal(res$cutpoints, c(1, 2))
 })
 
 test_that("fast_mdlp reaches min_bins whenever the distinct values allow it", {
-  # The gap bisection gave up as soon as the widest gap held no admissible
-  # cut, and never cut after a singleton first value: here 2 bins and a
-  # warning, although min_bins = 3 bins exist.
+  # The gap bisection must try every gap, including the one after a singleton
+  # first value: min_bins = 3 bins exist here, so no warning is expected.
   x <- c(1, 2, 2, 2, 3, 3, 3)
   y <- c(0L, 1L, 0L, 1L, 0L, 1L, 0L)
   res <- NULL
   expect_no_warning(res <- ob_numerical_fast_mdlp(x, y, min_bins = 3, max_bins = 3))
   expect_equal(res$cutpoints, c(1, 2))
-  numB_check_binning(res, x, max_bins = 3)
+  numbin_check_binning(res, x, max_bins = 3)
   res2 <- NULL
   expect_no_warning(res2 <- ob_numerical_fast_mdlp(c(1, 2), c(0L, 1L), min_bins = 2, max_bins = 2))
   expect_equal(res2$count, c(1L, 1L))
@@ -198,7 +195,7 @@ test_that("fast_mdlp excludes missing values", {
   x[26] <- NaN
   res <- NULL
   expect_no_warning(res <- ob_numerical_fast_mdlp(x, y))
-  numB_check_binning(res, x, max_bins = 5)
+  numbin_check_binning(res, x, max_bins = 5)
 })
 
 # ---------------------------------------------------------------------------
@@ -213,7 +210,7 @@ test_that("jedi excludes missing feature values instead of failing", {
   x[1] <- NaN
   res <- NULL
   expect_no_warning(res <- ob_numerical_jedi(x, y))
-  numB_check_binning(res, x, max_bins = 5)
+  numbin_check_binning(res, x, max_bins = 5)
   expect_equal(sum(res$count_pos), sum(y[!is.na(x)]))
 })
 
@@ -240,17 +237,17 @@ test_that("obwoe's default algorithm bins numeric features that contain NA", {
 })
 
 test_that("jedi and jedi_mwoe never create empty bins", {
-  # With fewer distinct values than min_bins, the pre-binning used to halve
-  # intervals between distinct values, creating bins with no observation.
+  # With fewer distinct values than min_bins, the pre-binning must not halve
+  # intervals between distinct values into bins with no observation.
   set.seed(11)
   x <- as.numeric(sample(1:3, 300, TRUE))
   y <- rbinom(300, 1, 0.4)
   r1 <- ob_numerical_jedi(x, y, min_bins = 5, max_bins = 5)
-  numB_check_binning(r1, x, max_bins = 5)
+  numbin_check_binning(r1, x, max_bins = 5)
   expect_equal(r1$cutpoints, c(1, 2))
   y3 <- as.integer((seq_len(300) + sample(0:2, 300, TRUE)) %% 3)
   r2 <- ob_numerical_jedi_mwoe(x, y3, min_bins = 5, max_bins = 5)
-  numB_check_binning(r2, x, max_bins = 5)
+  numbin_check_binning(r2, x, max_bins = 5)
   expect_equal(r2$cutpoints, c(1, 2))
   expect_equal(rowSums(r2$class_counts), r2$count)
 })
@@ -261,7 +258,7 @@ test_that("jedi_mwoe excludes missing values and validates class labels", {
   y3 <- as.integer(cut(x + rnorm(600, 0, 0.5), c(-Inf, -0.5, 0.5, Inf))) - 1L
   x[1:20] <- NA
   res <- ob_numerical_jedi_mwoe(x, y3)
-  numB_check_binning(res, x, max_bins = 5)
+  numbin_check_binning(res, x, max_bins = 5)
   expect_equal(colSums(res$class_counts), as.numeric(tabulate(y3[!is.na(x)] + 1L, 3)))
   expect_error(ob_numerical_jedi_mwoe(rnorm(30), rep(c(0L, 2L), 15)), "n_classes")
 })
@@ -274,7 +271,7 @@ test_that("jedi_mwoe excludes missing values and validates class labels", {
 #   single- (or two-) bin result.
 # ---------------------------------------------------------------------------
 
-numB_algos <- list(
+numbin_algos <- list(
   fast_mdlp = function(x, y, ...) ob_numerical_fast_mdlp(x, y, ...),
   ir = function(x, y, ...) ob_numerical_ir(x, y, ...),
   jedi = function(x, y, ...) ob_numerical_jedi(x, y, ...),
@@ -288,10 +285,10 @@ test_that("NA feature rows are excluded silently by every algorithm", {
   y <- rbinom(2000, 1, plogis(x))
   x[sample(2000, 100)] <- NA
   x[3] <- NaN
-  for (a in names(numB_algos)) {
+  for (a in names(numbin_algos)) {
     res <- NULL
-    expect_no_warning(res <- allow_x11_warning(numB_algos[[a]](x, y)))
-    numB_check_binning(res, x, max_bins = 5, info = a)
+    expect_no_warning(res <- allow_monotonic_warning(numbin_algos[[a]](x, y)))
+    numbin_check_binning(res, x, max_bins = 5, info = a)
     expect_equal(sum(res$count), 1899L, info = a)
   }
 })
@@ -300,34 +297,34 @@ test_that("-Inf and +Inf are extreme values of the outer bins, never cutpoints",
   set.seed(42)
   x <- c(rnorm(600), -Inf, -Inf, Inf, Inf, Inf)
   y <- c(rbinom(600, 1, 0.4), 0L, 1L, 1L, 0L, 1L)
-  for (a in names(numB_algos)) {
+  for (a in names(numbin_algos)) {
     res <- NULL
-    expect_no_warning(res <- allow_x11_warning(numB_algos[[a]](x, y)))
+    expect_no_warning(res <- allow_monotonic_warning(numbin_algos[[a]](x, y)))
     expect_true(all(is.finite(res$cutpoints)), info = a)
-    numB_check_binning(res, x, max_bins = 5, info = a)
+    numbin_check_binning(res, x, max_bins = 5, info = a)
     expect_equal(sum(res$count), 605L, info = a)
   }
   # an infinite value next to the only finite ones is still no cutpoint
   x2 <- c(-Inf, rep(c(1, 2, 3), 40), Inf)
   y2 <- c(1L, rep(c(0L, 1L, 1L), 40), 0L)
-  for (a in names(numB_algos)) {
-    res <- suppressWarnings(numB_algos[[a]](x2, y2, min_bins = 2, max_bins = 5))
+  for (a in names(numbin_algos)) {
+    res <- suppressWarnings(numbin_algos[[a]](x2, y2, min_bins = 2, max_bins = 5))
     expect_true(all(is.finite(res$cutpoints)), info = a)
     expect_equal(sum(res$count), 122L, info = a)
-    expect_equal(numB_recount(x2, res$cutpoints), as.integer(res$count), info = a)
+    expect_equal(numbin_recount(x2, res$cutpoints), as.integer(res$count), info = a)
   }
 })
 
 test_that("a missing target is an error for every algorithm", {
   x <- c(1, 2, 3, 4, 5, 6)
   y <- c(0L, 1L, NA, 1L, 0L, 1L)
-  for (a in names(numB_algos)) {
-    expect_error(numB_algos[[a]](x, y), "missing|NA", info = a)
+  for (a in names(numbin_algos)) {
+    expect_error(numbin_algos[[a]](x, y), "missing|NA", info = a)
   }
   # also when the feature of that row is missing
   x[3] <- NA
-  for (a in names(numB_algos)) {
-    expect_error(numB_algos[[a]](x, y), "missing|NA", info = a)
+  for (a in names(numbin_algos)) {
+    expect_error(numbin_algos[[a]](x, y), "missing|NA", info = a)
   }
 })
 
@@ -336,20 +333,20 @@ test_that("fewer than two finite distinct values give a valid small binning", {
   x1 <- c(rep(5, 18), -Inf, Inf)
   x2 <- rep(c(-Inf, Inf), 10)
   x3 <- c(rep(5, 10), rep(7, 8), -Inf, Inf)
-  for (a in names(numB_algos)) {
+  for (a in names(numbin_algos)) {
     for (xx in list(x1, x2)) {
       res <- NULL
       if (a == "fast_mdlp") {
         # fast_mdlp documents a warning for a feature without two distinct values
-        expect_warning(res <- numB_algos[[a]](xx, y), "identical")
+        expect_warning(res <- numbin_algos[[a]](xx, y), "identical")
       } else {
-        expect_no_warning(res <- numB_algos[[a]](xx, y))
+        expect_no_warning(res <- numbin_algos[[a]](xx, y))
       }
       expect_length(res$count, 1)
       expect_equal(sum(res$count), 20L, info = a)
       expect_length(res$cutpoints, 0)
     }
-    res <- numB_algos[[a]](x3, y, min_bins = 2, max_bins = 5)
+    res <- numbin_algos[[a]](x3, y, min_bins = 2, max_bins = 5)
     expect_equal(res$cutpoints, 5, info = a)
     expect_equal(res$count, c(11L, 9L), info = a)
   }
@@ -366,12 +363,12 @@ test_that("jedi and jedi_mwoe results do not depend on the sort path", {
   y <- rbinom(length(x), 1, plogis(x))
   y3 <- as.integer((rank(x, ties.method = "first") + rbinom(length(x), 1, 0.3)) %% 3)
   k <- 40
-  # D-02 / audit Section 15.5 (manifest 50): ob_numerical_jedi decides the
-  # max_bins reduction on an empirical-Bayes IV with a fixed prior of 50
-  # pseudo-observations per bin, so that step depends on the sample size by
-  # design (k copies carry k times the evidence) and replication is no longer
-  # an invariance of the result. max_bins = 20 (= max_n_prebins) keeps that
-  # step out, so the comparison still isolates the sort path.
+  # ob_numerical_jedi decides the max_bins reduction on an empirical-Bayes IV
+  # with a fixed prior of 50 pseudo-observations per bin, so that step depends
+  # on the sample size by design (k copies carry k times the evidence) and
+  # replication is not an invariance of the result. max_bins = 20
+  # (= max_n_prebins) keeps that step out, so the comparison isolates the
+  # sort path.
   for (fn in c("ob_numerical_jedi", "ob_numerical_jedi_mwoe")) {
     yy <- if (fn == "ob_numerical_jedi") y else y3
     mb <- if (fn == "ob_numerical_jedi") 20 else 5
@@ -379,7 +376,7 @@ test_that("jedi and jedi_mwoe results do not depend on the sort path", {
     big <- do.call(fn, list(feature = rep(x, k), target = rep(yy, k), max_bins = mb))
     expect_equal(big$cutpoints, small$cutpoints, info = fn)
     expect_equal(big$count, small$count * k, info = fn)
-    numB_check_binning(big, rep(x, k), max_bins = mb, info = fn)
+    numbin_check_binning(big, rep(x, k), max_bins = mb, info = fn)
   }
 })
 
@@ -392,19 +389,19 @@ test_that("ir rejects empty input instead of reading out of range", {
 })
 
 test_that("ir never creates empty bins or duplicated cutpoints", {
-  # splitLargestBin() used to cut at a value equal to a bin bound, producing
-  # bins such as (2;2] or (3;+Inf] with no observation.
+  # splitLargestBin() must not cut at a value equal to a bin bound, which
+  # would produce bins such as (2;2] or (3;+Inf] with no observation.
   set.seed(21)
   x <- as.numeric(sample(1:3, 1000, TRUE))
   y <- rbinom(1000, 1, c(0.7, 0.45, 0.25)[x])
   res <- ob_numerical_ir(x, y, min_bins = 4, max_bins = 4, bin_cutoff = 0.02,
                          max_n_prebins = 50)
-  numB_check_binning(res, x, max_bins = 4)
+  numbin_check_binning(res, x, max_bins = 4)
   set.seed(22)
   x <- as.numeric(sample(1:4, 30, TRUE))
   y <- rbinom(30, 1, 0.5)
   res <- ob_numerical_ir(x, y, min_bins = 5, max_bins = 5)
-  numB_check_binning(res, x, max_bins = 5)
+  numbin_check_binning(res, x, max_bins = 5)
 })
 
 test_that("ir event rates are monotone after pooling", {
@@ -414,7 +411,7 @@ test_that("ir event rates are monotone after pooling", {
     x <- rnorm(n)
     y <- rbinom(n, 1, plogis(sin(2 * x)))
     res <- ob_numerical_ir(x, y, min_bins = 3, max_bins = 8, max_n_prebins = 30)
-    numB_check_binning(res, x, max_bins = 8, info = paste("seed", s))
+    numbin_check_binning(res, x, max_bins = 8, info = paste("seed", s))
     rate <- res$count_pos / res$count
     if (isTRUE(res$monotone_increasing)) {
       expect_true(all(diff(rate) >= 0), info = paste("seed", s))
@@ -442,13 +439,13 @@ test_that("kmb removes empty equal-width intervals and keeps min_bins", {
   x <- c(runif(999), 100)
   y <- rbinom(1000, 1, 0.3)
   res <- ob_numerical_kmb(x, y, min_bins = 3, max_bins = 5)
-  numB_check_binning(res, x, max_bins = 5)
+  numbin_check_binning(res, x, max_bins = 5)
   expect_gte(length(res$count), 3)
 })
 
 test_that("kmb does not depend on the scale of the feature", {
-  # A range below 1e-10 used to collapse the feature into a single bin, with a
-  # warning, whatever its number of distinct values.
+  # A range below 1e-10 must not collapse the feature into a single bin
+  # whatever its number of distinct values.
   set.seed(32)
   x <- runif(500)
   y <- rbinom(500, 1, plogis(3 * x - 1.5))
@@ -463,7 +460,7 @@ test_that("kmb handles values at the limits of double precision", {
   x <- c(-1.7e308, 1.7e308, runif(300))
   y <- rbinom(302, 1, 0.4)
   res <- ob_numerical_kmb(x, y, min_bins = 3, max_bins = 9)
-  numB_check_binning(res, x, max_bins = 9)
+  numbin_check_binning(res, x, max_bins = 9)
   expect_true(all(is.finite(res$cutpoints)))
 })
 
@@ -502,8 +499,8 @@ test_that("numB algorithms return valid binnings without warnings", {
       for (a in names(algos)) {
         info <- paste(a, sh, n)
         res <- NULL
-        expect_no_warning(res <- allow_x11_warning(algos[[a]](x, y)))
-        numB_check_binning(res, x, max_bins = 6, info = info)
+        expect_no_warning(res <- allow_monotonic_warning(algos[[a]](x, y)))
+        numbin_check_binning(res, x, max_bins = 6, info = info)
       }
     }
   }
@@ -566,7 +563,7 @@ test_that("ir merges low-frequency pre-bins into valid bins", {
     res <- NULL
     expect_no_warning(res <- ob_numerical_ir(x, y, min_bins = 2, max_bins = 5,
                                              auto_monotonicity = auto))
-    numB_check_binning(res, x, max_bins = 5)
+    numbin_check_binning(res, x, max_bins = 5)
   }
 })
 
@@ -576,6 +573,6 @@ test_that("kmb gives valid bins on the large max_n_prebins path", {
   y <- rbinom(3000, 1, plogis(x))
   a <- ob_numerical_kmb(x, y, max_n_prebins = 20, max_bins = 20)
   b <- ob_numerical_kmb(x, y, max_n_prebins = 500, max_bins = 20)
-  numB_check_binning(a, x, max_bins = 20)
-  numB_check_binning(b, x, max_bins = 20)
+  numbin_check_binning(a, x, max_bins = 20)
+  numbin_check_binning(b, x, max_bins = 20)
 })

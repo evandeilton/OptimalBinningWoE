@@ -294,7 +294,7 @@ obwoe_score <- function(link, scaling, round = FALSE) {
 #' The pass is iterative on purpose. Evaluating every pair independently
 #' removes both \eqn{B} and \eqn{C} from a chain \eqn{A \sim B \sim C} even
 #' when \eqn{B} and \eqn{C} are unrelated to each other: once \eqn{B} is gone,
-#' the pair \eqn{(B, C)} no longer exists. Each iteration therefore drops one
+#' the pair \eqn{(B, C)} is gone too. Each iteration therefore drops one
 #' variable — the worst-ranked member of the strongest surviving pair — and
 #' recomputes what is left.
 #'
@@ -472,8 +472,8 @@ obwoe_psi <- function(base, compare, levels = NULL, breaks = NULL,
     if (is.null(levels)) {
       lev <- sort(unique(c(b, c_)))
     } else {
-      # A missing value is not a band, and a band listed twice is one band.
-      # Either used to abort with an unrelated data.frame() or factor() error.
+      # A missing value is not a band, and a band listed twice is one band;
+      # either would otherwise abort with an unrelated data.frame() or factor() error.
       lev <- unique(as.character(levels))
       lev <- lev[!is.na(lev)]
       if (length(lev) == 0L) {

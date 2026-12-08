@@ -18,13 +18,10 @@ using namespace Rcpp;
 // Pairwise correlation engine behind obcorr().
 //
 // Every coefficient is computed on the pairwise-complete observations of the
-// two columns, with EXACT tie detection. Earlier versions declared two values
-// tied whenever they differed by less than an absolute 1e-10, which made every
-// rank-based coefficient depend on the unit of measurement: multiplying a
-// column by 1e-12 turned all its values into one tie and Spearman, Kendall and
-// percentage bend came back NA, Hoeffding's D changed sign and the biweight
-// silently fell back to Pearson. Correlations must be invariant to a positive
-// rescaling of either variable, and with exact ties they are.
+// two columns, with EXACT tie detection: an absolute tolerance would make the
+// rank-based coefficients depend on the unit of measurement. Correlations must
+// be invariant to a positive rescaling of either variable, and with exact ties
+// they are.
 //
 // All helpers live in an anonymous namespace (internal linkage), so they can
 // never collide with a same-named function in another translation unit.
@@ -110,7 +107,7 @@ void midranks(const std::vector<double>& v, std::vector<double>& r,
 }
 
 // -----------------------------------------------------------------------------
-// Pearson: two-pass (centred) sums.
+// Pearson: two-pass (centered) sums.
 //
 // The one-pass form sxx - m*mean^2 cancels catastrophically once the mean is
 // large relative to the spread: for a column like 1e9 + rnorm(n) it returned
@@ -165,8 +162,8 @@ double pearson_pairs(const std::vector<double>& x, const std::vector<double>& y)
 }
 
 // Spearman: Pearson on the mid-ranks of the complete pairs (stats::cor with
-// use = "pairwise.complete.obs" ranks the complete pairs only; the old code
-// ranked every non-missing x, including those whose y was missing).
+// use = "pairwise.complete.obs" ranks the complete pairs only, never an x
+// whose y is missing).
 double spearman_pairs(const std::vector<double>& px, const std::vector<double>& py,
                       std::vector<double>& Rx, std::vector<double>& Ry,
                       std::vector<std::pair<double, int>>& vp) {
@@ -179,10 +176,8 @@ double spearman_pairs(const std::vector<double>& px, const std::vector<double>& 
 // -----------------------------------------------------------------------------
 // Kendall tau-b in O(n log n) (Knight, 1966, JASA 61:436-439).
 //
-// Replaces the O(n^2) double loop over all pairs (5e9 comparisons for one pair
-// of columns at n = 1e5). The counts of concordant/discordant/tied pairs are
-// integers, and the final expression is the one used before, so the value is
-// bit-identical whenever the tie structure is the same.
+// No O(n^2) loop over all pairs. The counts of concordant/discordant/tied
+// pairs are integers, so the value equals the pairwise-loop tau-b exactly.
 // -----------------------------------------------------------------------------
 long long merge_count_inversions(std::vector<double>& a, std::vector<double>& buf) {
   const size_t n = a.size();
@@ -294,9 +289,8 @@ size_t dense_ranks(const std::vector<double>& v, std::vector<size_t>& out,
 // The bivariate ranks
 //   Q_i = 1 + #{x_j < x_i, y_j < y_i} + 1/2 #{x_j = x_i, y_j < y_i}
 //           + 1/2 #{x_j < x_i, y_j = y_i} + 1/4 #{j != i: x_j = x_i, y_j = y_i}
-// used to be counted with an O(n^2) double loop; a sweep over x with a Fenwick
-// tree on the y ranks gives the same (exact, quarter-integer) values in
-// O(n log n).
+// are counted by a sweep over x with a Fenwick tree on the y ranks: the exact
+// quarter-integer values of the O(n^2) double loop, in O(n log n).
 // -----------------------------------------------------------------------------
 void bivariate_Q(const std::vector<double>& px, const std::vector<double>& py, std::vector<double>& Q, std::vector<int>& idx) {
   const size_t n = px.size();
@@ -376,18 +370,15 @@ double hoeffding_D_pairs(const std::vector<double>& px, const std::vector<double
 // -----------------------------------------------------------------------------
 // Distance correlation (Szekely, Rizzo & Bakirov 2007), V-statistic.
 //
-// Two defects are fixed here:
-//  * the value returned was sqrt(dCov^2 / (dVar^2_X * dVar^2_Y)) instead of
-//    sqrt(dCov^2 / sqrt(dVar^2_X * dVar^2_Y)): it was not scale-invariant and
-//    not even bounded by 1 (a column against itself gave 1.69 in one example,
-//    rescaling one column by 10 moved the value from 1 to 0.53);
-//  * it cost O(n^2) per pair of columns. With
+//  * dCor = sqrt(dCov^2 / sqrt(dVar^2_X * dVar^2_Y)), which is scale-invariant
+//    and bounded by 1;
+//  * the cost is O(n log n) per pair of columns. With
 //        dCov^2 = S_ab/n^2 - 2 sum_i a_i. b_i. / n^3 + a.. b.. / n^4
 //    (S_ab = sum_ij |x_i - x_j| |y_i - y_j|, a_i. = sum_j |x_i - x_j|), the row
 //    sums come from one sort and prefix sums, and S_ab from a sweep over x with
 //    a Fenwick tree on the y ranks (Huo & Szekely 2016, Technometrics 58:435),
 //    i.e. O(n log n).
-// Each column is centred and scaled first (dCor is invariant to both) to keep
+// Each column is centered and scaled first (dCor is invariant to both) to keep
 // the expanded sums well conditioned.
 // -----------------------------------------------------------------------------
 void standardise(const std::vector<double>& v, std::vector<double>& out, bool& ok) {
@@ -437,7 +428,7 @@ double distance_correlation_pairs(const std::vector<double>& px, const std::vect
   standardise(px, u, okx);
   standardise(py, v, oky);
   if (!okx || !oky) {
-    // A constant column has zero distance variance (as before, dCor = 0);
+    // A constant column has zero distance variance (dCor = 0);
     // a non-finite one gives no usable distances.
     const bool finite_x = std::all_of(px.begin(), px.end(), [](double z) { return std::isfinite(z); });
     const bool finite_y = std::all_of(py.begin(), py.end(), [](double z) { return std::isfinite(z); });
@@ -500,8 +491,8 @@ double distance_correlation_pairs(const std::vector<double>& px, const std::vect
 
 // -----------------------------------------------------------------------------
 // Biweight midcorrelation (WGCNA-style) with scaled MAD and fallbacks.
-// A zero MAD triggers the Pearson fallback; the old absolute threshold
-// (MAD <= 1e-10) also triggered it for any column measured on a small scale.
+// Only an exactly zero MAD triggers the Pearson fallback, so columns measured
+// on a small scale keep the robust estimate.
 // -----------------------------------------------------------------------------
 double bicor_pairs(const std::vector<double>& px, const std::vector<double>& py) {
   const int n = static_cast<int>(px.size());
@@ -573,8 +564,8 @@ double pbend_pairs(const std::vector<double>& px, const std::vector<double>& py,
   if (m <= 0 || m > n) return NA_REAL;
   const double What_x = Wx[static_cast<size_t>(std::min(m - 1, n - 1))];
   const double What_y = Wy[static_cast<size_t>(std::min(m - 1, n - 1))];
-  // Undefined only when W_hat is exactly zero (the old absolute 1e-10
-  // threshold rejected every small-scale column).
+  // Undefined only when W_hat is exactly zero (no absolute threshold, so
+  // small-scale columns are accepted).
   if (!(What_x > 0.0) || !(What_y > 0.0) || !std::isfinite(What_x) || !std::isfinite(What_y))
     return NA_REAL;
 
@@ -690,8 +681,8 @@ DataFrame obcorr(DataFrame df, std::string method = "all", int threads = 0) {
   const bool do_distance  = (method == "all" || method == "distance"  || method == "alternative");
   const bool do_biweight  = (method == "all" || method == "biweight"  || method == "robust");
   const bool do_pbend     = (method == "all" || method == "pbend"     || method == "robust");
-  // An unknown method used to fall through every branch and build a data
-  // frame out of zero-length columns.
+  // An unknown method would fall through every branch and build a data frame
+  // out of zero-length columns.
   if (!(do_pearson || do_spearman || do_kendall || do_hoeffding || do_distance ||
         do_biweight || do_pbend)) {
     stop("method must be one of: 'all', 'pearson', 'spearman', 'kendall', "
@@ -704,8 +695,8 @@ DataFrame obcorr(DataFrame df, std::string method = "all", int threads = 0) {
   // explicit positive `threads` wins; otherwise use at most 2, and never more
   // than the environment already allows (omp_get_max_threads() reflects
   // OMP_NUM_THREADS). The count is passed to this parallel region only
-  // (num_threads clause): omp_set_num_threads() used to change the thread
-  // count of the whole R session as a side effect.
+  // (num_threads clause), never through omp_set_num_threads(), which would
+  // change the thread count of the whole R session.
   int n_threads;
   if (threads > 0) {
     n_threads = threads;
@@ -747,7 +738,7 @@ DataFrame obcorr(DataFrame df, std::string method = "all", int threads = 0) {
 
   // Per-column work shared by every pair the column takes part in, done once
   // per column instead of once per pair: for a column without missing values
-  // its centred moments (Pearson) and mid-ranks with their moments
+  // its centered moments (Pearson) and mid-ranks with their moments
   // (Spearman, Hoeffding). Columns with missing values fall back to
   // pairwise-complete computations.
   struct ColCache {

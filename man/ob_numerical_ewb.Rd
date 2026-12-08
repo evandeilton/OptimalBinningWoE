@@ -66,7 +66,7 @@ A list containing the binning results:
       monotone (in the reported direction when one is fixed), checked on the reported
       WoE and on the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}.
       When monotonicity was requested and this is FALSE (the merges stop at
-      \code{min_bins}), a warning is raised. Up to version 1.14.1 nothing signalled it.
+      \code{min_bins}), a warning is raised.
   }
 }
 \description{
@@ -98,7 +98,7 @@ implements a \strong{Hybrid Discretization Pipeline}:
   to ensure a strictly increasing or decreasing relationship, which is a key
   requirement for interpretable Logistic Regression scorecards. Both directions
   are tried and the one that reaches a monotone WoE (else the larger total IV)
-  is kept; up to version 1.14.1 the first two bins decided the direction.
+  is kept.
 
   \item \strong{Phase 4: IV-Based Optimization}
   If the number of bins exceeds \code{max_bins}, the algorithm applies a
@@ -116,7 +116,7 @@ skewed or contains outliers, consider using \code{\link{ob_numerical_cm}} (Quant
 or winsorizing the data before using this function. Intervals left empty are dropped;
 if that leaves fewer than \code{min_bins} bins, the most populous bin holding at least
 two distinct values is split at the midpoint of its values until \code{min_bins} is
-reached (up to version 1.14.1 a single outlier could leave 2 bins).
+reached, so a single outlier cannot collapse the binning to 2 bins.
 }
 \examples{
 # Example 1: Uniform distribution (Ideal for Equal-Width)

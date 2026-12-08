@@ -22,11 +22,11 @@ using namespace OptimalBinning;
 
 
 // Global constants for better consistency and clarity
-// Constant removed (uses shared definition)
+// EPSILON is defined in common/
 static constexpr double LAPLACE_ALPHA = 0.5;  // Laplace smoothing parameter
 // Category used for NA when this entry point is called directly; the R wrapper
 // already maps NA to "NA", the token every categorical binner and
-// ob_apply_woe_cat()/obwoe_sql() use (this used to be "__MISSING__").
+// ob_apply_woe_cat()/obwoe_sql() use.
 static constexpr const char* MISSING_VALUE = "NA";
 
 // Namespace for utility functions
@@ -137,18 +137,15 @@ static bool woe_then_count(const CategoricalBin& a, const CategoricalBin& b) {
 }
 
 // Improved Categorical Binning with Sliding Window Binning (SWB)
-// Greedy similarity merging shared by the optimisation loops.
+// Greedy similarity merging shared by the optimization loops.
 //
 // Repeatedly merges the pair of bins (i before j in the current order) that
-// minimises  divergence_from(i, j) * (j directly after i ? 0.95 : 1),  the
-// first such pair in (i, j) order on ties -- the rule of the former full
-// scan -- until only 'target' bins remain. The former code rescanned all
-// O(B^2) pairs (four logarithms each) after every merge, O(B^3) in total:
-// minutes to hours once a few thousand categories passed bin_cutoff. Here
-// every bin keeps its best partner among the bins after it; after a merge
-// only the merged bin, the bins whose partner or neighbour changed, and the
+// minimizes  divergence_from(i, j) * (j directly after i ? 0.95 : 1),  the
+// first such pair in (i, j) order on ties, until only 'target' bins remain.
+// Every bin keeps its best partner among the bins after it; after a merge
+// only the merged bin, the bins whose partner or neighbor changed, and the
 // candidate pairs with the merged bin are re-evaluated. The pairs chosen are
-// exactly those of the full scan.
+// exactly those of a full O(B^2) scan per merge, at a fraction of the cost.
 //
 // keep_woe_order: after each merge the bins are re-sorted with the stable
 // woe_then_count() order, as merge_most_similar_bins() does.
@@ -315,7 +312,7 @@ static void greedy_similarity_merge(std::vector<CategoricalBin>& bins, size_t ta
 class OBC_SWB {
 private:
   // Enhanced bin statistics structure with uniqueness guarantee
-  // Local CategoricalBin definition removed
+  // CategoricalBin is defined in common/bin_structures.h
 
   
   // Input data (aggregated per distinct category, in name order) and
@@ -361,9 +358,8 @@ private:
     
     // Second pass: separate frequent and rare categories. When the frequent
     // categories plus the pooled rare bin cannot reach min_bins, the largest
-    // rare categories keep their own bins (only as many as needed): the
-    // result used to fall below min_bins -- down to a single bin with zero
-    // IV when no category reached bin_cutoff.
+    // rare categories keep their own bins (only as many as needed), so the
+    // result never falls below min_bins.
     std::vector<CategoricalBin> temp_bins;
     CategoricalBin low_freq_bin;
 
@@ -627,8 +623,8 @@ public:
       Rcpp::stop("Target must contain both 0 and 1 values");
     }
     
-    // min_bins > max_bins used to reach the final "merge while above
-    // max_bins" loop with merging disabled by min_bins: an endless loop.
+    // min_bins > max_bins would disable merging in the final "merge while
+    // above max_bins" loop and never terminate.
     if (min_bins < 1) {
       Rcpp::stop("min_bins must be at least 1");
     }
@@ -636,10 +632,7 @@ public:
       Rcpp::stop("max_bins must be greater than or equal to min_bins");
     }
     
-    // Cap the bin limits at the number of categories. The constructor
-    // parameters used to shadow the members here, so these adjustments were
-    // silently lost (min_bins above the number of categories then stopped the
-    // optimisation before monotonicity was checked).
+    // Cap the member bin limits at the number of categories.
     const int ncat = static_cast<int>(categories.size());
     max_bins = std::min(max_bins, ncat);
     min_bins = std::max(1, std::min(min_bins, max_bins));
@@ -673,8 +666,7 @@ public:
         total_neg += cat_neg[c];
       }
       
-      // max_bins = 1 with two categories: a single bin (it used to return
-      // two bins, above max_bins)
+      // max_bins = 1 with two categories: a single bin.
       while (static_cast<int>(bins.size()) > max_bins && bins.size() > 1) {
         bins[0].merge_with(bins[1]);
         bins.erase(bins.begin() + 1);

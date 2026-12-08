@@ -160,12 +160,8 @@ private:
   //
   // Computed from the counts, in the same left-to-right order as the total of
   // the merged configuration, so the value is bit-identical to building that
-  // configuration. It used to be built literally -- a full copy of the bin
-  // vector, category-name strings included, for every candidate pair -- and,
-  // above 10 bins, "cached" by pair position. That cache was wrong: a pair's
-  // score is the total IV of the whole configuration, so every merge
-  // invalidates all of them, and after the erase the cached positions pointed
-  // at different pairs. Stale scores then decided which pair was merged.
+  // configuration. No score is cached: a pair's score is the total IV of the
+  // whole configuration, so every merge invalidates all of them.
   double mergeScore(const std::vector<double>& prefix, size_t i) const {
     CategoricalBin merged;
     merged.count_pos = bins[i].count_pos + bins[i + 1].count_pos;
@@ -193,7 +189,7 @@ private:
     return prefix;
   }
 
-  // Merge rare bins (frequency < bin_cutoff) with their neighbours in
+  // Merge rare bins (frequency < bin_cutoff) with their neighbors in
   // event-rate order. With close_at_cutoff == false a run of consecutive rare
   // bins is pooled into one bin; with true, a pool is closed as soon as it
   // reaches bin_cutoff.
@@ -265,8 +261,7 @@ private:
 
     sep_hits = count_separator_hits(category_stats, bin_separator, sep_example);
 
-    // The bin limits cannot exceed the number of categories. (This used to
-    // need a second hash pass over every row, in the constructor.)
+    // The bin limits cannot exceed the number of categories.
     const int ncat = static_cast<int>(category_stats.size());
     max_bins = std::min(max_bins, ncat);
     min_bins = std::min(min_bins, max_bins);
@@ -329,12 +324,9 @@ private:
     // highest total IV as this engine reports it (its own Bayesian-smoothed
     // estimator, ivContribution(); the same criterion greedyMerge() uses
     // next), until max_n_prebins bins remain. Only the merged pair's terms
-    // change, so the pair maximising contribution(merged) - contribution(a)
+    // change, so the pair maximizing contribution(merged) - contribution(a)
     // - contribution(b) is the one-step optimum; ties go to the leftmost pair.
-    // The baseline kept the max_n_prebins largest bins and folded every other
-    // one into the smallest kept bin, whatever its event rate (audit E-04 /
-    // X-16): with 60 equal-size categories the 40 highest-rate ones became a
-    // single bin and the IV fell by 22% before greedyMerge() even started.
+    // Reducing along the rate order keeps dissimilar categories apart.
     if (static_cast<int>(bins.size()) > max_n_prebins) {
       std::stable_sort(bins.begin(), bins.end(), rate_then_count);
       for (auto& bin : bins) bin.calculate_metrics(total_pos, total_neg);
@@ -482,7 +474,7 @@ private:
     }
   }
 
-  // Mean absolute WoE gap between neighbouring bins
+  // Mean absolute WoE gap between neighboring bins
   double averageWoeGap() const {
     double total_gap = 0.0;
     for (size_t i = 1; i < bins.size(); i++) {

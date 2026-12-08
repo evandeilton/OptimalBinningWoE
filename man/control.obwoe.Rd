@@ -162,8 +162,8 @@ merging a rare level with the level of closest event rate. The pooled bin can
 be very heterogeneous, and it costs IV, in-sample as well as on new data.
 
 In a census-income case study (UCI Census-Income (KDD) data,
-\doi{10.24432/C5N30T}; target income above 50,000, 143,531 adults used to
-fit, IV measured on the held-out file, \code{jedi} with \code{min_bins = 2}
+\doi{10.24432/C5N30T}; target income above 50,000, 143,531 adults in the
+fitting sample, IV measured on the held-out file, \code{jedi} with \code{min_bins = 2}
 and \code{max_bins = 6}), 11 of the 16 education levels were pooled into one
 bin, putting "Less than 1st grade" (0.1\% events) together with "Doctorate
 degree" (52\%). Held-out IV for education was 0.67 at \code{bin_cutoff = 0.05}
@@ -174,7 +174,7 @@ cutoff is a per-feature choice: for a categorical feature with many levels,
 fit at a few cutoffs (for example 0.05, 0.02 and 0.005) and compare the IV on
 held-out data. In-sample IV cannot warn
 you off a cutoff that is too low, because smaller bins never lower it. Stop
-lowering the cutoff once the held-out IV no longer improves: bins of fewer
+lowering the cutoff once the held-out IV stops improving: bins of fewer
 than ~30 observations give unstable WoE estimates.
 
 \strong{max_n_prebins}: Critical for categorical features with many levels.

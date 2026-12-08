@@ -127,8 +127,7 @@ private:
     
     // Count distinct non-NaN values. Only min(unique_count, max_n_prebins)
     // and whether it is <= 2 are ever used, so the scan stops as soon as that
-    // many distinct values have been seen (a full hash set of 10^6 doubles
-    // used to be built for every call).
+    // many distinct values have been seen.
     const size_t unique_cap = static_cast<size_t>(std::max(3, max_n_prebins));
     std::unordered_set<double> unique_values;
     bool any_value = false;
@@ -175,9 +174,8 @@ private:
    * This is a special case where we create one bin per unique value.
    *
    * The cuts are the distinct values except the largest, and -Inf is never a
-   * cut. The last bin is open-ended ("(a;+Inf]"); it used to be labelled with
-   * the sample maximum as its upper bound although, like every other path,
-   * it receives everything above the last cutpoint.
+   * cut. The last bin is open-ended ("(a;+Inf]"): like every other path, it
+   * receives everything above the last cutpoint.
    */
   void create_unique_bins() {
     bins.clear();
@@ -210,11 +208,9 @@ private:
    * the first/last bin. Returns false when fewer than two distinct finite
    * values exist, in which case the caller bins by distinct value instead.
    *
-   * Former defects: an absolute 1e-10 test on max - min collapsed any feature
-   * measured on a small scale (e.g. values ~1e-11) into ONE bin whose counts
-   * were then added a second time by assign_data_to_bins() (counts summing to
-   * 2n); and with infinite or overflowing ranges (e.g. -1e308 and 1e308) the
-   * width was Inf/NaN, producing NaN cutpoints.
+   * No absolute tolerance is applied to max - min, so features on a small
+   * scale (e.g. values ~1e-11) are binned normally, and infinite or
+   * overflowing ranges (e.g. -1e308 and 1e308) never yield NaN cutpoints.
    */
   bool create_prebins() {
     double min_value = std::numeric_limits<double>::infinity();
@@ -262,11 +258,9 @@ private:
   /**
    * Assign data observations to appropriate bins
    *
-   * Bins are right-closed, (lower, upper], as labelled: a value belongs to the
-   * first bin whose upper bound is >= the value (lower_bound). The former
-   * upper_bound search sent a value lying exactly on a boundary to the bin
-   * ABOVE it, so counts disagreed with the returned cutpoints on integer or
-   * rounded features.
+   * Bins are right-closed, (lower, upper], as labeled: a value belongs to the
+   * first bin whose upper bound is >= the value (lower_bound), so a value on
+   * a boundary is counted in the bin below it.
    */
   void assign_data_to_bins() {
     std::vector<double> upper_bounds;
@@ -430,10 +424,9 @@ private:
   /**
    * Enforce monotonicity in WoE values by merging violating bins.
    *
-   * Audit C-08: the direction used to be taken from the first two bins
-   * alone, which picks the wrong one in ~16% of runs under a weak trend and
-   * then merges in cascade down to min_bins. Both directions are now run on
-   * the same bins (as OBN_BB does) and the result kept is the one that
+   * Both directions are run on the same bins (as OBN_BB does), rather than
+   * taking the direction from the first two bins, which can pick the wrong
+   * one under a weak trend. The result kept is the one that
    * reaches a monotone WoE, or, when both or neither do, the one with the
    * larger total IV (ties: increasing).
    */
@@ -502,7 +495,6 @@ private:
             (!prefer_increasing && bins[i].woe > bins[i-1].woe + EPSILON)) {
           
           // IV-preserving merge strategy
-          // Note: iv_loss_prev and iv_loss_next originally computed but not used
           // The merged IV is calculated below
           
           // Estimate merged IVs
@@ -550,9 +542,10 @@ private:
    * Remove bins that received no observation.
    *
    * Equal-width intervals over a skewed or outlying range are often empty,
-   * and merge_rare_bins() stops at min_bins, so empty intervals reached the
-   * output, where their WoE/IV are pure smoothing artefacts. An empty bin is folded into its left neighbour (the first one
-   * into its right neighbour), which leaves every other bin untouched.
+   * and merge_rare_bins() stops at min_bins, so empty intervals would reach
+   * the output, where their WoE/IV are pure smoothing artifacts. An empty bin
+   * is folded into its left neighbor (the first one into its right neighbor),
+   * which leaves every other bin untouched.
    */
   void drop_empty_bins() {
     for (size_t i = 0; i < bins.size() && bins.size() > 1; ) {
@@ -567,12 +560,12 @@ private:
   }
 
   /**
-   * Restore min_bins after empty bins were dropped (audit X-14 / C-06).
+   * Restore min_bins after empty bins were dropped.
    *
    * merge_rare_bins() stops at min_bins and drop_empty_bins() runs after it,
    * so equal-width intervals emptied by an outlier (x ~ N(0,1) plus one value
-   * of 1e5: every observation but one in the first interval) left fewer than
-   * min_bins bins -- e.g. 999 / 1 -- with an IV of about 0. As in
+   * of 1e5: every observation but one in the first interval) can leave fewer
+   * than min_bins bins -- e.g. 999 / 1 -- with an IV of about 0. As in
    * OBN_KMB::removeEmptyBins, the most populous bin holding at least two
    * distinct finite values is bisected at the midpoint of its smallest and
    * largest value (both halves are non-empty) until min_bins is reached or
@@ -778,11 +771,9 @@ public:
 };
 
 
-// Audit X-11 (B-05, C-09, E-14): honest monotonicity flag. The merge loops
-// that enforce monotonicity stop at min_bins and used to return a WoE that is
-// not monotonic with no signal at all (converged = TRUE, a direction label
-// that only states the intended direction). The final WoE of the regular bins
-// (a missing-value bin labelled "NA" is excluded) is now verified and
+// Monotonicity flag. The merge loops that enforce monotonicity stop at
+// min_bins, so the requested order may not be reached. The final WoE of the
+// regular bins (a missing-value bin labeled "NA" is excluded) is checked and
 // reported as `monotonic`: non-decreasing for dir > 0, non-increasing for
 // dir < 0, either for dir == 0 (tolerance 1e-9). The same order is required
 // of the reference WoE, log((pos + 0.5) / (neg + 0.5)) up to a constant (the

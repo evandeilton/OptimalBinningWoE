@@ -128,7 +128,7 @@ only identifiers that need it, \code{"always"} quotes everything,
 \item{indent}{Whole number between 0 and 1000 giving the number of spaces
 prefixed to each \code{WHEN} line. Default \code{4}.}
 
-\item{comment}{Logical. Prepend an audit header with the package version,
+\item{comment}{Logical. Prepend a provenance header with the package version,
 the algorithm and the per-variable Information Value? Default \code{TRUE}.}
 
 \item{class_index}{Integer or \code{NULL} (default). For multinomial models
@@ -162,7 +162,7 @@ An object of class \code{"obwoe_sql"}, which is a character vector
 \description{
 Translates a fitted binning into executable SQL so the Weight of Evidence
 transformation can be applied directly inside a database, with no round
-trip through R. Every optimised bin becomes one \code{WHEN} branch of a
+trip through R. Every optimized bin becomes one \code{WHEN} branch of a
 \code{CASE} expression, reproducing the interval and category assignments
 of \code{\link{obwoe_apply}} exactly. For a scorecard from
 \code{\link{obwoe_scorecard}} it returns the scoring SQL instead: the
@@ -216,7 +216,7 @@ Cut points are read from the fitted \code{cutpoints} vector, never parsed
 back from bin labels: label formatting varies between algorithms whereas
 \code{cutpoints} is the authoritative numeric boundary. Duplicated cut
 points are removed exactly as \code{\link{obwoe_apply}} removes them, and a
-variable whose de-duplicated cut points no longer match its bin count is
+variable whose de-duplicated cut points do not match its bin count is
 skipped with a warning rather than exported with a wrong mapping.
 }
 

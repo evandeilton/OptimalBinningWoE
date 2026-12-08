@@ -294,12 +294,9 @@ test_that("step_obwoe accepts valid algorithm names", {
 })
 
 
-test_that("[B3/C-05] print.step_obwoe works with algorithm = tune::tune()", {
-  # x$algorithm can be an unevaluated language object before the step is
-  # prepped -- tune::tune() returns a call, not a string. print.step_obwoe()
-  # used to do sprintf("%s", x$algorithm), which errors on a language
-  # object instead of formatting it, so print(rec) broke for any recipe
-  # tagging step_obwoe(algorithm = tune()) for hyperparameter tuning.
+test_that("print.step_obwoe works with algorithm = tune::tune()", {
+  # Before prep, x$algorithm can be a call (tune::tune()), not a string;
+  # print() must format it so a recipe tagged for tuning still prints.
   skip_if_not_installed("tune")
 
   df <- create_small_data()
@@ -343,13 +340,10 @@ test_that("prep.step_obwoe resolves 'auto' algorithm for binary target", {
   expect_equal(prepped$steps[[1]]$algorithm, "jedi")
 })
 
-test_that("[B2/C-02] prep.step_obwoe resolves 'auto' using observed levels only", {
-  # 'auto' used to switch to the multiclass algorithm ("jedi_mwoe") whenever
-  # the outcome factor *declared* more than 2 levels, even if only 2 were
-  # actually observed in the training rows (e.g. after a filter or a
-  # resample). That produced a matrix-valued 'woe' and corrupted bake()
-  # with silent linear-index recycling. It must resolve like a genuine
-  # binary target when only two levels are observed.
+test_that("prep.step_obwoe resolves 'auto' using observed levels only", {
+  # An outcome factor that declares more than 2 levels but has only 2 in the
+  # training rows (e.g. after a filter or a resample) is a binary target, so
+  # 'auto' must not resolve to the multiclass algorithm.
   skip_if_not_installed("OptimalBinningWoE")
 
   df <- create_small_data()
@@ -517,14 +511,10 @@ test_that("bake.step_obwoe works with output='woe'", {
   expect_type(baked$age, "double") # WoE values are numeric
 })
 
-test_that("[C5/A-03] bake.step_obwoe handles a numerical column arriving as a factor", {
-  # vals_num <- as.numeric(vals) returns the integer LEVEL CODES when vals
-  # is a factor, not the numeric values the levels represent, so bin
-  # assignment was silently wrong for a numerical predictor delivered as a
-  # factor at bake() time (e.g. a data source that stores everything as
-  # factors). This compares the WoE assigned to a factor-typed copy of the
-  # column against the WoE assigned to the original numeric column: they
-  # must be identical, and bake() must warn about the type mismatch.
+test_that("bake.step_obwoe handles a numerical column arriving as a factor", {
+  # A factor holding numbers is binned by the values its levels represent,
+  # not by its level codes: the WoE of a factor-typed copy of the column must
+  # equal the WoE of the numeric column, and bake() warns about the type.
   skip_if_not_installed("OptimalBinningWoE")
 
   df <- create_small_data()

@@ -355,9 +355,7 @@ ob_numerical_mdlp <- function(feature,
     stop("Target must contain exactly two classes: 0 and 1.")
   }
 
-  # [D7] Uniformized to >= 2L, matching every sibling numerical wrapper
-  # (ldb, mblp, mob, oslp, ubsd, udt); this one and obn_mrblp.R were the
-  # only two that still accepted min_bins = 1.
+  # Same bound as every numerical wrapper: a binning needs at least two bins.
   if (min_bins < 2L) {
     stop("min_bins must be at least 2.")
   }

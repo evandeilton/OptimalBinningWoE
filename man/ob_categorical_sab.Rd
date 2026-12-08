@@ -82,9 +82,9 @@ A list containing the results of the optimal binning procedure:
 }
 \description{
 This function performs optimal binning for categorical variables by
-maximizing the Information Value (IV). Up to version 1.14.1 it used a
-Simulated Annealing (SA) search; since the forensic audit (findings C-02,
-C-03, C-04) the same interface solves the problem exactly.
+maximizing the Information Value (IV). Despite the SAB (simulated annealing)
+name, the search is exact: a dynamic program over the categories ordered by
+their shrunk event rate.
 }
 \details{
 For a binary target and an IV that is a sum of convex per-bin terms, the
@@ -100,7 +100,7 @@ algorithm therefore:
         overall event rate and \eqn{m = 20} pseudo-observations (ties by
         count, then name);
   \item with more than \code{max_n_prebins} categories, merges the
-        smallest run of consecutive categories into its neighbour with the
+        smallest run of consecutive categories into its neighbor with the
         closer shrunk rate until \code{max_n_prebins} pre-bins remain (the
         pre-binning of \code{\link{ob_categorical_mba}});
   \item for every \eqn{k} in \code{[min_bins, max_bins]}, runs a dynamic
@@ -118,12 +118,8 @@ algorithm therefore:
 }
 
 The result is exact for this objective (over the categories themselves
-when there are at most \code{max_n_prebins} of them). The former
-simulated-annealing
-search stopped after about 200 iterations without improvement, penalized
-solutions by their arbitrary bin labels and re-heated its temperature,
-which left it 11--17\% below the optimum on 40--150 categories while
-reporting \code{converged = TRUE}.
+when there are at most \code{max_n_prebins} of them) and uses no random
+numbers, so it does not depend on \code{set.seed()}.
 
 \strong{Minimum evidence.} The raw event rate of a category with a few rows
 is mostly noise: with 200 categories of about 10 rows, the categories that

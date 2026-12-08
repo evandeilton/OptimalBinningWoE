@@ -95,13 +95,12 @@
 #'     \deqn{P_0 = (1 - r_0)^{n} \le 0.01}
 #'     (\eqn{r_0^{n}} for a bin without non-events), roughly
 #'     \eqn{n r_0 \ge 4.6}. Otherwise the least supported pure bin is merged with
-#'     the neighbour whose merge keeps the largest total IV, and the test is
+#'     the neighbor whose merge keeps the largest total IV, and the test is
 #'     repeated.
 #' }
 #' With rare events (a handful of training events) this keeps blocks that are
 #' empty of events only by chance from staying as separate bins; a perfect
-#' separator (\eqn{n r_0} large) is unaffected. Versions up to 1.14.1 had no such
-#' rule.
+#' separator (\eqn{n r_0} large) is unaffected.
 #'
 #' \strong{Phase 3: Initial WoE/IV Calculation}
 #'
@@ -117,8 +116,7 @@
 #'
 #' \deqn{\text{increasing} = \begin{cases} \text{TRUE} & \text{if } \#\{\text{WoE}_i > \text{WoE}_{i-1}\} \ge \#\{\text{WoE}_i < \text{WoE}_{i-1}\} \\ \text{FALSE} & \text{otherwise} \end{cases}}
 #'
-#' This is also the rule used by MOB (which in earlier versions used the first two bins only,
-#' \code{WoE[1] >= WoE[0]}). It differs from:
+#' This is also the rule used by MOB. It differs from:
 #' \itemize{
 #'   \item \strong{MBLP}: Uses Pearson correlation between bin indices and WoE
 #' }
@@ -138,9 +136,9 @@
 #'
 #' where the total is computed exactly as reported (\code{laplace_smoothing} per
 #' bin, all \eqn{k-1} bins renormalized), i.e. a greedy step on the reported
-#' objective. (Versions up to 1.14.1 merged the pair with the smallest
+#' objective. The pair is not chosen by the smallest
 #' \eqn{|\text{IV}_i - \text{IV}_{i+1}|}, which is 0 for two bins with opposite WoE
-#' and equal IV, the most distinct pair.) The same IV change chooses the neighbour
+#' and equal IV, the most distinct pair. The same IV change chooses the neighbor
 #' of a rare bin in Phase 2.
 #'
 #' \strong{Theoretical Foundations}
@@ -161,7 +159,7 @@
 #' \tabular{llll}{
 #'   \strong{Method} \tab \strong{Pre-binning} \tab \strong{Direction Detection} \tab \strong{Merge Criterion} \cr
 #'   MRBLP \tab Equal-frequency \tab Majority vote \tab Min IV loss \cr
-#'   MOB \tab Equal-frequency \tab First two bins \tab Min IV loss \cr
+#'   MOB \tab Equal-frequency \tab Majority vote \tab Min IV loss \cr
 #'   MBLP \tab Quantile-based \tab Pearson correlation \tab Min IV loss \cr
 #'   MDLP \tab Equal-frequency \tab N/A (optional) \tab MDL cost \cr
 #' }
@@ -287,9 +285,7 @@ ob_numerical_mrblp <- function(feature,
     stop("Target must contain exactly two classes: 0 and 1.")
   }
 
-  # [D7] Uniformized to >= 2L, matching every sibling numerical wrapper
-  # (ldb, mblp, mob, oslp, ubsd, udt); this one and obn_mdlp.R were the
-  # only two that still accepted min_bins = 1.
+  # Same bound as every numerical wrapper: a binning needs at least two bins.
   if (min_bins < 2L) {
     stop("min_bins must be at least 2.")
   }

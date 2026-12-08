@@ -155,7 +155,7 @@ dec_exact <- function(x) {
 #' * Otherwise, when the literal carries more digits than are needed to
 #'   separate two doubles, exactly one double prints back as the literal, so
 #'   `as.numeric()`'s answer is accepted once `sprintf()` confirms it.
-#' * Otherwise the neighbouring doubles are bracketed around the literal by
+#' * Otherwise the neighboring doubles are bracketed around the literal by
 #'   exact decimal comparison and the nearer of the two wins, deciding the
 #'   midpoint as `2*lit` against `a + b` so that no inexact subtraction enters.
 #'

@@ -101,7 +101,7 @@
 #' \itemize{
 #'   \item \strong{Before binning}: Stabilize binning algorithms by removing
 #'     extreme values that could create singleton bins.
-#'   \item \strong{Data quality audit}: Identify features with excessive missingness
+#'   \item \strong{Data quality checks}: Identify features with excessive missingness
 #'     or outliers.
 #'   \item \strong{Model deployment}: Ensure test data undergoes identical
 #'     preprocessing as training data.

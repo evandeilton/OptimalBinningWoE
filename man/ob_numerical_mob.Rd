@@ -125,8 +125,6 @@ where \eqn{\text{IV}^{EB}} is an empirical-Bayes IV: each bin's event rate is
 shrunk towards the overall rate by a beta prior worth 50 pseudo-observations, so
 a few rows with an extreme observed rate are not kept apart on weak evidence.
 The shrinkage only decides the direction; reported WoE and IV are unchanged.
-(Up to version 1.14.1 the loss was \eqn{\text{IV}_i + \text{IV}_{i+d}}, which
-never subtracted the IV of the merged bin.)
 
 Merging continues until all bins meet the frequency threshold or \code{min_bins}
 is reached.
@@ -156,8 +154,8 @@ over adjacent bins (as MRBLP does):
 
 \deqn{\text{should\_increase} = \begin{cases} \text{TRUE} & \text{if } \#\{\text{WoE}_i > \text{WoE}_{i-1}\} \ge \#\{\text{WoE}_i < \text{WoE}_{i-1}\} \\ \text{FALSE} & \text{otherwise} \end{cases}}
 
-(Earlier versions used the first two bins only, \eqn{\text{WoE}_1 \ge \text{WoE}_0},
-which let sampling noise in the two lowest pre-bins reverse the direction.)
+A vote over all adjacent pairs keeps sampling noise in the two lowest pre-bins
+from reversing the direction.
 
 For each bin \eqn{i} from 1 to \eqn{k-1}, violations are detected as:
 

@@ -149,8 +149,7 @@ public:
     cneg_vals.reserve(nb);
 
     for (const auto& b : bins) {
-      // Right-closed (lower; upper], as observations are assigned. These
-      // labels used to read "[lower;upper)".
+      // Right-closed (lower; upper], as observations are assigned.
       std::ostringstream oss;
       oss << std::fixed << std::setprecision(6);
       if (std::isinf(b.lower_bound)) {
@@ -261,8 +260,8 @@ private:
 
   /**
    * @brief One bin (one distinct value) or two bins split between the two
-   * values. The cutpoint of the two-bin case used to be left out of the
-   * returned `cutpoints`, which then described a single bin.
+   * values. The two-bin case returns its cutpoint, so `cutpoints` describes
+   * both bins.
    */
   void handle_low_unique_values(const std::vector<double>& unique_vals) {
     bins.clear();
@@ -307,8 +306,8 @@ private:
    *
    * Mean and sd are computed on the data rescaled by max|x| when the plain
    * sums overflow (features near the largest double); non-finite candidate
-   * edges are discarded. Before, such features produced NaN edges, which break
-   * the ordering of std::set (undefined behaviour) and yielded NaN cutpoints.
+   * edges are discarded: NaN edges would break the ordering of std::set
+   * (undefined behavior) and yield NaN cutpoints.
    */
   void create_initial_bins() {
     // Statistics of the finite values only (there is at least one: three or
@@ -423,9 +422,8 @@ private:
   /**
    * @brief Merge bins whose share is below bin_cutoff.
    *
-   * The direction (left or right neighbour) minimises IV_i + IV_neighbour as
-   * documented; the IVs are now computed before and after every merge (they
-   * used to be all zero here, so every rare bin was merged to the left).
+   * The direction (left or right neighbor) minimizes IV_i + IV_neighbor as
+   * documented; the IVs are computed before and after every merge.
    * Empty bins -- the sd-based edges can fall outside the data range -- are
    * merged even when that goes below min_bins, since min_bins cannot be met
    * with bins that hold no observation.
@@ -600,8 +598,8 @@ private:
   /**
    * @brief Cutpoints = lower bounds of bins 2..k (strictly increasing, finite).
    *
-   * No tolerance-based de-duplication: the shared 1e-10 absolute tolerance
-   * silently dropped genuine cutpoints of small-scale features, leaving fewer
+   * No tolerance-based de-duplication: an absolute tolerance such as 1e-10
+   * would drop genuine cutpoints of small-scale features, leaving fewer
    * cutpoints than bins.
    */
   void update_cutpoints() {

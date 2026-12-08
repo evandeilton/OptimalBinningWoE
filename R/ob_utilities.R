@@ -173,11 +173,10 @@ obwoe_gains_variable <- function(binned_df, target, group_var = "bin") {
 #' @title Internal: Coerce a Target to Integer Class Labels
 #'
 #' @description
-#' Every binning wrapper used to call \code{as.integer(target)} directly. That
-#' truncates silently: a target of \code{0.7} became class \code{0}, a factor
-#' \code{factor(c(0, 1))} became the level codes \code{1, 2}, and a character
-#' \code{"yes"} became \code{NA} with only a coercion warning. This helper
-#' accepts the encodings that carry integer class labels unambiguously
+#' \code{as.integer(target)} truncates silently: a target of \code{0.7}
+#' becomes class \code{0}, \code{factor(c(0, 1))} becomes the level codes
+#' \code{1, 2}, and \code{"yes"} becomes \code{NA} with only a coercion
+#' warning. This helper accepts the encodings that carry integer class labels unambiguously
 #' (integer, whole-valued double, logical, and factor or character whose
 #' values read as whole numbers) and stops on anything else. Missing values are
 #' passed through so that each algorithm reports them with its own message.

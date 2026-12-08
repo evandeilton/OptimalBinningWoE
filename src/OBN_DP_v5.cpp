@@ -168,8 +168,7 @@ public:
     }
     
     // Sort the feature once; the distinct values and the pre-bin quantiles
-    // are both read from this copy (it used to be sorted twice, once through
-    // an index permutation).
+    // are both read from this copy.
     std::vector<double> sorted_feature = feature;
     std::sort(sorted_feature.begin(), sorted_feature.end());
 
@@ -332,8 +331,8 @@ private:
     if (unique_values.size() == 2) {
       // For two unique values, split between them. The plain midpoint
       // overflows for values near +/-DBL_MAX and is +/-Inf or NaN when a value
-      // is infinite, which produced a non-finite cutpoint (and, for NaN, an
-      // edge vector that is no longer sorted). Fall back to a finite split
+      // is infinite, which would give a non-finite cutpoint (and, for NaN, an
+      // unsorted edge vector). Fall back to a finite split
       // point that still separates the two values under the (a, b] rule.
       const double a = unique_values[0], b = unique_values[1];
       double split = (a + b) / 2.0;
@@ -462,11 +461,8 @@ private:
   void calculate_iv() {
     iv_values.resize(woe_values.size());
 
-    // Audit E-06 / C-14 / B-09 (theme T3): the IV used the RAW shares
-    // pos/total_pos - neg/total_neg times the SMOOTHED WoE, so a bin could get a
-    // negative IV (e.g. a bin without events whose smoothed WoE is positive).
-    // The same smoothed shares now enter WoE and IV, IV = (p - q) * ln(p / q) >=
-    // 0; the WoE estimator is unchanged.
+    // The same smoothed shares enter WoE and IV, so IV = (p - q) * ln(p / q) >= 0
+    // for every bin, including a bin without events.
     // Shares as in compute_woe(..., SmoothingMethod::BAYESIAN,
     // BAYESIAN_PRIOR_STRENGTH), the estimator of woe_values.
     const double tp = static_cast<double>(static_cast<int>(total_pos));
@@ -558,9 +554,8 @@ private:
       monotonic_trend = "ascending";
       return;
     }
-    // P3.6 fix (2026-05-16): replaced naive Pearson formula (catastrophic
-    // cancellation for large-magnitude features) with Welford's numerically
-    // stable algorithm already available in monotonicity_utils.h.
+    // Welford's algorithm (monotonicity_utils.h) avoids the catastrophic
+    // cancellation of the naive Pearson formula for large-magnitude features.
     // +/-Inf observations make the correlation NaN (which then read as
     // "descending"); the direction is estimated from the finite ones.
     bool all_finite = true;
@@ -723,7 +718,7 @@ private:
    * Bins with fewer observations than bin_cutoff proportion are merged
    */
   void handle_rare_bins() {
-    // P6.1 fix (2026-05-16): renamed local to avoid shadowing class member total_count
+    // Named rare_total so it does not shadow the member total_count.
     double rare_total = std::accumulate(counts.begin(), counts.end(), 0.0);
     bool merged = true;
     int iterations = 0;
@@ -776,11 +771,9 @@ private:
 };
 
 
-// Audit X-11 (B-05, C-09, E-14): honest monotonicity flag. The merge loops
-// that enforce monotonicity stop at min_bins and used to return a WoE that is
-// not monotonic with no signal at all (converged = TRUE, a direction label
-// that only states the intended direction). The final WoE of the regular bins
-// (a missing-value bin labelled "NA" is excluded) is now verified and
+// Monotonicity flag. The merge loops that enforce monotonicity stop at
+// min_bins, so the requested order may not be reached. The final WoE of the
+// regular bins (a missing-value bin labeled "NA" is excluded) is checked and
 // reported as `monotonic`: non-decreasing for dir > 0, non-increasing for
 // dir < 0, either for dir == 0 (tolerance 1e-9). The same order is required
 // of the reference WoE, log((pos + 0.5) / (neg + 0.5)) up to a constant (the
@@ -857,15 +850,14 @@ Rcpp::List optimal_binning_numerical_dp(
  }
  
  // Convert R vectors to C++. Rows with a missing feature (NA/NaN) are
- // excluded from the fit, as in every other numerical engine (they used to
- // stop the fit with an error).
+ // excluded from the fit, as in every other numerical engine.
  std::vector<double> feature_vec;
  std::vector<unsigned int> target_vec;
  feature_vec.reserve(static_cast<size_t>(feature.size()));
  target_vec.reserve(static_cast<size_t>(target.size()));
 
- // Validate and convert target values — validate BEFORE push to avoid
- // inserting unsigned-wrapped garbage into target_vec (P1.2 fix 2026-05-16)
+ // Validate each target value BEFORE pushing it, so no negative or NA value
+ // is wrapped into an unsigned entry of target_vec.
  for (R_xlen_t i = 0; i < target.size(); ++i) {
    if (IntegerVector::is_na(target[i])) {
      Rcpp::stop("Target cannot contain NA values");

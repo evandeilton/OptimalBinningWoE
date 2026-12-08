@@ -87,7 +87,7 @@
 #'         isolated only if its purity is significant at the 5\% level under the
 #'         overall event rate \eqn{r_0}: \eqn{(1 - r_0)^n \le 0.05} for a bin of
 #'         \eqn{n} observations without events (\eqn{r_0^n \le 0.05} without
-#'         non-events). Otherwise it is merged with the neighbour whose merge keeps
+#'         non-events). Otherwise it is merged with the neighbor whose merge keeps
 #'         the larger total divergence, while more than \code{min_bins} bins remain.
 #'   \item \strong{Monotonicity:} If \code{is_monotonic = TRUE}, forces the WoE trend
 #'         to be monotonic by merging "violating" bins in the direction that

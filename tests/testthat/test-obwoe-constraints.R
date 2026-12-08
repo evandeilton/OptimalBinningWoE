@@ -8,7 +8,7 @@ cons_lc <- function() {
   lc
 }
 
-# Section 2 WoE and IV from counts, smoothing a = 0.5.
+# Reported WoE and IV from counts, smoothing a = 0.5.
 cons_woe_iv <- function(b, g, a = 0.5) {
   J <- length(b)
   p <- (b + a) / (sum(b) + a * J)

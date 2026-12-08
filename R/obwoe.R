@@ -977,18 +977,15 @@ obwoe <- function(data,
     min_level_count
   )
 
-  # The empty template goes first, exactly as the incremental rbind() used to
-  # start from it, so the stacked table keeps the same columns and types.
+  # The empty template goes first, so the stacked table keeps its columns and
+  # types even when no feature produced a row.
   summary_data <- do.call(rbind, c(list(summary_data), summary_rows))
 
   # Build output
   #
-  # [B-01] The fitted object records the configuration it was fitted with.
-  # Without it a saved model cannot say what separator, cut-off or bin limits
-  # produced it, so anything downstream that needs one has to guess -- which
-  # is why .ob_points_sql() and obwoe_apply() used to hard-code the separator.
-  # `call` is not a substitute: it captures only the arguments the caller
-  # typed, never the defaults that actually applied.
+  # The fitted object records the configuration it was fitted with, so the
+  # separator, cut-off and bin limits are read from it downstream. `call` is
+  # not a substitute: it holds only the arguments typed, not the defaults.
   out <- list(
     results = results,
     summary = summary_data,
@@ -1198,9 +1195,8 @@ obwoe <- function(data,
 #' @param default Separator to assume when the object does not carry one.
 #'
 #' @details
-#' Objects fitted before 1.13.2 have no \code{control} element, so the default
-#' stands in for them. That keeps models saved by earlier versions readable
-#' instead of erroring on a missing field.
+#' Objects without a \code{control} element fall back to the default, so they
+#' stay readable instead of erroring on a missing field.
 #'
 #' @return A length-one character string.
 #' @keywords internal
@@ -1253,7 +1249,7 @@ obwoe <- function(data,
 #'
 #' @details
 #' Some numerical algorithms (e.g. \code{\link{ob_numerical_udt}}) give missing
-#' values a bin of their own, labelled \code{"NA"} and placed last, so the bins
+#' values a bin of their own, labeled \code{"NA"} and placed last, so the bins
 #' outnumber the cut-point intervals by one. Every interval-based consumer
 #' (\code{obwoe_apply()}, the SQL generators, the interval columns of
 #' \code{obwoe_select()}) must then map the intervals to the other bins and
@@ -2843,8 +2839,8 @@ obwoe <- function(data,
 #' be very heterogeneous, and it costs IV, in-sample as well as on new data.
 #'
 #' In a census-income case study (UCI Census-Income (KDD) data,
-#' \doi{10.24432/C5N30T}; target income above 50,000, 143,531 adults used to
-#' fit, IV measured on the held-out file, \code{jedi} with \code{min_bins = 2}
+#' \doi{10.24432/C5N30T}; target income above 50,000, 143,531 adults in the
+#' fitting sample, IV measured on the held-out file, \code{jedi} with \code{min_bins = 2}
 #' and \code{max_bins = 6}), 11 of the 16 education levels were pooled into one
 #' bin, putting "Less than 1st grade" (0.1\% events) together with "Doctorate
 #' degree" (52\%). Held-out IV for education was 0.67 at \code{bin_cutoff = 0.05}
@@ -2855,7 +2851,7 @@ obwoe <- function(data,
 #' fit at a few cutoffs (for example 0.05, 0.02 and 0.005) and compare the IV on
 #' held-out data. In-sample IV cannot warn
 #' you off a cutoff that is too low, because smaller bins never lower it. Stop
-#' lowering the cutoff once the held-out IV no longer improves: bins of fewer
+#' lowering the cutoff once the held-out IV stops improving: bins of fewer
 #' than ~30 observations give unstable WoE estimates.
 #'
 #' \strong{max_n_prebins}: Critical for categorical features with many levels.
@@ -3383,7 +3379,7 @@ summary.obwoe <- function(object, sort_by = "iv", decreasing = TRUE, ...) {
     bins <- successful$n_bins
 
     # na.rm = TRUE is right for a partially-observed vector, but wrong when
-    # nothing was observed at all: it turns "IV was never measured" into
+    # nothing was observed at all: it turns "IV not measured" into
     # sum = 0, mean = NaN and range = [Inf, -Inf], asserting "no predictive
     # power" about features that simply have no IV recorded. Report NA instead.
     has_iv <- any(is.finite(ivs))
@@ -4138,8 +4134,8 @@ obwoe_apply <- function(data,
         result[[bin_col]] <- rep(bins[1], n)
         result[[woe_col]] <- rep(unname(woe[1]), n)
       } else {
-        # CRAN fix: Validate cutpoints to ensure uniqueness
-        # This can occur due to floating-point precision issues or algorithm edge cases
+        # cut() needs unique, sorted breaks; duplicates can come from
+        # floating-point ties in the stored cutpoints.
         cutpoints <- sort(unique(cutpoints))
 
         # Verify cutpoints remain after deduplication
@@ -4157,8 +4153,8 @@ obwoe_apply <- function(data,
         breaks <- c(-Inf, cutpoints, Inf)
         n_intervals <- length(breaks) - 1
 
-        # CRAN fix: Validate that number of intervals matches number of bins
-        # If deduplication changed the bin count, use fallback mapping
+        # If deduplication changed the interval count, the bins do not match
+        # the intervals: use the fallback mapping.
         if (n_intervals != length(bins)) {
           warning(sprintf(
             "Feature '%s': Cutpoint deduplication changed interval count from %d to %d. Using fallback mapping.",
@@ -4226,34 +4222,21 @@ obwoe_apply <- function(data,
       # Categorical: direct mapping
       feat_char <- enc2utf8(as.character(feat_vec))
 
-      # [C-03] Value used for a MISSING (NA) categorical input: the fitted
-      # bin whose categories include one of the tokens the categorical
-      # wrappers use for missing values (e.g. ob_categorical_jedi() maps
-      # NA -> "NA" before fitting), mirroring the na_categories default in
-      # obwoe_sql() (c("NA", "Missing", "")). na_woe is only a fallback for
-      # a feature where the binner built no such bin. Before this fix,
-      # obwoe_apply() always returned na_woe for NA regardless of whether a
-      # missing-value bin was fitted, while obwoe_sql()'s default
-      # null_to_na_bin = TRUE routed IS NULL to that bin's WoE -- so R and
-      # the generated SQL scored the same missing value differently.
+      # A missing (NA) categorical input takes the WoE of the fitted bin
+      # holding one of the missing-value tokens, the na_categories default of
+      # obwoe_sql(), so R and the generated SQL score it alike. na_woe is the
+      # fallback when no such bin was fitted.
       sql_na_categories <- c("NA", "Missing", "")
 
-      # Split by the separator the model was actually fitted with, which
-      # [B-01] now records; it was hard-coded to "%;%" before, so a model
-      # fitted through control.obwoe(bin_separator = ...) had its grouped
-      # categories silently left unmatched here and scored as na_woe. The
-      # pieces must NOT be trimmed: a category carrying leading or trailing
-      # whitespace would otherwise become unmatchable and fall back to
-      # 'na_woe' just as silently.
+      # Split by the separator the model was fitted with. The pieces are not
+      # trimmed: a category with leading or trailing whitespace must still match.
       bin_labels <- unname(as.character(bins))
       woe_vals <- unname(woe)
       parts <- .ob_split_categories(bin_labels, bin_separator)
 
-      # Category -> bin lookup table, resolved with one vectorised match()
-      # instead of an R closure called once per row. A category listed in
-      # more than one bin resolves to the FIRST such bin, as the CASE
-      # expression of obwoe_sql() and ob_apply_woe_cat() do, so R and SQL
-      # score it identically (the old name-keyed list took the last one).
+      # Category -> bin lookup table, resolved with one vectorized match(). A
+      # category listed in more than one bin resolves to the FIRST such bin, as
+      # the CASE expression of obwoe_sql() and ob_apply_woe_cat() do.
       keys <- unlist(parts, use.names = FALSE)
       owner <- rep.int(seq_along(bin_labels), lengths(parts))
       keep <- !duplicated(keys)
@@ -4946,8 +4929,7 @@ obwoe_gains <- function(obj,
   # 4. Calculate Vectorized Metrics (Bin Level)
   # -------------------------------------------#
   df$count_pct <- df$count / total_n
-  # [D1] Same 0/0 guard pos_rate already has a few lines above: an empty
-  # bin (count == 0) otherwise divides 0/0 into NaN instead of a defined 0.
+  # Same 0/0 guard as pos_rate: an empty bin gets a rate of 0, not NaN.
   df$neg_rate <- ifelse(df$count > 0, df$neg_count / df$count, 0)
 
   # Distributions (Share of Total)

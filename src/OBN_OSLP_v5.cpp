@@ -41,10 +41,8 @@ inline double oslp_safe_cut(double a, double b) {
 }
 
 /**
- * Significance level of the pure-bin evidence rule (audit B-03 / B-04).
- * Chosen on the paired 20-seed differential gate among the pre-registered
- * levels 0.10 / 0.05 / 0.01 (audit/diffs/54-*): 0.05 and 0.10 still isolated
- * chance-pure bins of 4-6 rows in samples of 28-42 rows.
+ * Significance level of the pure-bin evidence rule. Levels of 0.05 or 0.10
+ * still isolate chance-pure bins of 4-6 rows in samples of 28-42 rows.
  */
 constexpr double kPureBinAlpha = 0.01;
 
@@ -350,19 +348,20 @@ private:
   }
 
   /**
-   * @brief Pure bins must be supported by evidence (audit B-03 / X-08).
+   * @brief Pure bins must be supported by evidence.
    *
    * The smoothed IV of a pure bin is large, so the IV-loss criterion never
    * merges a block without events into a bin with events. With rare events
-   * (4-7 training events) that kept blocks that are empty of events only by
-   * chance, which predict worse out of sample than the merged bin. Two steps:
+   * (4-7 training events) that would keep blocks that are empty of events
+   * only by chance, which predict worse out of sample than the merged bin.
+   * Two steps:
    *  1. adjacent pure bins of the same class are merged: the binomial
    *     likelihood is unchanged (G^2 = 0), only the bin count drops;
    *  2. a pure bin may stay alone only if the exact binomial test of zero
    *     occurrences under the global rate rejects chance,
    *     P0 = (1 - r0)^n <= alpha (r0^n for a bin without non-events),
    *     alpha = kPureBinAlpha, i.e. n * r0 >~ 4.6. Otherwise the least
-   *     supported pure bin is merged with the neighbour whose merge keeps the
+   *     supported pure bin is merged with the neighbor whose merge keeps the
    *     largest reported IV, and the test is repeated.
    * Perfect separation survives (n * r0 is large); min_bins is respected.
    */
@@ -371,7 +370,7 @@ private:
     const double tn = std::accumulate(count_neg_values.begin(), count_neg_values.end(), 0.0);
     if (tp == 0.0 || tn == 0.0) return;  // one class: no evidence to weigh
 
-    // 1. Same-class pure neighbours.
+    // 1. Same-class pure neighbors.
     size_t i = 0;
     while (i + 1 < count_values.size() &&
            static_cast<int>(bin_edges.size()) - 1 > min_bins && iterations_run < max_iterations) {
@@ -416,9 +415,9 @@ private:
    * @brief Merge monotonicity violations until the WoE is monotonic in the
    * given direction, min_bins is reached, or max_iterations is exhausted.
    *
-   * The earlier version also stopped as soon as one merge changed the total IV
-   * by less than convergence_threshold, returning WoE that was still not
-   * monotonic; the documented algorithm merges violations until none is left.
+   * There is no IV-convergence exit, which could return a WoE that is still
+   * not monotonic; the documented algorithm merges violations until none is
+   * left.
    */
   void mergeViolations(bool increasing) {
     while (!isMonotonic(increasing) &&
@@ -492,11 +491,10 @@ private:
   /**
    * @brief Left index of the adjacent pair whose merge loses the least IV.
    *
-   * Audit B-03 / X-08: the pair used to be the one with the smallest SUM
-   * IV_i + IV_{i+1}, which is small for two bins with WoE near 0 even when
-   * their signs differ and large for two neighbours with the same extreme WoE
-   * (whose merge loses nothing). The loss is the change of the reported
-   * total IV (computeIVLoss()). Ties keep the leftmost pair.
+   * The loss is the change of the reported total IV (computeIVLoss()), not
+   * the sum IV_i + IV_{i+1}, which is small for two bins with WoE near 0 even
+   * when their signs differ and large for two neighbors with the same extreme
+   * WoE (whose merge loses nothing). Ties keep the leftmost pair.
    */
   size_t findMinIVMerge() const {
     double best = std::numeric_limits<double>::infinity();
@@ -545,13 +543,9 @@ private:
   /**
    * @brief IV lost by merging bins i and j = i + 1: the change of the
    * REPORTED total IV (K bins before, K - 1 after, same estimator). It can be
-   * negative (merging pure bins raises the smoothed IV).
-   *
-   * Audit B-03 / X-08. The former version took IV_i + IV_j from the K-bin
-   * partition but the merged IV with K - 1 bins and ignored the other bins'
-   * renormalization, mixing two scales. The exact one-step change of the
-   * reported objective was preferred over a fixed-K per-pair loss after a
-   * comparison on 1800 differential runs (audit/diffs/54-*).
+   * negative (merging pure bins raises the smoothed IV). Both totals include
+   * every bin's renormalization, so the loss is the exact one-step change of
+   * the reported objective.
    */
   double computeIVLoss(size_t i, size_t /*j*/) const {
     return total_iv - ivAfterMerge(i);
@@ -584,8 +578,8 @@ private:
   }
 
   /**
-   * @brief Right-closed labels "(lower;upper]". They used to read
-   * "[lower;upper)", the opposite of how boundary values are assigned.
+   * @brief Right-closed labels "(lower;upper]", matching how boundary values
+   * are assigned.
    */
   void updateBinLabels() {
     bin_labels.clear();

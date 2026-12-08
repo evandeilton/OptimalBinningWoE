@@ -51,7 +51,7 @@
 #'     (in the reported direction when one is fixed), checked on the reported WoE and on
 #'     the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}. When
 #'     monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}),
-#'     a warning is raised. Up to version 1.14.1 nothing signalled it.}
+#'     a warning is raised.}
 #'   \item{iterations}{Integer count of iterations performed during optimization.}
 #'   \item{total_iv}{Numeric scalar representing the total Information Value
 #'     (sum of all bin IVs).}
@@ -99,8 +99,7 @@
 #'
 #' \deqn{\text{IV}_i = \left(\text{DistGood}_i - \text{DistBad}_i\right) \times \text{WoE}_i \ge 0}
 #'
-#' (the same smoothed distributions as the WoE; up to version 1.14.1 the unsmoothed
-#' distributions were used here, which could make a bin's IV negative).
+#' (the same smoothed distributions as the WoE, so no bin's IV is negative).
 #'
 #' Total IV aggregates discriminatory power: \eqn{\text{IV}_{\text{total}} = \sum_{i=1}^{K} \text{IV}_i}.
 #'
@@ -283,10 +282,8 @@ ob_numerical_ldb <- function(feature,
     stop("max_bins must be greater than or equal to min_bins.")
   }
 
-  # [D7] Uniformized to the exclusive (0, 1) range, matching every sibling
-  # numerical wrapper; this was the only one that accepted the closed [0, 1]
-  # range, including bin_cutoff = 0 or 1 (which effectively disables the
-  # rare-bin merge everywhere else).
+  # Open interval, as in every numerical wrapper: 0 or 1 would disable the
+  # rare-bin merge.
   if (bin_cutoff <= 0 || bin_cutoff >= 1) {
     stop("bin_cutoff must be in the range (0, 1).")
   }

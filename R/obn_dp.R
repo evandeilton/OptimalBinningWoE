@@ -54,7 +54,7 @@
 #'       monotone (in the reported direction when one is fixed), checked on the reported
 #'       WoE and on the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}.
 #'       When monotonicity was requested and this is FALSE (the merges stop at
-#'       \code{min_bins}), a warning is raised. Up to version 1.14.1 nothing signalled it.
+#'       \code{min_bins}), a warning is raised.
 #'     \item \code{execution_time_ms}: Execution time in milliseconds.
 #'   }
 #'

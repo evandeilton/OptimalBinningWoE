@@ -13,9 +13,8 @@ namespace {
 
 // Strip leading/trailing whitespace. The characters are classified as
 // unsigned char: passing a negative char (any UTF-8 continuation byte) to
-// std::isspace() is undefined behaviour. The old implementation also
-// decremented s.begin() for an empty string, which is undefined as well --
-// and "" is one of the default missing tokens, so that path was hit routinely.
+// std::isspace() is undefined behavior. An empty string ("" is a default
+// missing token) never moves an iterator before s.begin().
 std::string trim_ws(const std::string& s) {
   size_t b = 0, e = s.size();
   while (b < e && std::isspace(static_cast<unsigned char>(s[b]))) ++b;
@@ -126,7 +125,7 @@ DataFrame OBApplyWoECat(const List& obresults,
     missing_set.insert("");
   }
 
-  // Output labels (an NA label is emitted as the string "NA", as before) and
+  // Output labels (an NA label is emitted as the string "NA") and
   // category -> bin maps. Protected by being elements of 'labels_out'.
   CharacterVector labels_out(num_bins);
   std::unordered_map<std::string, int> exact_map;

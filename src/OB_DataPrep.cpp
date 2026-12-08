@@ -70,13 +70,10 @@ double grubbs_critical(size_t n, double alpha) {
 // the sorted data and each round costs O(1): the sums over that range come
 // from cumulative sums built outward from the median (removed extremes never
 // enter the sums of the retained values, so there is no cancellation), and
-// the variance uses the data shifted by the median. The former
-// implementation recomputed mean and SD over the whole sample and erased
-// from the middle of a vector every round, O(n) per removal -- quadratic on
-// heavy-tailed data. The decisions are the same; the mean and SD may differ
-// from the two-pass values in the last bits only. Among tied extremes the
-// earliest observation is removed first, as before. A sample containing
-// +-Inf has an undefined mean and SD: nothing is removed (as before).
+// the variance uses the data shifted by the median. The mean and SD may
+// differ from two-pass values in the last bits only. Among tied extremes the
+// earliest observation is removed first. A sample containing +-Inf has an
+// undefined mean and SD: nothing is removed.
 std::vector<R_xlen_t> grubbs_outliers(std::vector<std::pair<double, R_xlen_t>> data, double alpha) {
   std::vector<R_xlen_t> removed;
   const size_t m = data.size();
@@ -227,7 +224,7 @@ List OBDataPreprocessor(
     is_numeric = true;
     feature_original = as<NumericVector>(feature);
     // clone(): as<NumericVector>() does not copy a double vector, so writing
-    // into it used to overwrite the caller's own R object.
+    // into it would overwrite the caller's own R object.
     feature_numeric = clone(feature_original);
     variable_type = "numeric";
   } else if (TYPEOF(feature) == STRSXP || Rf_isFactor(feature) || Rf_isString(feature)) {
@@ -275,8 +272,8 @@ List OBDataPreprocessor(
         sorted.reserve(m);
         for (R_xlen_t i : observed) sorted.push_back(feature_numeric[i]);
         std::sort(sorted.begin(), sorted.end());
-        // Same order-statistic rule as before, clamped so that a sample of
-        // one or two values no longer reads sorted[-1].
+        // Order-statistic rule, clamped so that a sample of one or two
+        // values never reads sorted[-1].
         auto order_stat = [&](double p) -> double {
           double k = std::floor(p * (static_cast<double>(m) + 1.0)) - 1.0;
           if (k < 0.0) k = 0.0;

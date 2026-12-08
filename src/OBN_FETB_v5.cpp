@@ -206,10 +206,9 @@ private:
   // build initial pre-bins (equal-frequency quantiles, at most max_prebins_)
   //
   // The k-th candidate cut is the order statistic at position floor(k*n/P),
-  // k = 1..P-1, which yields at most P bins. The former step of
-  // floor(n / P) produced up to 2P-1 pre-bins whenever n was not a multiple
-  // of P (e.g. 39 pre-bins for n = 39, P = 20). A cut equal to the sample
-  // maximum is skipped: it would only create an empty last bin.
+  // k = 1..P-1, which yields at most P bins whether or not n is a multiple
+  // of P. A cut equal to the sample maximum is skipped: it would only create
+  // an empty last bin.
   // ---------------------------------------------------------------------------
   void make_prebins() {
     std::vector<double> xs = x_;
@@ -291,11 +290,9 @@ private:
       changed = false;
       // The trend is that of the first adjacent pair whose WoE differs by
       // more than FETB_EPS; any later pair moving the other way is merged.
-      // It used to be read from bins 0 and 1 unconditionally, so when those
-      // two had EQUAL WoE (e.g. identical event rates) the trend defaulted to
-      // "descending" and every increase after them was merged away. The trend
-      // is re-read on every pass; the loop terminates because every pass
-      // either merges or stops.
+      // Leading pairs with EQUAL WoE (e.g. identical event rates) therefore
+      // never fix the trend. The trend is re-read on every pass; the loop
+      // terminates because every pass either merges or stops.
       int trend = 0;
       for (size_t i = 0; i + 1 < woe_.size(); ++i) {
         if (!((woe_[i] > woe_[i + 1] + FETB_EPS) || (woe_[i] < woe_[i + 1] - FETB_EPS)))
@@ -318,9 +315,8 @@ private:
   // main Fisher merge loop
   //
   // Merging continues until the bin count reaches max_bins (or max_iterations
-  // is exhausted). The loop used to stop as soon as the total IV changed by
-  // less than convergence_threshold, which returned MORE than max_bins bins
-  // whenever two consecutive merges happened to leave the IV unchanged.
+  // is exhausted). There is no IV-convergence exit, which could return MORE
+  // than max_bins bins when two consecutive merges leave the IV unchanged.
   // ---------------------------------------------------------------------------
   void fisher_merge_loop() {
     build_pair_cache();
@@ -356,7 +352,7 @@ public:
       stop("invalid min_bins / max_bins.");
 
     // Validate the target on the doubles R handed over: converting NaN (an NA
-    // target) to int is undefined behaviour.
+    // target) to int is undefined behavior.
     const R_xlen_t n = x.size();
     y_.reserve(static_cast<size_t>(n));
     x_.reserve(static_cast<size_t>(n));
@@ -365,9 +361,8 @@ public:
       if (!(yi == 0.0 || yi == 1.0))
         stop("target must be binary (0/1).");
       // Missing feature values are excluded, as in the other numerical
-      // engines (bb, dmiv, ewb). They used to be sorted together with the
-      // data -- undefined behaviour for std::sort -- and then counted in the
-      // first bin.
+      // engines (bb, dmiv, ewb); NaN in the sorted data would be undefined
+      // behavior for std::sort.
       if (std::isnan(x[i])) continue;
       x_.push_back(x[i]);
       y_.push_back(yi == 1.0 ? 1 : 0);
@@ -378,7 +373,7 @@ public:
     make_prebins();
     fill_counts();
     enforce_monotone();    // first pass (rare in numeric, but safe)
-    fisher_merge_loop();   // main optimisation
+    fisher_merge_loop();   // main optimization
     calc_woe_iv(pos_, neg_, woe_, iv_);  // final stats
   }
 

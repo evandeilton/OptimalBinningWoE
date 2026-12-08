@@ -138,7 +138,7 @@ inline KdeGrid gaussian_kde_grid(const std::vector<double>& sorted_x,
   // An infinite span (an infinite endpoint, or finite endpoints whose
   // difference overflows, e.g. -1.5e308 and 1.5e308) leaves no usable grid:
   // dx would be Inf, (x - lo) / dx NaN, and the size_t conversion of a NaN
-  // below is undefined behaviour. Return the empty grid, as for n == 0.
+  // below is undefined behavior. Return the empty grid, as for n == 0.
   if (std::isinf(span)) {
     return out;
   }
@@ -155,7 +155,7 @@ inline KdeGrid gaussian_kde_grid(const std::vector<double>& sorted_x,
   const double dx = span / static_cast<double>(G - 1);
 
   // Linear binning: split each observation's weight between its two
-  // neighbouring grid points, which preserves the first moment of the sample.
+  // neighboring grid points, which preserves the first moment of the sample.
   std::vector<double> mass(G, 0.0);
   for (std::size_t i = 0; i < n; ++i) {
     double pos = (sorted_x[i] - lo) / dx;
@@ -197,18 +197,15 @@ inline KdeGrid gaussian_kde_grid(const std::vector<double>& sorted_x,
 /**
  * @brief Gaussian kernel density estimate at the sample points, in linear time.
  *
- * Both OBN_LDB and OBN_LPDB estimated the density by evaluating the Gaussian
- * kernel of every observation against every other one -- an O(n^2) double loop
- * with an exp() call in its body, written twice. Measured scaling was n^2.00
- * for both, which put a single 10^6-row variable at roughly 72 minutes and made
- * the two algorithms unusable at any realistic size. It now lives once, here.
+ * Shared by OBN_LDB and OBN_LPDB; it avoids an O(n^2) evaluation of every
+ * kernel against every observation.
  *
  * The estimator is the standard linear-binning one that R's own density() uses:
  * distribute the sample onto a grid, convolve, interpolate back. Cost is
  * O(n + G^2) with G fixed, so the sort that precedes it dominates again.
  *
  * The result is a grid approximation rather than a bit-identical reproduction
- * of the double loop. Callers that *differentiate* the density must use
+ * of the exact O(n^2) sum. Callers that *differentiate* the density must use
  * gaussian_kde_grid() instead: interpolating onto the sample points makes the
  * curve piecewise linear, and finite differences taken between adjacent
  * observations then vanish inside each segment.
@@ -216,8 +213,8 @@ inline KdeGrid gaussian_kde_grid(const std::vector<double>& sorted_x,
  * @param sorted_x   Sample values, ascending. Not re-sorted here.
  * @param bandwidth  Kernel bandwidth; must be positive.
  * @param grid_size  Grid points spanning the sample range.
- * @return Density at each element of sorted_x, same length and normalisation
- *   as the double loop it replaces.
+ * @return Density at each element of sorted_x, same length and normalization
+ *   as the exact O(n^2) sum.
  */
 inline std::vector<double> gaussian_kde_sorted(const std::vector<double>& sorted_x,
                                                double bandwidth,

@@ -122,7 +122,7 @@
 #'
 #' @details
 #' A missing engine package is an error, not a silent substitution. A scorecard
-#' is a governance artefact: a workbook documenting a model the analyst did not
+#' is a governance artifact: a workbook documenting a model the analyst did not
 #' ask for is worse than a call that fails. \code{fallback = TRUE} opts into the
 #' substitution and records both the requested and the used engine so the
 #' workbook can say which one produced it.

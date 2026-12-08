@@ -1,4 +1,4 @@
-# Regression and invariant tests for the R-level interface: obwoe(),
+# Invariants and edge cases of the R-level interface: obwoe(),
 # obwoe_apply(), step_obwoe(), obwoe_select(), obwoe_sql(), obwoe_psi() and the
 # scorecard pipeline.
 
@@ -87,9 +87,9 @@ test_that("a category listed in two bins resolves to the first bin, as in SQL", 
 })
 
 test_that("the empty-string category is scored with its fitted bin", {
-  # Before the fix, a bin label equal to "" (or ending in the separator) lost
-  # its empty category when split, so "" was scored as na_woe by
-  # obwoe_apply(), fell to ELSE in obwoe_sql() and to na_woe in bake().
+  # A bin label equal to "" (or ending in the separator) keeps its empty
+  # category when split, so "" gets its fitted WoE in obwoe_apply(),
+  # obwoe_sql() and bake(), not na_woe or ELSE.
   set.seed(3)
   n <- 2000
   v <- sample(c("", "a", "b", "c", "d"), n, replace = TRUE)
@@ -178,7 +178,7 @@ test_that("obwoe() summary has one typed row per feature", {
   expect_identical(nrow(fit2$summary), 4L)
 })
 
-test_that("step_obwoe honours a custom bin separator at bake time", {
+test_that("step_obwoe honors a custom bin separator at bake time", {
   skip_if_not_installed("recipes")
   set.seed(6)
   n <- 3000
@@ -468,7 +468,7 @@ test_that("obwoe_apply() refuses what it cannot score and flags odd cut points",
   mc <- f
   mc$target_type <- "multinomial"
   expect_error(obwoe_apply(d, mc), "Multiclass")
-  # duplicated cut points that no longer match the bin count: fallback mapping
+  # duplicated cut points that do not match the bin count: fallback mapping
   dup <- f
   r <- dup$results$a
   k <- length(r$bin)
@@ -529,9 +529,9 @@ test_that("obwoe_gains() resolves its inputs or explains why it cannot", {
 })
 
 test_that("obwoe_gains() orders numeric groups by value, not as text", {
-  # Before the fix the groups of a numeric column were sorted as strings
-  # ("1", "10", "11", "12", "2", ...), so KS and AUC were accumulated in an
-  # order unrelated to the score: KS 25.7% here instead of 50.0%.
+  # Sorting the groups as strings ("1", "10", "11", "12", "2", ...) would
+  # accumulate KS and AUC in an order unrelated to the score (KS 25.7% here
+  # instead of 50.0%).
   set.seed(1)
   n <- 5000
   x <- sample(1:12, n, TRUE)
@@ -727,7 +727,7 @@ test_that("score helpers: scaling print, pruning inputs and PSI branches", {
   expect_identical(obwoe_psi(rnorm(5), 1:5, n_groups = 1L)$flag, "stable")
   set.seed(23)
   expect_identical(obwoe_psi(rnorm(4000), rnorm(4000, 0.35))$flag, "watch")
-  # missing and repeated levels used to abort with unrelated errors
+  # missing and repeated levels are handled, not aborted with unrelated errors
   p <- obwoe_psi(c("a", "b", NA), c("a", "b"), levels = c("a", "b", NA, "a"))
   expect_identical(p$table$band, c("a", "b"))
   expect_identical(p$psi, 0)
@@ -806,7 +806,7 @@ test_that("obwoe_scorecard() pipeline exits and diagnostics", {
     split = rep(c(TRUE, FALSE), 500)
   ))
   expect_identical(sc3$split, "explicit logical index")
-  # an old object without $control scores with na_woe = 0
+  # an object without $control scores with na_woe = 0
   old <- sc3
   old$control <- NULL
   expect_equal(predict(old, german_credit()[1:5, ]), predict(sc3, german_credit()[1:5, ]))
@@ -853,8 +853,8 @@ test_that("obwoe_report() writes every sheet and checks its inputs", {
     obwoe_report(sc, f, control = control.obwoe_scorecard(overwrite = FALSE)),
     "overwrite is FALSE"
   )
-  # an object saved before 1.13.1/1.13.6 (no control, no band breaks), from a
-  # non-additive engine (no points table)
+  # an object without control and band breaks, from a non-additive engine
+  # (no points table)
   old <- sc
   old$control <- NULL
   old$band_breaks <- NULL
@@ -927,7 +927,7 @@ test_that("cut points that are all missing, or inconsistent with the bins", {
   expect_false(grepl("a_woe", s))
 })
 
-test_that("plot colours cover a missing and a strong IV", {
+test_that("plot colors cover a missing and a strong IV", {
   pdf(NULL)
   on.exit(grDevices::dev.off(), add = TRUE)
   x <- structure(list(summary = data.frame(
@@ -981,10 +981,9 @@ test_that("step_obwoe() reports an outcome missing from the training data", {
   expect_error(recipes::prep(rec, training = d), "Outcome column 'zzz' not found")
 })
 
-test_that("a numerical binner's trailing NA bin is honoured by apply, SQL and select", {
-  # ob_numerical_udt() gives missing values a bin of their own. Before the fix
-  # obwoe_apply() counted it as a bin/interval mismatch, warned, and scored
-  # every row at the mean WoE; obwoe_sql() dropped the feature.
+test_that("a numerical binner's trailing NA bin is honored by apply, SQL and select", {
+  # ob_numerical_udt() gives missing values a bin of their own; it is not a
+  # bin/interval mismatch, so obwoe_apply() and obwoe_sql() score with it.
   set.seed(2)
   n <- 2000
   x <- rnorm(n)
@@ -1040,7 +1039,7 @@ test_that("targets that are not integer class labels are rejected, not truncated
   set.seed(11)
   x <- rnorm(200)
   y <- rbinom(200, 1, 0.4)
-  # as.integer() used to turn 0.7 into class 0 without a word.
+  # as.integer() would turn 0.7 into class 0 without a word.
   expect_error(ob_numerical_ewb(x, y * 0.7), "whole-number")
   expect_error(ob_categorical_cm(sample(letters[1:4], 200, TRUE), y + 0.5), "whole-number")
   expect_error(ob_numerical_jedi(x, ifelse(y == 1, "yes", "no")), "numeric class labels")

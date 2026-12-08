@@ -185,9 +185,8 @@ test_that("cut points survive the decimal round trip exactly", {
   expect_false(any(grepl("e", lit, ignore.case = TRUE)))
 
   # A cut point that loses a single bit moves observations across a boundary,
-  # so the round trip is checked in bulk rather than on hand-picked values.
-  # Writing the literal through format() used to fail here on platforms whose
-  # long double is no wider than a double.
+  # so the round trip is checked in bulk rather than on hand-picked values,
+  # including platforms whose long double is no wider than a double.
   set.seed(4049)
   bulk <- c(
     rnorm(2000), rnorm(500) / 1e6, runif(500, -1e6, 1e6),
@@ -333,7 +332,7 @@ test_that("NULL never leaks into a comparison branch", {
   expect_equal(sql_eval_case_num(cases[["duration_woe"]], NA_real_, "duration"), -99)
   expect_equal(sql_eval_case_num(cases[["purpose_woe"]], NA_character_, "purpose"), -99)
 
-  # Unseen categories fall through to ELSE, not to a neighbouring bin
+  # Unseen categories fall through to ELSE, not to a neighboring bin
   expect_equal(
     sql_eval_case_num(cases[["purpose_woe"]], "never-seen", "purpose"), -99
   )
@@ -531,7 +530,7 @@ test_that("digits rounds the emitted literals", {
 })
 
 
-test_that("the audit header records the provenance of the code", {
+test_that("the header comment records the provenance of the code", {
   skip_if_no_german()
   df <- german_credit()
   model <- obwoe(df, target = "target", feature = "age", algorithm = "mob")
@@ -741,16 +740,12 @@ test_that("all dialects emit syntactically consistent code", {
 })
 
 # ---------------------------------------------------------------------------
-# [C1/C-03] obwoe_apply() now agrees with obwoe_sql() on missing categoricals
+# obwoe_apply() agrees with obwoe_sql() on missing categoricals
 #
-# obwoe_sql()'s default null_to_na_bin = TRUE routes a NULL categorical input
-# to the fitted "missing" bin's WoE, when the binner built one (categorical
-# wrappers map NA -> the token "NA" before fitting). obwoe_apply() used to
-# ignore that bin entirely and always return na_woe for NA -- so R and the
-# generated SQL scored the exact same missing value differently. This test
-# fits a model on a categorical feature with real NAs in training and checks
-# that obwoe_apply()'s WoE for a missing value is bit-for-bit what the
-# generated SQL's `IS NULL` branch evaluates to.
+# With null_to_na_bin = TRUE (the default), obwoe_sql() routes a NULL
+# categorical input to the fitted missing-value bin, and obwoe_apply() uses
+# the same bin for NA. The WoE of a missing value must be bit-for-bit what
+# the generated SQL's `IS NULL` branch evaluates to.
 # ---------------------------------------------------------------------------
 test_that("obwoe_apply() reproduces obwoe_sql()'s IS NULL WoE for a real missing-value bin", {
   set.seed(42)

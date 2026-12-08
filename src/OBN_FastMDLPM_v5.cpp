@@ -174,7 +174,7 @@ struct XLogX {
 /**
  * A cut after block j is a boundary point in the sense of Fayyad & Irani
  * (1992) unless blocks j and j+1 are both pure and of the same class. The
- * entropy-minimising cut of any interval is always a boundary point, so the
+ * entropy-minimizing cut of any interval is always a boundary point, so the
  * others never need to be evaluated.
  */
 inline bool is_boundary(const Blocks& b, int j) {
@@ -206,7 +206,7 @@ struct CutOrder {
  * Fayyad & Irani (1993). Returns false when the range has no candidate cut or
  * the best one is rejected.
  *
- * The best cut maximises Gain(A, T; S) = E(S) - E(A, T; S), i.e. minimises
+ * The best cut maximizes Gain(A, T; S) = E(S) - E(A, T; S), i.e. minimizes
  * t1 E(S1) + t2 E(S2); only boundary points are evaluated. It is accepted iff
  *
  *   Gain(A, T; S) > log2(N - 1) / N + Delta(A, T; S) / N,
@@ -359,19 +359,15 @@ void calc_bins_metrics(const Blocks& b,
  * Raise the number of bins to min_bins when MDLP found fewer.
  *
  * Fayyad & Irani define no minimum number of intervals, so the extension must
- * keep every cut the MDL criterion accepted and only add cuts. The former code
- * cleared `splits` and replaced them by cuts at equally spaced distinct values,
- * which dropped the only significant cut of a step function (audit X-07 /
- * A-04: a step at 0.5 with min_bins = 4 came back as 0.16 / 0.33 / 0.66).
+ * keep every cut the MDL criterion accepted and only add cuts, so the only
+ * significant cut of a step function is never dropped.
  *
  * The added cuts are, by definition, cuts the MDL test rejected, i.e. not
  * supported by the data. Placing them at the boundary point of largest
- * entropy gain (the proposal in A-04) selects on sampling noise: in the
- * differential gate it raised the training IV but cut the hold-out IV by up to
- * 60-90% on small or very imbalanced samples (n = 40/60, 0.2% events), where
- * the best rejected cut isolates a handful of tail observations. They are
- * therefore placed without looking at the target. Without any MDL cut the
- * former equally spaced cuts are kept unchanged; otherwise the MDL cuts are
+ * entropy gain selects on sampling noise on small or very imbalanced
+ * samples, where the best rejected cut isolates a handful of tail
+ * observations. They are therefore placed without looking at the target.
+ * Without any MDL cut the cuts are equally spaced; otherwise the MDL cuts are
  * kept and each added cut bisects the interval holding the most observations,
  * at the block boundary closest to its median.
  */
@@ -480,12 +476,12 @@ double label_bits(const Blocks& b, const std::vector<int>& splits) {
 }
 
 /**
- * Complete an MDL partition with fewer than min_bins bins (audit X-07 / A-04,
- * minimum evidence of Section 15.5).
+ * Complete an MDL partition with fewer than min_bins bins (minimum-evidence
+ * rule).
  *
  * Two completions are built: `keep` keeps the MDL cuts and adds
- * target-blind cuts (force_min_bins), `blind` is the 1.14.1 completion, all
- * min_bins - 1 cuts target-blind (equally spaced, the MDL cuts are dropped).
+ * target-blind cuts (force_min_bins), `blind` places all min_bins - 1 cuts
+ * target-blind (equally spaced, the MDL cuts are dropped).
  * Both have min_bins bins; they differ in that `keep` holds cuts whose
  * position was chosen by looking at the target. In Fayyad & Irani's two-part
  * code each such cut costs log2(N - 1) bits to transmit, so `keep` is used
@@ -494,12 +490,9 @@ double label_bits(const Blocks& b, const std::vector<int>& splits) {
  *
  *   N H(Y | blind) - N H(Y | keep) > |MDL cuts| * log2(N - 1).
  *
- * On large samples a real change point clears this easily (the step that the
- * former code erased, separation/near: hold-out log-loss -73%); on n = 28 an
- * MDL cut that isolates a short pure tail does not, and the target-blind
- * completion is kept. Without the test, keeping the MDL cuts was
- * significantly worse than 1.14.1 out of sample on size/small_n40 (min_bins
- * = 3, 6 of 20 seeds worse, none better).
+ * On large samples a real change point clears this easily; on n = 28 an MDL
+ * cut that isolates a short pure tail does not, and the target-blind
+ * completion is kept.
  */
 void complete_min_bins(const Blocks& b, int min_bins, std::vector<int>& splits) {
   if (static_cast<int>(splits.size()) + 1 >= min_bins) return;

@@ -50,12 +50,10 @@ private:
   std::string bin_separator;
   double alpha; // Laplace smoothing parameter
   
-  // Estruturas internas
+  // Internal structures
   // Original category names held by each (possibly merged) group. Labels are
-  // built from these names directly: the old code re-split the joined label
-  // on bin_separator, which broke categories whose own name contains the
-  // separator, and used the empty string as its "removed" marker, which
-  // silently dropped a genuine "" category together with its counts.
+  // built from these names directly, so a category whose name contains the
+  // separator, or the empty-string category, keeps its identity and counts.
   std::vector<std::vector<std::string>> unique_categories;
   std::vector<int> count_total;
   std::vector<int> count_pos;
@@ -128,10 +126,9 @@ void OBC_SBLP::validate_input() {
                                 std::to_string(feature.size()) + ")");
   }
   
-  // Target must be 0/1 without NA (ISNA() is for doubles and never matched an
-  // integer NA, which was reported as "found value -2147483648") and must
-  // contain both classes: with a single class and alpha = 0 every IV is NaN
-  // and the result used to come back with zero bins.
+  // Target must be 0/1 without NA (ISNA() is for doubles and never matches an
+  // integer NA) and must contain both classes: with a single class and
+  // alpha = 0 every IV is NaN.
   bool has_zero = false, has_one = false;
   for (R_xlen_t i = 0; i < target.size(); ++i) {
     if (target[i] == NA_INTEGER) {
@@ -291,8 +288,8 @@ bool OBC_SBLP::rate_less(size_t i, size_t j) const {
 
 // Ascending exact event rate count_pos / count_total (integer cross
 // products, no rounding); equal rates by ascending count. This is the order
-// in which the IV-optimal partition is contiguous (likelihood-ratio order;
-// audit B-02). The smoothed key above can reorder small categories.
+// in which the IV-optimal partition is contiguous (likelihood-ratio order).
+// The smoothed key above can reorder small categories.
 bool OBC_SBLP::exact_rate_less(size_t i, size_t j) const {
   const int64_t a = static_cast<int64_t>(count_pos[i]) * count_total[j];
   const int64_t b = static_cast<int64_t>(count_pos[j]) * count_total[i];
@@ -476,19 +473,14 @@ void OBC_SBLP::sort_categories() {
                    [this](size_t i, size_t j) { return exact_rate_less(i, j); });
 }
 
-// Executa o binning via programação dinâmica
+// Binning by dynamic programming
 //
 // dp[j][i] = max over s of dp[j-1][s] + IV_K(sorted[s..i)), from prefix sums
 // in O(1) per segment, O(K n^2) per K.
 //
-// Audit B-02 (X-10): the segment IV used to normalise the smoothed totals by
-// the number of pre-bins inside the segment (e - s), while the reported IV
-// normalises by the final number of bins K, so the DP maximised a different
-// quantity from the one reported (24.9% of small-sample cases not optimal
-// for the reported IV, gap up to 80%), and it only ever tried K = max_bins.
-// The DP now runs once per K in [min_bins, max_bins] with exactly the
-// reported estimator (alpha, K) and keeps the K with the largest reported IV
-// (the smallest K on ties).
+// The smoothed IV depends on the final number of bins K, so the DP runs once
+// per K in [min_bins, max_bins] with exactly the reported estimator (alpha, K)
+// and keeps the K with the largest reported IV (the smallest K on ties).
 std::vector<std::vector<size_t>> OBC_SBLP::perform_binning() {
   const size_t n = sorted_indices.size();
 
@@ -562,8 +554,7 @@ std::vector<std::vector<size_t>> OBC_SBLP::perform_binning() {
 
 // IV contribution of a bin with Laplace smoothing, exactly as
 // prepare_output() reports it for a partition of n_bins bins: the smoothed
-// totals add alpha once per bin of the partition (audit B-02; this used to
-// be the number of pre-bins in the segment).
+// totals add alpha once per bin of the partition.
 double OBC_SBLP::iv_from_counts(int bin_pos, int bin_neg, size_t n_bins) const {
   double smoothed_bin_pos = bin_pos + alpha;
   double smoothed_bin_neg = bin_neg + alpha;
@@ -698,8 +689,7 @@ List OBC_SBLP::prepare_output(const std::vector<std::vector<size_t>>& bins, bool
 }
 
 // Bin label: the original category names, de-duplicated, sorted and joined
-// with the separator (the same label the old split-and-rejoin produced for
-// ordinary names, without mangling names that contain the separator).
+// with the separator; names that contain the separator are kept intact.
 std::string OBC_SBLP::merge_category_names(std::vector<std::string> categories, const std::string& separator) {
   std::sort(categories.begin(), categories.end());
   categories.erase(std::unique(categories.begin(), categories.end()), categories.end());
@@ -739,9 +729,8 @@ List OBC_SBLP::fit() {
     } else {
       // One exact DP per K (see perform_binning()). The bins are contiguous
       // in exact event-rate order, so their raw event rates are monotone by
-      // construction; the former "monotonic_bins" merges and the "chunked"
-      // fallback (groups of equal numbers of *categories*) could only move
-      // the result away from the optimum and were removed (audit B-02).
+      // construction, and no post-processing moves the result away from
+      // the optimum.
       // converged is TRUE: no iteration budget can cut an exact search short.
       best_bins = perform_binning();
       iterations = 1;

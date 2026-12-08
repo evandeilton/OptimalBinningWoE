@@ -7,7 +7,7 @@
 #' @description
 #' Per-dialect syntax facts needed to emit portable, exact SQL: the identifier
 #' quoting characters, whether backslashes act as escapes inside string
-#' literals, and the statement used to (re)create a view.
+#' literals, and the statement that (re)creates a view.
 #'
 #' @param dialect Character string naming the dialect.
 #'
@@ -218,7 +218,7 @@
 #'
 #' \code{as.numeric()} still has to agree before a candidate is accepted. It is
 #' not trusted to decide, but a literal R itself reads back as a different
-#' double would be a poor thing to write into an audit artifact, and on x86_64
+#' double would be a poor thing to write into a deployed artifact, and on x86_64
 #' its 80-bit division rounded down to 64 bits disagrees with the correctly
 #' rounded one about twice in every hundred thousand values.
 #'
@@ -274,7 +274,7 @@
 
   # Decimals needed for 17 significant digits. The exponent is read off the
   # rendering itself: log10() would be a guess that can be one out at a power
-  # of ten, and one digit short is a literal that no longer identifies the
+  # of ten, and one digit short is a literal that does not identify the
   # double.
   sci <- sprintf("%.16e", v[todo])
   full <- pmax(0L, 16L - as.integer(substring(sci, regexpr("e", sci) + 1L)))
@@ -491,7 +491,7 @@
 #' @description
 #' Translates a fitted binning into executable SQL so the Weight of Evidence
 #' transformation can be applied directly inside a database, with no round
-#' trip through R. Every optimised bin becomes one \code{WHEN} branch of a
+#' trip through R. Every optimized bin becomes one \code{WHEN} branch of a
 #' \code{CASE} expression, reproducing the interval and category assignments
 #' of \code{\link{obwoe_apply}} exactly. For a scorecard from
 #' \code{\link{obwoe_scorecard}} it returns the scoring SQL instead: the
@@ -576,7 +576,7 @@
 #'   \code{"never"} emits bare names.
 #' @param indent Whole number between 0 and 1000 giving the number of spaces
 #'   prefixed to each \code{WHEN} line. Default \code{4}.
-#' @param comment Logical. Prepend an audit header with the package version,
+#' @param comment Logical. Prepend a provenance header with the package version,
 #'   the algorithm and the per-variable Information Value? Default \code{TRUE}.
 #' @param class_index Integer or \code{NULL} (default). For multinomial models
 #'   the WoE is a matrix; this selects which class column to export.
@@ -650,7 +650,7 @@
 #' back from bin labels: label formatting varies between algorithms whereas
 #' \code{cutpoints} is the authoritative numeric boundary. Duplicated cut
 #' points are removed exactly as \code{\link{obwoe_apply}} removes them, and a
-#' variable whose de-duplicated cut points no longer match its bin count is
+#' variable whose de-duplicated cut points do not match its bin count is
 #' skipped with a warning rather than exported with a wrong mapping.
 #' }
 #'
@@ -913,9 +913,8 @@ obwoe_sql <- function(obj,
   specs <- .ob_sql_spec(obj)
 
   # Unless the caller chose one, split grouped categories on the separator the
-  # model was fitted with (recorded by obwoe() since 1.13.2, and carried in a
-  # step's control list). Assuming "%;%" left every grouped category of a model
-  # fitted with another separator unmatched, i.e. scored at na_value.
+  # model was fitted with (recorded by obwoe() and carried in a step's control
+  # list); a wrong separator leaves grouped categories unmatched (na_value).
   if (missing(bin_separator)) {
     if (inherits(obj, "obwoe") || inherits(obj, "step_obwoe")) {
       bin_separator <- .ob_bin_separator(obj, default = bin_separator)
@@ -1110,7 +1109,7 @@ obwoe_sql <- function(obj,
   }
 
   # ------------------------------------------------------------------------ #
-  # 3. Audit header
+  # 3. Provenance header
   # ------------------------------------------------------------------------ #
   header <- character(0)
   if (isTRUE(comment)) {

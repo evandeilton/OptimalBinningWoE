@@ -3,7 +3,7 @@
 #
 # The reference figures used below come from the Statlog (German Credit)
 # benchmark, whose per-variable Information Values are widely published for
-# the ungrouped categorical attributes. Where the optimiser keeps one bin per
+# the ungrouped categorical attributes. Where the optimizer keeps one bin per
 # category, the IV computed here must equal that published value exactly.
 # ===========================================================================#
 
@@ -333,7 +333,7 @@ test_that("top_n keeps only the best passing variables", {
 })
 
 
-test_that("detail = 'full' returns one row per optimised bin", {
+test_that("detail = 'full' returns one row per optimized bin", {
   skip_if_no_german()
   df <- german_credit()
   model <- obwoe(df, target = "target", max_bins = 6)

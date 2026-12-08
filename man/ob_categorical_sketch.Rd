@@ -98,11 +98,10 @@ The Sketch-based algorithm follows these steps:
   \item \strong{Rare bins}: a bin holding less than \code{bin_cutoff} of
         the observations joins the bin with the closest shrunk event rate
         \eqn{(n_{pos} + m r_0)/(n + m)} (posterior mean under a beta prior
-        centred on the overall rate \eqn{r_0}, \eqn{m = 20}; Gelman et al.,
-        2013, ch. 5). Only the share of observations counts: up to version
-        1.14.1 each bin also had to hold \code{bin_cutoff} of the
-        \emph{events}, an undocumented rule that merged large low-risk
-        categories and every pure category.
+        centered on the overall rate \eqn{r_0}, \eqn{m = 20}; Gelman et al.,
+        2013, ch. 5). Only the share of observations counts, so large
+        low-risk categories and pure categories are not merged for holding
+        few events.
   \item \strong{Optimization}: bins are sorted by WoE and, while there are
         more than \code{max_bins}, the adjacent pair with the smallest IV
         loss is merged. For this decision each bin's IV is computed under the

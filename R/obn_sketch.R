@@ -53,7 +53,7 @@
 #' \describe{
 #'   \item{id}{Numeric vector of bin identifiers (1-based indexing).}
 #'   \item{bin}{Character vector of right-closed bin labels \code{"(lower;upper]"};
-#'     the first bin is labelled from \code{-Inf} and the last one up to \code{+Inf}.}
+#'     the first bin is labeled from \code{-Inf} and the last one up to \code{+Inf}.}
 #'   \item{bin_lower}{Numeric vector of lower bin boundaries: the observed minimum
 #'     (included) for the first bin, the previous cutpoint (excluded) otherwise.}
 #'   \item{bin_upper}{Numeric vector of upper bin boundaries (included); the observed
@@ -72,7 +72,7 @@
 #'     (in the reported direction when one is fixed), checked on the reported WoE and on
 #'     the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}. When
 #'     monotonicity was requested and this is FALSE (the merges stop at \code{min_bins}),
-#'     a warning is raised. Up to version 1.14.1 nothing signalled it.}
+#'     a warning is raised.}
 #'   \item{iterations}{Integer number of optimization iterations performed.}
 #' }
 #'
@@ -125,8 +125,7 @@
 #' them. The objective is
 #' the IV with normalized Jeffreys smoothing (0.5 per bin and class), and every bin must
 #' hold at least \code{ceiling(bin_cutoff * N)} observations inside the optimization.
-#' (Up to version 1.14.1 the larger datasets used the \code{max_bins - 1} candidates
-#' with the largest single-cut IV, which clustered next to each other.) When no number
+#' When no number
 #' of bins in that range can give every bin that many observations, \code{min_bins} bins
 #' as large as possible are used.
 #'

@@ -275,9 +275,6 @@ private:
     std::unordered_map<std::string, CategoryStats> stats_map;
     stats_map.reserve(est_categories);
 
-    // Set global separator for the structure
-    // CategoryStats::bin_separator assignment removed
-
     // Efficient single-pass counting
     for (size_t i = 0; i < feature.size(); ++i) {
       auto &stats = stats_map[feature[i]];
@@ -342,11 +339,8 @@ private:
       return;
     }
 
-    // The label of a pooled bin is built with the caller's bin_separator.
-    // It used to be built with CategoryStats::merge_with()'s default "%;%"
-    // whatever bin_separator was, so with a custom separator the pooled
-    // categories could not be recovered from the label (obwoe_apply() splits
-    // labels on the model's separator) and were never mapped to a WoE.
+    // The label of a pooled bin is built with the caller's bin_separator, so
+    // obwoe_apply() can split it back into categories on the model's separator.
     if (static_cast<int>(merged_stats.size()) + 1 >= min_bins) {
       // Merge rare categories into a single bin
       CategoryStats merged_rare;
@@ -389,15 +383,10 @@ private:
 
   // Ensure maximum number of pre-bins
   //
-  // The excess categories are folded into the smallest of the retained ones.
-  // They used to be dropped instead: the vector was simply resized, which
-  // removed those categories' observations from the binning altogether. The
-  // loss was silent -- no warning, no error flag, and `converged` still true --
-  // and it is reachable whenever more than `max_n_prebins` categories survive
-  // merge_rare_categories(), which a bin_cutoff below 1/max_n_prebins allows.
-  //
-  // Folding rather than dropping keeps every observation represented, so the
-  // reported counts, WoE and IV describe the whole sample as they claim to.
+  // The excess categories are folded into the smallest of the retained ones
+  // (reachable when a bin_cutoff below 1/max_n_prebins leaves more than
+  // max_n_prebins categories). Folding keeps every observation represented,
+  // so the reported counts, WoE and IV describe the whole sample.
   // Which categories are kept as separate identities is unchanged: still the
   // max_n_prebins most frequent.
   void ensure_max_prebins() {
@@ -474,15 +463,8 @@ private:
     int n = static_cast<int>(category_stats.size());
 
     // DP[i][k] = max_{k-1 <= j < i} DP[j][k-1] + IV(j, i), as documented.
-    //
-    // The j range used to be "banded" to
-    //   j >= (i - 1) - (max_bins - k + 1) * floor(n / max_bins),
-    // which is not a feasibility bound: it capped the size of the last bin
-    // (at floor(n / max_bins) + 1 pre-bins for k = max_bins), so partitions
-    // with one large bin -- often the IV-optimal ones when several pre-bins
-    // share an event rate -- were never evaluated and the result was not the
-    // optimum the algorithm promises. The full range is O(n^2 k) with
-    // n <= max_n_prebins, which is negligible.
+    // The full j range is evaluated (no band on the last bin's size), so the
+    // result is the exact optimum; it costs O(n^2 k) with n <= max_n_prebins.
     for (int k = 2; k <= max_bins; ++k) {
       for (int i = k; i <= n; ++i) {
         for (int j = k - 1; j < i; ++j) {
@@ -517,11 +499,8 @@ private:
       }
     }
 
-    // Every dp[n][k] with k <= n is finite now that the full recurrence is
-    // evaluated, so a solution always exists. The "equal-width" fallback that
-    // stood here was only reachable through the old banded j range, and it
-    // lost categories itself (its last boundary was min_bins * (n / min_bins),
-    // not n).
+    // Every dp[n][k] with k <= n is finite because the full recurrence is
+    // evaluated, so a solution always exists.
     if (best_iv <= NEG_INFINITY + EPSILON) { // # nocov start
       throw std::runtime_error("No valid binning solution found.");
     } // # nocov end
@@ -670,14 +649,8 @@ private:
       //   left : merge worst_idx - 1 with worst_idx  -> erase bins[worst_idx - 1]
       //   right: merge worst_idx with worst_idx + 1  -> erase bins[worst_idx]
       //          (only when bin worst_idx + 1 exists)
-      // and the one leaving the higher total IV is applied.
-      //
-      // The indices used to be off by one: the "forward" repair erased
-      // bins[worst_idx + 1] and the "backward" one bins[worst_idx]. The
-      // former merged two bins that were not in violation at all, and
-      // whenever the erased boundary was the last one -- the end of the data,
-      // n -- the categories of the final bin silently disappeared from the
-      // output (counts no longer summed to the number of observations).
+      // and the one leaving the higher total IV is applied. The last boundary
+      // (n, the end of the data) is never erased, so no category is lost.
       auto total_iv_without = [&](size_t erase_idx) {
         int seg_start = 0;
         double total_iv = 0.0;
@@ -959,12 +932,12 @@ List optimal_binning_categorical_ivb(IntegerVector target, SEXP feature,
 
   // Adjust parameters based on dataset
   // Only the count is needed; a hash set avoids the O(n log k) string
-  // comparisons of the ordered std::set that was used here.
+  // comparisons of an ordered std::set.
   std::unordered_set<std::string> unique_categories(feature_vec.begin(),
                                                     feature_vec.end());
   int ncat = static_cast<int>(unique_categories.size());
-  // A single category used to surface as "min_bins must be at least 2",
-  // after min_bins had been clamped to the category count below.
+  // Checked before min_bins is clamped to the category count below, so the
+  // error names the actual problem.
   if (ncat < 2) {
     stop("Feature must have at least 2 distinct categories");
   }

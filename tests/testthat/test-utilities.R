@@ -216,15 +216,12 @@ test_that("ob_cutpoints_num works with custom cutpoints", {
 })
 
 # ---------------------------------------------------------------------------
-# [C6/A-04,A-05] ob_cutpoints_num() -> ob_apply_woe_num() must round-trip
+# ob_cutpoints_num() -> ob_apply_woe_num() must round-trip
 #
-# ob_cutpoints_num() used to emit left-closed [a, b) bins, the opposite of
-# ob_apply_woe_num()'s include_upper_bound = TRUE default (right-closed
-# (a, b]), so a value exactly on a cutpoint got a different (often
-# sign-flipped) WoE depending on which side of the fit/apply boundary it
-# went through.
+# Both use right-closed (a, b] bins (include_upper_bound = TRUE), so a value
+# exactly on a cutpoint gets the same WoE at fit and at apply time.
 # ---------------------------------------------------------------------------
-test_that("[C6/A-04,A-05] ob_cutpoints_num() -> ob_apply_woe_num() agree for a value on a cutpoint", {
+test_that("ob_cutpoints_num() -> ob_apply_woe_num() agree for a value on a cutpoint", {
   feature <- c(5, 15, 25, 30, 45, 55, 60, 75)
   target <- c(0, 0, 1, 1, 1, 1, 0, 0)
   cutpoints <- c(30, 60)
@@ -267,16 +264,14 @@ test_that("ob_cutpoints_cat works with custom cutpoints", {
 })
 
 # ---------------------------------------------------------------------------
-# [C6/A-04,A-05] ob_cutpoints_cat() -> ob_apply_woe_cat() must round-trip
+# ob_cutpoints_cat() -> ob_apply_woe_cat() must round-trip
 #
-# ob_cutpoints_cat() used to echo the "+"-joined input cutpoints straight
-# into the emitted bin labels, and carried no 'id' element. Since
-# ob_apply_woe_cat() defaults to bin_separator = "%;%" (the separator every
-# ob_categorical_*() algorithm in the main pipeline uses) and requires an
-# 'id' element, a round trip with defaults matched no category at all and
-# every observation silently fell back to a "Special"/NA bin.
+# ob_cutpoints_cat() joins bin labels with "%;%" (the default bin_separator
+# of ob_apply_woe_cat() and of every ob_categorical_*() algorithm) and
+# returns an 'id' element, so a round trip with defaults matches every
+# category.
 # ---------------------------------------------------------------------------
-test_that("[C6/A-04,A-05] ob_cutpoints_cat() -> ob_apply_woe_cat() round-trips with defaults", {
+test_that("ob_cutpoints_cat() -> ob_apply_woe_cat() round-trips with defaults", {
   feature <- c("A", "B", "C", "D", "A", "B", "C", "D")
   target <- c(1, 0, 1, 0, 1, 1, 0, 0)
   cutpoints <- c("A+B", "C+D")

@@ -316,7 +316,7 @@
 #' @return The path written, invisibly.
 #'
 #' @details
-#' The workbook has one sheet per stage, in the order a reviewer reads them:
+#' The workbook has one sheet per stage, in the order a model validator reads them:
 #'
 #' \tabular{ll}{
 #'   \code{01_Model_Summary} \tab provenance, the funnel, headline metrics \cr
@@ -536,18 +536,16 @@ obwoe_report <- function(x,
     as.data.frame(.ob_rbind(cutoffs), stringsAsFactors = FALSE), digits)
 
   # -- 10/11 SQL ----------------------------------------------------------- #
-  # [C-02/A-01] Use the na_woe the scorecard itself was built with (stored in
-  # x$control as of 1.13.1), not obwoe_sql()'s own default of 0, so the SQL
-  # emitted here returns the same value predict(x, ..., type = "score") or
-  # type = "card" does for an unseen category. Falls back to this call's own
-  # 'control' (or its default) for a scorecard object saved before 1.13.1,
-  # which carries no $control.
+  # Use the na_woe the scorecard was built with (x$control), not obwoe_sql()'s
+  # default of 0, so the SQL returns what predict(x, type = "score" or "card")
+  # does for an unseen category. Objects without $control use this call's
+  # 'control'.
   na_value <- if (!is.null(x$control) && !is.null(x$control$na_woe)) {
     x$control$na_woe
   } else {
     control$na_woe
   }
-  # [B-02] Same separator the model carries, so the WoE-form SQL splits bin
+  # Same separator the model carries, so the WoE-form SQL splits bin
   # labels exactly as obwoe_apply() does rather than assuming the default.
   woe_sql <- obwoe_sql(x$binning,
     table = table, features = x$final,
@@ -609,7 +607,8 @@ obwoe_report <- function(x,
 #' @description
 #' Mean of the continuous score inside each band of the 07_Score_Gains sheet.
 #' Bands are the ones frozen on the training sample (`x$band_breaks`, or
-#' recomputed from the training score for objects fitted before 1.13.6), and
+#' recomputed from the training score for objects without stored band
+#' breaks), and
 #' rows are matched by band label so a mismatch yields `NA`, never a shifted
 #' number.
 #' @keywords internal

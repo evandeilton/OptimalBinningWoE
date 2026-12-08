@@ -127,7 +127,7 @@
 #'     }
 #'     \item{\code{"both"}}{Keeps the original column and adds two new columns
 #'       with suffixes \code{_woe} and \code{_bin}. Useful for model comparison
-#'       or audit trails.
+#'       or for tracing each score back to its bin.
 #'     }
 #'   }
 #' @param suffix_woe Character string suffix appended to create WoE column names
@@ -973,7 +973,7 @@ bake.step_obwoe <- function(object, new_data, ...) {
         vec_bin[na_mask] <- NA_character_
       } else {
         # Multiple bins
-        # CRAN fix: Validate cutpoints to ensure uniqueness
+        # cut() needs unique, sorted breaks.
         cp <- sort(unique(res$cutpoints))
 
         if (length(cp) == 0L) {
@@ -985,12 +985,8 @@ bake.step_obwoe <- function(object, new_data, ...) {
           vec_bin[na_mask] <- NA_character_
         } else {
           breaks <- c(-Inf, cp, Inf)
-          # [A-03] If a numerical column arrives as a factor (e.g. a data
-          # source that stores everything as factors, or a prior recipe
-          # step that accidentally converted it), as.numeric(vals) silently
-          # returns the integer level *codes*, not the values the levels
-          # represent -- every bin assignment downstream is then wrong
-          # without any error or warning.
+          # A numerical column stored as a factor is read through its labels:
+          # as.numeric() on a factor returns the level codes, not the values.
           vals_num <- if (is.factor(vals)) as.numeric(as.character(vals)) else as.numeric(vals)
 
           idx <- cut(
@@ -1095,10 +1091,8 @@ print.step_obwoe <- function(x, width = max(20L, options()$width - 30L), ...) {
     n_features <- length(x$binning_results)
 
     if (n_features > 0L) {
-      # Calculate total IV across all features. A feature whose IV was never
-      # reported contributes NA, not 0: collapsing "not measured" into zero
-      # would print "total IV=0.0000" and assert that the features have no
-      # predictive power.
+      # Total IV across features. A feature without a reported IV contributes
+      # NA, not 0, so "not measured" is never printed as "no predictive power".
       per_feature_iv <- vapply(
         x$binning_results,
         function(r) {

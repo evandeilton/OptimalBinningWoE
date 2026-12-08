@@ -23,9 +23,8 @@ using namespace OptimalBinning;
 
 
 // Constants for better readability and consistency
-// Constant removed (uses shared definition)
-// Bayesian smoothing parameter (adjustable prior strength)
-// Constant removed (uses shared definition)
+// EPSILON is defined in common/
+// Bayesian smoothing parameter: BAYESIAN_PRIOR_STRENGTH, defined in common/
 
 /**
  * @brief Optimal Binning for Categorical Variables using Greedy Merging
@@ -46,7 +45,7 @@ using namespace OptimalBinning;
  */
 class OBC_MILP {
 private:
-  // Local CategoricalBin definition removed
+  // CategoricalBin is defined in common/bin_structures.h
 
   
   std::vector<int> target;
@@ -153,8 +152,7 @@ void OBC_MILP::validate_input() {
     if (val == 0) has_zero = true;
     else if (val == 1) has_one = true;
     else throw std::invalid_argument("Target must contain only 0 and 1.");
-    // No early exit: a 2 after the first 0 and 1 used to be counted as
-    // count_pos += 2, count_neg += -1.
+    // No early exit: every value is checked, so a stray 2 is never counted.
   }
   
   if (!has_zero || !has_one) {
@@ -184,9 +182,8 @@ void OBC_MILP::initialize_bins() {
     const std::string& cat = feature[i];
     int tar = target[i];
     
-    // One lookup per row, and the category name is stored once per bin: it
-    // used to be appended for every observation (n strings in total, all
-    // copied again on every merge and only de-duplicated when printing).
+    // One lookup per row, and the category name is stored once per bin (not
+    // once per observation).
     auto it = bin_map.find(cat);
     if (it == bin_map.end()) {
       it = bin_map.emplace(cat, CategoricalBin()).first;
@@ -372,15 +369,9 @@ void OBC_MILP::merge_bins() {
   merge_rare_categories();
 
   // A categorical feature has no natural order, so the monotone arrangement
-  // of its bins is simply their WoE order. The previous code checked
-  // monotonicity -- and merged "violating" neighbours -- in whatever order
-  // the bins happened to be in: hash-map order after pre-binning, and
-  // |IV| order inside the main loop, where a strongly negative and a
-  // strongly positive WoE bin are neighbours. It therefore merged the two
-  // extremes of the feature into one bin, collapsed almost everything down
-  // to min_bins (IV 0.007 instead of 0.99 on eight well-separated
-  // categories), and its IV-convergence exit could stop with more than
-  // max_bins bins.
+  // of its bins is simply their WoE order. Checking monotonicity in any other
+  // order (hash-map or |IV| order) would merge the two extremes of the
+  // feature into one bin.
   sort_bins_by_woe();
 
   // Greedy reduction to max_bins: merge the WoE-adjacent pair that loses the

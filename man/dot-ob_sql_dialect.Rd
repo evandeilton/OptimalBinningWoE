@@ -22,6 +22,6 @@ A list with \code{open}, \code{close}, \code{escape_backslash},
 \description{
 Per-dialect syntax facts needed to emit portable, exact SQL: the identifier
 quoting characters, whether backslashes act as escapes inside string
-literals, and the statement used to (re)create a view.
+literals, and the statement that (re)creates a view.
 }
 \keyword{internal}

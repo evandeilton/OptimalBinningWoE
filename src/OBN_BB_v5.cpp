@@ -167,9 +167,8 @@ private:
     bins_from_unique_values(unique_values);
     
     // Assign observations to bins: first bin whose upper bound is >= the
-    // value. The former scan widened every bin by an absolute 1e-10, so for a
-    // feature whose two values are closer than that (e.g. 1e-11 and 2e-11)
-    // every observation landed in the first bin and the second stayed empty.
+    // value, with no absolute tolerance, so two values closer than any fixed
+    // epsilon (e.g. 1e-11 and 2e-11) still land in different bins.
     for (size_t i = 0; i < feature.size(); ++i) {
       double val = feature[i];
       if (std::isnan(val)) continue;
@@ -309,10 +308,8 @@ private:
       
       // Binary search for the correct bin:
       // Find the first bin with upper boundary >= value.
-      // The "+ EPSILON" that used to be added here turned the comparison into a
-      // strict one, so a value landing exactly on a bin's upper boundary was
-      // pushed into the NEXT bin -- i.e. [a, b) behaviour, contradicting both
-      // this comment and the emitted "(a;b]" labels.
+      // No tolerance is added: a value exactly on a bin's upper boundary stays
+      // in that bin, matching the right-closed "(a;b]" labels.
       auto it = std::lower_bound(uppers.begin(), uppers.end(), val);
       size_t idx = it - uppers.begin();
       if (idx >= bins.size()) idx = bins.size() - 1;
@@ -442,10 +439,9 @@ private:
       }
     }
     
-    // IV of the simulated partition. It used to add up the stale per-bin IV
-    // of the surviving bins (computed before the simulated merges, with the
-    // old K), which is not the IV of any partition and could pick the
-    // direction that collapses the binning (audit C-05 follow-up, see fit()).
+    // IV of the simulated partition, recomputed from its counts: per-bin IVs
+    // computed before the simulated merges do not add up to the IV of any
+    // partition.
     iv_increase = bb_partition_iv(temp_bins);
     
     // Reset and simulate decreasing monotonicity
@@ -481,8 +477,8 @@ private:
     compute_woe_iv();
 
     // The pass above compares the WoE a merged bin had BEFORE it absorbed its
-    // neighbour, so a single pass can leave violations behind (e.g. WoE
-    // -0.76, -0.26, 0.91, 0.76 was returned for is_monotonic = TRUE). On the
+    // neighbor, so a single pass can leave violations behind (e.g. WoE
+    // -0.76, -0.26, 0.91, 0.76 after one pass). On the
     // final call (complete = true) keep merging the first violating pair, with
     // fresh WoE, until the sequence is monotone in the chosen direction or
     // min_bins is reached. Intermediate calls keep the single pass, so a fit
@@ -510,8 +506,8 @@ private:
    * Interpolated quantiles on heavily tied data can put two boundaries between
    * the same pair of consecutive values, and min_bins then kept the resulting
    * empty bin alive to the output, where its WoE/IV are pure smoothing
-   * artefacts. An empty bin is folded into its left neighbour (the first one
-   * into its right neighbour), which leaves every other bin untouched.
+   * artifacts. An empty bin is folded into its left neighbor (the first one
+   * into its right neighbor), which leaves every other bin untouched.
    */
   void drop_empty_bins() {
     for (size_t i = 0; i < bins.size() && bins.size() > 1; ) {
@@ -566,27 +562,20 @@ public:
       
       // Step 4: greedy reduction to max_bins (not a branch-and-bound search)
       while (bins.size() > static_cast<size_t>(max_bins) && iterations_run < max_iterations) {
-        // Merge the ADJACENT PAIR whose fusion keeps the largest total IV
-        // (audit C-05 / X-08). The former rule took the bin with the smallest
-        // individual IV and always folded it into its left neighbour: a
-        // near-average bin between two informative ones destroyed the IV of
-        // whichever happened to sit on its left, and two neighbours with the
-        // same extreme WoE (nothing to lose) were never preferred. The loss of
-        // a candidate is the change of the REPORTED total IV, i.e. the IV of
-        // the K-bin partition minus that of the (K-1)-bin partition after the
-        // merge, both with compute_woe_iv()'s estimator (all bins
+        // Merge the ADJACENT PAIR whose fusion keeps the largest total IV.
+        // The loss of a candidate is the change of the REPORTED total IV, i.e.
+        // the IV of the K-bin partition minus that of the (K-1)-bin partition
+        // after the merge, both with compute_woe_iv()'s estimator (all bins
         // renormalized): the exact one-step greedy on the objective that is
-        // reported. (A per-pair loss on a fixed-K scale was compared on 1800
-        // differential runs: same or worse; see audit/diffs/20-*.) Ties keep
-        // the leftmost pair.
+        // reported. Ties keep the leftmost pair.
         //
         // With is_monotonic = TRUE the candidates are first restricted to the
         // merges that do not add a WoE monotonicity violation (counted in the
         // better of the two directions): the smoothed WoE of a merged bin
         // need not lie between its parts, and a merge that breaks the order
         // triggers forced merges whose IV cost the loss above never saw. This
-        // is the "smallest loss among the merges that keep monotonicity" rule
-        // of audit B-05(b). If no merge qualifies, all pairs compete.
+        // is the "smallest loss among the merges that keep monotonicity" rule.
+        // If no merge qualifies, all pairs compete.
         const size_t nb = bins.size();
         const double iv_now = bb_partition_iv(bins);
 
@@ -632,9 +621,8 @@ public:
           enforce_monotonicity();
         }
         
-        // The loop only runs while there are more than max_bins bins, so the
-        // former exit on |delta IV| < convergence_threshold could only ever
-        // return too many bins; merging continues until max_bins is met.
+        // The loop only runs while there are more than max_bins bins, so it
+        // has no IV-convergence exit: merging continues until max_bins is met.
         iterations_run++;
       }
 

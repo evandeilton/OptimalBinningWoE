@@ -76,10 +76,8 @@ constexpr double NEGATIVE_INFINITY = -std::numeric_limits<double>::infinity();
  */
 inline void compute_woe_iv(double count_pos, double count_neg, double total_pos, double total_neg,
                            int n_bins, double &woe, double &iv) {
-  // Normalized Jeffreys smoothing (audit B-01 / Section 7.1): a bin without
-  // events (or non-events) is the most informative one and gets the most
-  // extreme finite WoE. It used to get WoE = IV = 0, which made the DP
-  // maximise the wrong objective and broke the reported WoE order.
+  // Normalized Jeffreys smoothing: a bin without events (or non-events) is the
+  // most informative one and gets the most extreme finite WoE.
   const ob::WoeIv r = ob::woe_iv(count_pos, count_neg, total_pos, total_neg, n_bins);
   woe = r.woe;
   iv = r.iv;
@@ -88,14 +86,8 @@ inline void compute_woe_iv(double count_pos, double count_neg, double total_pos,
 /**
  * @brief A pre-bin: one or more categories, their label and their counts.
  *
- * Pre-bins used to be handled as bare label strings ("a%;%b%;%c") whose counts
- * were recovered by splitting the label on bin_separator and looking every
- * piece up again. A category whose name contains the separator was therefore
- * split into pieces that either do not exist (its rows were dropped) or name
- * another category (whose rows were counted twice): counts no longer summed to
- * n. Carrying the counts with the label removes the round trip through the
- * string, and with it the parsing, the per-label hash cache and the
- * category-to-label map that was written but never read.
+ * The counts travel with the label, so they never depend on splitting the
+ * label on bin_separator (a category name may contain the separator).
  */
 struct PreBin {
   std::string name;
@@ -452,9 +444,8 @@ private:
     }
 
     // Grouping left fewer pre-bins than min_bins (a large bin_cutoff pools
-    // most categories together). No partition could then reach min_bins and
-    // the fit used to abort with "Failed to find optimal binning with the
-    // given constraints." Fall back to one pre-bin per category: this path
+    // most categories together), so no partition could reach min_bins.
+    // Fall back to one pre-bin per category: this path
     // runs only when there are more categories than max_bins >= min_bins,
     // and ensure_max_prebins() and the DP do the grouping.
     if (merged_bins.size() < static_cast<size_t>(min_bins)) {
@@ -565,19 +556,10 @@ private:
     // rate of a run of consecutive pre-bins lies between those of its first
     // and last members, so every contiguous partition has monotone event
     // rates -- and WoE is an increasing function of the event rate.
-    //
-    // The test that used to sit here compared the WoE of the single pre-bin
-    // j - 1 (not of the previous bin) with that of the candidate bin, using
-    // compute_woe_iv(), which reports WoE = 0 for a bin without positives or
-    // without negatives. It could therefore only fire on that artefact: a
-    // pure pre-bin "violated" the order against its neighbour, valid
-    // partitions were discarded, and the fit returned fewer bins than
-    // min_bins or failed with "Failed to find optimal binning".
 
-    // Exact DP once per number of bins K (audit B-01, Section 7.2). The
-    // smoothed IV of a bin depends on K (normalization T + K * alpha), so the
-    // objective is only additive for a fixed K: running one DP per K makes
-    // the optimised value equal to the IV that is reported for the output.
+    // Exact DP once per number of bins K. The smoothed IV of a bin depends on
+    // K (normalization T + K * alpha), so the objective is only additive for a
+    // fixed K: one DP per K makes the optimized value the reported IV.
     std::vector<int64_t> pos(n), neg(n);
     for (size_t i = 0; i < n; ++i) {
       pos[i] = static_cast<int64_t>(cum_count_pos[i + 1] - cum_count_pos[i]);

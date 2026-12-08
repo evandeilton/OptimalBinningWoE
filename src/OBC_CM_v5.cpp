@@ -80,10 +80,8 @@ namespace {
  * @param epsilon Minimum value before log (default: EPSILON, 1e-10)
  * @return log(max(x, epsilon))
  *
- * [D5] Was hardcoded to 1e-12, diverging from OptimalBinning::EPSILON
- * (1e-10, common/optimal_binning_common.h) that most other algorithms'
- * local safe_log() copies already use. Unified to EPSILON so this
- * algorithm's WoE/IV underflow floor matches the rest of the package.
+ * The floor is OptimalBinning::EPSILON (common/optimal_binning_common.h), so
+ * the WoE/IV underflow floor matches the other algorithms.
  */
 inline double safe_log(double x, double epsilon = EPSILON) {
   return std::log(std::max(x, epsilon));
@@ -119,7 +117,7 @@ inline double clamp(double value, double min_val, double max_val) {
 /**
  * @brief Structure representing a bin of categorical values with full statistics
  */
-// Local CategoricalBin definition removed
+// CategoricalBin is defined in common/bin_structures.h
 
 
 // =============================================================================
@@ -605,11 +603,8 @@ private:
     // Then merge statistically similar bins. The only stopping rules are those
     // of Kerber (1992): every adjacent pair differs significantly
     // (min chi-square above the critical value) or no merge is left
-    // (min_bins). A former extra rule stopped when two consecutive minimum
-    // chi-squares differed by less than convergence_threshold; with the Yates
-    // term clamped at zero many pairs score exactly 0, so the loop stopped
-    // after one merge and left categories with identical rates apart (audit
-    // X-05 / A-07: 10 levels at 20% + 2 at 80% gave 11 bins instead of 3).
+    // (min_bins). No convergence-threshold stop: with the Yates term clamped at
+    // zero many pairs score exactly 0, and categories with equal rates must merge.
     while (can_merge_further() && iterations_run < max_iterations) {
       auto [min_chi, idx] = find_min_chi_square_pair();
       
@@ -850,10 +845,8 @@ private:
    * @brief Compute chi-square statistic between two bins
    */
   double compute_chi_square(const CategoricalBin& bin1, const CategoricalBin& bin2) const {
-    // Counts are carried as doubles: the products r * c below overflowed a
-    // 32-bit int as soon as two margins exceeded ~46,341 (e.g. two bins of
-    // 50,000 rows), which is undefined behaviour and in practice produced a
-    // negative or garbage expected frequency and hence a wrong merge order.
+    // Counts are carried as doubles: the products r * c below overflow a 32-bit
+    // int once two margins exceed ~46,341, giving garbage expected frequencies.
     const double o11 = bin1.count_pos, o12 = bin1.count_neg;
     const double o21 = bin2.count_pos, o22 = bin2.count_neg;
 
@@ -958,12 +951,7 @@ private:
   // significantly at level alpha. chi_merge_threshold is documented as that
   // significance level, so the threshold is the upper-tail quantile
   // qchisq(1 - alpha, df = 1) -- 3.841 for the default alpha = 0.05.
-  //
-  // The previous lookup table was keyed by *confidence* level, so alpha = 0.05
-  // resolved to the 5% lower-tail quantile, 0.004: only pairs that were almost
-  // exactly identical were ever merged by the significance rule, and a larger
-  // alpha made the rule *more* permissive instead of less. Any alpha in (0, 1)
-  // is now honoured exactly instead of snapping to the nearest tabulated key.
+  // Any alpha in (0, 1) is used exactly; there is no table of tabulated levels.
   double get_chi_square_critical_value() const {
     return R::qchisq(chi_merge_threshold, 1.0, /*lower_tail=*/0, /*log_p=*/0);
   }

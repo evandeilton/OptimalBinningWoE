@@ -48,7 +48,7 @@
 #'       monotone (in the reported direction when one is fixed), checked on the reported
 #'       WoE and on the reference WoE \code{log((count_pos + 0.5) / (count_neg + 0.5))}.
 #'       When monotonicity was requested and this is FALSE (the merges stop at
-#'       \code{min_bins}), a warning is raised. Up to version 1.14.1 nothing signalled it.
+#'       \code{min_bins}), a warning is raised.
 #'   }
 #'
 #' @details
@@ -70,15 +70,14 @@
 #'     \item \strong{Rare Bin Merging:} Bins below \code{bin_cutoff} are merged with
 #'           their most similar neighbor (by event rate), as long as more than
 #'           \code{min_bins} bins remain. An interval that holds no observation
-#'           at all is always merged into its neighbour; if that leaves fewer
+#'           at all is always merged into its neighbor; if that leaves fewer
 #'           than \code{min_bins} bins, the most populous bin is bisected at the
 #'           midpoint of its value range until \code{min_bins} is reached. Only a
 #'           feature with fewer distinct values than \code{min_bins} ends below
 #'           it (with a warning).
 #'     \item \strong{Monotonicity:} If \code{enforce_monotonic = TRUE}, adjacent bins
 #'           violating the WoE trend are merged. Both directions are tried and the one
-#'           that reaches a monotone WoE (else the larger total IV) is kept; up to version
-#'           1.14.1 the first two bins decided the direction.
+#'           that reaches a monotone WoE (else the larger total IV) is kept.
 #'     \item \strong{Bin Count Adjustment:} If the number of bins exceeds \code{max_bins},
 #'           the algorithm greedily merges adjacent bins with the smallest absolute
 #'           difference in Information Value.

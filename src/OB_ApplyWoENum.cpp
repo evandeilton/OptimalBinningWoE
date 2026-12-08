@@ -20,10 +20,10 @@ using namespace Rcpp;
 //
 // 'woe' and 'id' normally carry k + 1 entries. They may carry k + 2 when the
 // fit has a dedicated missing-value bin (e.g. ob_numerical_udt() on data with
-// NA appends a bin labelled "NA"): that bin is the one whose 'bin' label is
+// NA appends a bin labeled "NA"): that bin is the one whose 'bin' label is
 // "NA" or "Missing" (the last one when there is no such label), and NA/NaN
 // values and values listed in 'missing_values' are scored with it. Without
-// such a bin they are scored as "Special" with WoE NA, as before.
+// such a bin they are scored as "Special" with WoE NA.
 // [[Rcpp::export]]
 DataFrame OBApplyWoENum(const List& obresults,
                         const NumericVector& feature,

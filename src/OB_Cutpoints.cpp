@@ -50,8 +50,7 @@ void validate_target(const IntegerVector& target, R_xlen_t n) {
 // Bin label, right-closed (lower, upper], matching ob_apply_woe_num()'s
 // default include_upper_bound = TRUE and obwoe()/obwoe_apply().
 std::string format_bin_range(double lower, double upper) {
-  // Infinite bounds print as -Inf/+Inf wherever they occur (an infinite
-  // cutpoint used to print as "inf"/"-inf").
+  // Infinite bounds print as -Inf/+Inf wherever they occur (never "inf").
   auto fmt = [](double v) -> std::string {
     if (std::isinf(v)) return v < 0 ? "-Inf" : "+Inf";
     std::ostringstream oss;
@@ -69,7 +68,7 @@ List binning_numerical_cutpoints(NumericVector feature, IntegerVector target,
   const R_xlen_t n = feature.size();
   validate_target(target, n);
 
-  // Work on a sorted COPY: std::sort() on the NumericVector itself used to
+  // Work on a sorted COPY: std::sort() on the NumericVector itself would
   // reorder the caller's own R vector in place (as.numeric() on a double
   // vector does not copy).
   std::vector<double> cuts(cutpoints.begin(), cutpoints.end());
@@ -91,8 +90,8 @@ List binning_numerical_cutpoints(NumericVector feature, IntegerVector target,
 
   // Right-closed assignment: the bin of x is the number of cutpoints strictly
   // below x, i.e. the position of the first cutpoint >= x. Missing feature
-  // values (NA/NaN) are not binned -- they used to fall silently into the
-  // first bin -- and get a WoE of NA, as in ob_apply_woe_num().
+  // values (NA/NaN) are not binned and get a WoE of NA, as in
+  // ob_apply_woe_num().
   std::vector<int> bin_of(static_cast<size_t>(n), -1);
   const double* x = REAL(feature);
   for (R_xlen_t i = 0; i < n; ++i) {
@@ -203,8 +202,8 @@ List binning_categorical_cutpoints(CharacterVector feature, IntegerVector target
   std::vector<double> iv(num_bins);
   int total_pos = 0, total_neg = 0;
 
-  // Every category must belong to a bin. They used to be inserted on the fly
-  // by map::operator[] with bin index 0, silently inflating the first bin.
+  // Every category must belong to a bin; an unlisted one is never silently
+  // counted in the first bin.
   // NA is matched as the category "NA", the token every ob_categorical_*()
   // wrapper uses for missing values. Each distinct CHARSXP is resolved once.
   std::unordered_map<SEXP, int> cache;

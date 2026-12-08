@@ -82,7 +82,7 @@ and risk modeling. Its methodology proceeds in four distinct stages:
 
   \item \strong{Stabilization (Rare Bin Merging):} Adjacent bins with frequencies
   below \code{bin_cutoff} are merged into the smaller of their two
-  neighbours (the outermost bins into their only neighbour).
+  neighbors (the outermost bins into their only neighbor).
 
   \item \strong{Monotonicity Enforcement:} The algorithm heuristically determines
   the dominant trend (increasing or decreasing) of the Weight of Evidence (WoE)
@@ -96,9 +96,7 @@ and risk modeling. Its methodology proceeds in four distinct stages:
   rate is shrunk towards the overall rate by a beta prior worth 50
   pseudo-observations, so a bin isolating a handful of rows with an extreme
   observed rate earns little IV (minimum evidence per bin). The reported WoE
-  and IV are not shrunk. Up to version 1.14.1 it merged the pair with the
-  smallest combined IV, which never merges two neighbouring bins without
-  events.
+  and IV are not shrunk.
 }
 
 This joint approach (Entropy/IV + Stability constraints) makes JEDI particularly

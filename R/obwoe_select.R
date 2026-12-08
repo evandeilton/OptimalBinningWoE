@@ -214,9 +214,8 @@
     diff(v)
   } else {
     # An infinite WoE (a bin holding a single class, reported unsmoothed) makes
-    # diff() return NaN for Inf - Inf, and every comparison below NA, which
-    # used to abort obwoe_select() with "missing value where TRUE/FALSE
-    # needed". Only the direction of each step matters here, so compare.
+    # diff() return NaN for Inf - Inf and every comparison below NA. Only the
+    # direction of each step matters here, so compare instead.
     m <- length(v)
     as.numeric(v[-1L] > v[-m]) - as.numeric(v[-1L] < v[-m])
   }
@@ -539,7 +538,7 @@
 #' @title Internal: Held-Out IV of One Feature in One Fold
 #'
 #' @description
-#' Section-2 IV of the held-out rows with the training-fold WoE:
+#' Reported-convention IV of the held-out rows with the training-fold WoE:
 #' \eqn{\sum_j (p_j - q_j) w_j}, where \eqn{w_j} is the WoE of training bin
 #' \eqn{j} and \eqn{p_j}, \eqn{q_j} are the held-out event and non-event
 #' shares of bin \eqn{j}, smoothed with \code{a}. Held-out rows that fall in
@@ -703,7 +702,7 @@
 #'   \describe{
 #'     \item{\code{"summary"}}{One row per feature with its headline metrics
 #'       and the selection verdict (default).}
-#'     \item{\code{"full"}}{One row per feature \emph{and} optimised bin,
+#'     \item{\code{"full"}}{One row per feature \emph{and} optimized bin,
 #'       carrying the complete gains table of every variable alongside the
 #'       feature-level verdict.}
 #'   }
@@ -784,7 +783,7 @@
 #'     \code{feature} \tab Variable name \cr
 #'     \code{type} \tab \code{"numerical"} or \code{"categorical"} \cr
 #'     \code{algorithm} \tab Binning algorithm used \cr
-#'     \code{n_bins} \tab Number of optimised bins \cr
+#'     \code{n_bins} \tab Number of optimized bins \cr
 #'     \code{n_obs}, \code{n_pos}, \code{n_neg} \tab Population and class counts \cr
 #'     \code{event_rate} \tab Overall event rate \cr
 #'     \code{total_iv} \tab Total Information Value, as fitted (in-sample) \cr
@@ -810,7 +809,7 @@
 #'     \code{n_violations} \tab Adjacent pairs breaking the dominant trend \cr
 #'     \code{spearman} \tab Rank correlation between bin order and event rate \cr
 #'     \code{woe_monotonic} \tab Ordering of the WoE actually applied \cr
-#'     \code{converged}, \code{iterations} \tab Optimiser diagnostics \cr
+#'     \code{converged}, \code{iterations} \tab Optimizer diagnostics \cr
 #'     \code{error}, \code{error_msg} \tab Binning failure flag and message \cr
 #'     \code{quality} \tab Excellence tier (see Details) \cr
 #'     \code{selected} \tab \strong{Selection flag} \cr
@@ -1047,7 +1046,7 @@
 #' sel <- obwoe_select(model)
 #' sel[, c("feature", "total_iv", "iv_class", "ks", "monotonic", "selected", "reason")]
 #'
-#' # Full gains detail for every optimised bin
+#' # Full gains detail for every optimized bin
 #' det <- obwoe_select(model, detail = "full")
 #' head(det[, c("feature", "bin", "count", "pos_rate", "woe", "iv", "selected")])
 #'
@@ -1313,11 +1312,11 @@ obwoe_select <- function(obj,
       iv_name, iv_max
     ),
     NOT_MONOTONIC = sprintf(
-      "event rate is not %s monotonic across the optimised bins",
+      "event rate is not %s monotonic across the optimized bins",
       if (identical(monotonicity, "strict")) "strictly" else "weakly"
     ),
-    TOO_FEW_BINS = sprintf("fewer than %d optimised bins", min_bins),
-    TOO_MANY_BINS = sprintf("more than %g optimised bins", max_bins),
+    TOO_FEW_BINS = sprintf("fewer than %d optimized bins", min_bins),
+    TOO_MANY_BINS = sprintf("more than %g optimized bins", max_bins),
     SMALL_BIN = sprintf(
       "smallest bin holds less than %.2f%% of the population",
       100 * min_bin_pct

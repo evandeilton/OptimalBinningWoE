@@ -1,15 +1,16 @@
-# Regression tests for defects found in the 2026-08 C++ audit.
-# Every test in this file FAILS on the pre-audit sources and passes after the
-# corresponding fix, so it pins the behaviour rather than merely exercising it.
+# Edge cases of the engines and the R layer: few categories, min_bins above
+# the number of distinct values, reproducibility, the (a, b] interval
+# convention, thread-independent obcorr(), whitespace in categories, isotonic
+# pooling, gains-table columns, dispatch checks, input validation and custom
+# bin separators. Each test pins a behavior with values, not by merely
+# exercising the code.
 
 # ---------------------------------------------------------------------------
-# ob_categorical_ivb: null stats_cache on the "few categories" fast path
+# ob_categorical_ivb: the "few categories" path
 #
-# perform_binning() skipped initialize_dp_structures() whenever
-# ncat <= max_bins, but result assembly dereferenced stats_cache
-# unconditionally -> segfault (killed the R session, not a catchable error).
-# Triggered by any feature with <= max_bins distinct categories, i.e. sex,
-# marital status, region: the most ordinary categorical predictors there are.
+# Features with <= max_bins distinct categories (sex, marital status, region:
+# the most ordinary categorical predictors) take a fast path that must return
+# a complete result.
 # ---------------------------------------------------------------------------
 test_that("ob_categorical_ivb handles features with <= max_bins categories", {
   for (k in 2:5) {
@@ -53,19 +54,11 @@ test_that("ob_categorical_ivb handles a perfectly separating 2-level feature", {
 })
 
 # ---------------------------------------------------------------------------
-# Unbreakable infinite loops when min_bins exceeds the number of distinct
-# feature values.
+# Termination when min_bins exceeds the number of distinct feature values.
 #
-# OBN_JEDI / OBN_JEDIMWoE: the pre-binning "ensure at least min_bins" loop ran
-#   before assign_bins(), so every count was 0 and find_largest_bin() always
-#   returned index 0 -- the (-Inf, e1] interval, which split_bin() refuses to
-#   split. The loop never made progress and never terminated.
-# OBN_IR: ensureMinMaxBins() spun on splitLargestBin(), which is a no-op once
-#   every bin holds a single observation.
-#
-# None of these loops contained R_CheckUserInterrupt(), so the hang could not
-# even be interrupted with Ctrl-C -- the session had to be killed. This is a
-# routine situation in pipelines that apply one min_bins across every feature.
+# The "ensure at least min_bins" loops of jedi, jedi_mwoe and ir stop once no
+# bin can be split, instead of spinning. This is a routine situation in
+# pipelines that apply one min_bins across every feature.
 # ---------------------------------------------------------------------------
 test_that("numerical algorithms terminate when min_bins exceeds distinct values", {
   algos <- c("ob_numerical_ir", "ob_numerical_jedi", "ob_numerical_jedi_mwoe")
@@ -102,10 +95,8 @@ test_that("low-cardinality features terminate across the min_bins grid", {
 })
 
 # ---------------------------------------------------------------------------
-# ob_categorical_sab was seeded from std::random_device, so set.seed() had no
-# effect and every call returned a different binning for identical input --
-# no way to reproduce or audit a model built with it. It is now seeded from R's
-# own RNG stream.
+# ob_categorical_sab is reproducible: identical input gives the identical
+# binning, so a model built with it can be reproduced.
 # ---------------------------------------------------------------------------
 test_that("ob_categorical_sab is reproducible under set.seed()", {
   set.seed(42)
@@ -119,9 +110,8 @@ test_that("ob_categorical_sab is reproducible under set.seed()", {
   })
   expect_length(unique(runs), 1)
 
-  # Forensic audit C-02 (X-12): the simulated annealing was replaced by an
-  # exact DP in event-rate order, so the result no longer depends on the seed
-  # at all (it used to vary with it because the search stopped early).
+  # The search is an exact DP in event-rate order, so the result does not
+  # depend on the seed at all.
   varied <- vapply(1:4, function(s) {
     set.seed(s)
     res <- ob_categorical_sab(feature = feature, target = target)
@@ -135,12 +125,9 @@ test_that("ob_categorical_sab is reproducible under set.seed()", {
 # convention its labels advertise and that ob_apply_woe_num(include_upper_bound
 # = TRUE) implements.
 #
-# Before the audit the package disagreed with itself: labels said "(a;b]" while
-# many algorithms assigned values as [a;b), ob_apply_woe_num had its two
-# searches swapped, and some equal-frequency pre-binners split runs of tied
-# values so their counts could not be derived from their own cutpoints at all.
-# A value landing exactly on a cutpoint -- routine for integer or rounded
-# features -- could therefore be scored into a different bin than the one it was
+# Labels, assignment and ob_apply_woe_num() must agree, and pre-binners must
+# not split runs of tied values: a value landing exactly on a cutpoint --
+# routine for integer or rounded features -- is scored into the bin it was
 # trained in.
 #
 # The check below is self-validating: it recomputes the counts from the raw
@@ -208,11 +195,8 @@ test_that("ob_apply_woe_num reproduces the training bins it was given", {
 })
 
 # ---------------------------------------------------------------------------
-# obcorr() spliced per-thread result buffers together inside an `omp critical`
-# block, so the row order of the returned data frame depended on thread
-# scheduling: two runs on the same data with the same thread count could return
-# the pairs in different orders. Results are now written to a pre-sized vector
-# by index, which is deterministic and independent of the thread count.
+# obcorr() writes each pair's result to a pre-sized vector by index, so the
+# row order is deterministic and independent of thread scheduling and count.
 # ---------------------------------------------------------------------------
 test_that("obcorr returns a deterministic row order regardless of threads", {
   set.seed(1)
@@ -241,7 +225,6 @@ test_that("obcorr returns a deterministic row order regardless of threads", {
 
 # ---------------------------------------------------------------------------
 # Package-wide invariants that must hold for every exported algorithm.
-# These are the checks that surfaced the defects above in the first place.
 # ---------------------------------------------------------------------------
 test_that("every algorithm conserves observations and returns finite WoE/IV", {
   set.seed(4242)
@@ -314,30 +297,16 @@ test_that("every algorithm conserves observations and returns finite WoE/IV", {
 })
 
 # ---------------------------------------------------------------------------
-# Regression tests for defects found in the 2026-08 follow-up audit.
+# obwoe_apply() / bake.step_obwoe(): category names are matched untrimmed
 #
-# As above, these pin behaviour rather than merely exercise it: 31 assertions
-# below fail on the pre-fix sources. The two exceptions are stated where they
-# appear -- they pin the engine invariant each fix relies on, and a no-op
-# guarantee, so they hold before and after by design.
-# ---------------------------------------------------------------------------
-
-# ---------------------------------------------------------------------------
-# obwoe_apply() / bake.step_obwoe(): category names were whitespace-trimmed
-#
-# Both rebuilt their category-to-bin lookup with
-#   trimws(strsplit(bin_label, "%;%", fixed = TRUE)[[1]])
 # The binning engines join the original category strings with the separator and
-# add no padding, so the split pieces are already the categories byte for byte;
-# trimming turned any category carrying leading or trailing whitespace -- a
-# routine artefact of CHAR columns and of hand-maintained code tables -- into a
-# key that no observation could ever match. Those rows silently received
-# bin = NA and woe = na_woe, so a whole segment was scored as "unseen" without
-# any warning.
+# add no padding, so the split pieces are already the categories byte for byte.
+# Categories carrying leading or trailing whitespace -- a routine artifact of
+# CHAR columns and of hand-maintained code tables -- must match their bin, not
+# fall to bin = NA and woe = na_woe.
 # ---------------------------------------------------------------------------
-# Holds before and after the fix: it pins the engine invariant that removing
-# the trimming relies on, namely that no categorical algorithm pads around the
-# separator, so the split pieces need no cleaning.
+# Engine invariant behind untrimmed matching: no categorical algorithm pads
+# around the separator, so the split pieces need no cleaning.
 test_that("splitting a bin label recovers the categories byte for byte", {
   set.seed(4021)
   n <- 1200
@@ -433,21 +402,13 @@ test_that("bake.step_obwoe() matches categories carrying whitespace", {
 })
 
 # ---------------------------------------------------------------------------
-# ob_numerical_ir: PAVA pooled the fitted rates but not the bins
+# ob_numerical_ir: PAVA pools bins, not only fitted rates
 #
-# applyIsotonicRegression() ran the Pool Adjacent Violators algorithm on the bin
-# event rates and then overwrote each bin with
-#   count_pos <- round(fitted_rate * count)
-# Pooling adjacent violators means those bins form ONE block; leaving them as
-# separate bins and back-solving synthetic counts produced two defects at once:
-#   * count_pos/count_neg no longer described the observations falling between
-#     the reported cutpoints, so WoE, IV, KS and every gains table derived from
-#     them referred to a distribution that does not exist; and
-#   * because of the rounding, the reported bins were not even monotonic -- the
-#     one property the algorithm exists to guarantee.
-# The blocks are now merged, which reproduces the isotonic fit exactly (the
-# pooled rate of a block IS sum(count_pos)/sum(count) over it) while keeping the
-# counts equal to what was observed.
+# Pooling adjacent violators means those bins form ONE block, so the blocks are
+# merged. This reproduces the isotonic fit exactly (the pooled rate of a block
+# IS sum(count_pos)/sum(count) over it) while keeping count_pos/count_neg equal
+# to the observations between the reported cutpoints, and the reported bins
+# monotonic.
 # ---------------------------------------------------------------------------
 test_that("ob_numerical_ir reports the counts that fall between its cutpoints", {
   scenarios <- list(
@@ -483,7 +444,7 @@ test_that("ob_numerical_ir reports the counts that fall between its cutpoints", 
       expect_equal(as.integer(res$count_pos), obs_pos, info = tag)
       expect_equal(as.integer(res$count_neg), obs_neg, info = tag)
 
-      # Totals are conserved: rounding used to lose or invent events
+      # Totals are conserved: no event is lost or invented by rounding
       expect_equal(sum(res$count_pos), sum(y == 1L), info = tag)
       expect_equal(sum(res$count_neg), sum(y == 0L), info = tag)
     }
@@ -514,8 +475,8 @@ test_that("ob_numerical_ir returns bins that are monotonic in the observed rate"
 })
 
 test_that("ob_numerical_ir leaves an already monotone feature untouched", {
-  # Holds before and after: the fix must be a no-op wherever PAVA has nothing
-  # to pool, so a well-behaved feature keeps exactly the bins it had.
+  # Pooling is a no-op wherever PAVA has nothing to pool, so a well-behaved
+  # feature keeps exactly its bins.
   set.seed(4032)
   n <- 4000
   x <- rnorm(n)
@@ -530,15 +491,11 @@ test_that("ob_numerical_ir leaves an already monotone feature untouched", {
 })
 
 # ---------------------------------------------------------------------------
-# obwoe_gains(): the lift column collapsed to a single value
+# obwoe_gains(): lift is computed per bin
 #
-# .build_gains_table() computed
-#   df$lift <- ifelse(overall_rate > 0, df$pos_rate / overall_rate, 0)
-# ifelse() returns a result shaped like its *test*, and the test here is the
-# scalar `overall_rate > 0`, so the expression evaluated to a length-1 vector
-# that R then recycled: every bin reported the lift of the first bin. The lift
-# column of every gains table, and plot(type = "lift"), were wrong for any
-# binning with more than one bin.
+# Each bin's lift is its event rate over the overall rate; a scalar ifelse()
+# test would recycle the first bin's lift to every bin, in the gains table and
+# in plot(type = "lift").
 # ---------------------------------------------------------------------------
 test_that("obwoe_gains() reports lift per bin, not the first bin's lift", {
   set.seed(5)
@@ -582,14 +539,11 @@ test_that("obwoe_gains() agrees with the C++ gains engine", {
 })
 
 # ---------------------------------------------------------------------------
-# [B4/C-04] obwoe_gains(use_column = "woe", n_groups = k) used to zero the IV
+# obwoe_gains(use_column = "woe", n_groups = k) keeps the IV
 #
-# When the grouping column is itself the WoE, woe_source was set to the
-# sentinel string "woe" so that the later `identical(woe_source, "woe")`
-# branch used the grouping variable directly. But when n_groups regroups the
-# numeric WoE into quantile labels ("G01", "G02", ...), the sentinel string
-# survived the regrouping, so the code executed `as.numeric(bins)` on labels
-# like "G01" -> NA for every bin, and the total IV silently collapsed to 0.
+# When n_groups regroups the numeric WoE into quantile labels ("G01", "G02",
+# ...), the WoE of each group comes from the data, not from as.numeric() on
+# the labels, so it stays numeric and the total IV is positive.
 # ---------------------------------------------------------------------------
 test_that("obwoe_gains(use_column = 'woe', n_groups = k) keeps WoE numeric and IV > 0", {
   skip_if_no_german()
@@ -608,15 +562,12 @@ test_that("obwoe_gains(use_column = 'woe', n_groups = k) keeps WoE numeric and I
 })
 
 # ---------------------------------------------------------------------------
-# [C4/A-02] .dispatch_algorithm() never checked registry$multinomial
+# .dispatch_algorithm() checks registry$multinomial
 #
 # The registry carries a $multinomial flag (only "jedi"/"jedi_mwoe" support a
-# multiclass target), but the dispatcher only checked $numerical/$categorical.
-# A binary-only algorithm explicitly requested against a multinomial target
-# used to fall through to the C++ engine itself, which happens to validate
-# and reject it too, but with a less specific message and after doing real
-# work; the R-level dispatcher should reject it up front, using the registry
-# metadata that already declares the incompatibility.
+# multiclass target). A binary-only algorithm explicitly requested against a
+# multinomial target is rejected up front by the R-level dispatcher, with a
+# specific message and before any engine runs.
 # ---------------------------------------------------------------------------
 test_that("obwoe() rejects a binary-only algorithm against a multinomial target", {
   set.seed(1)
@@ -638,17 +589,12 @@ test_that("obwoe() rejects a binary-only algorithm against a multinomial target"
 })
 
 # ---------------------------------------------------------------------------
-# [C8/A-06] ob_categorical_mob()'s converged/iterations, "few categories" path
+# ob_categorical_mob()'s converged/iterations on the "few categories" path
 #
-# OBC_MOB::fit() hardcoded converged = true and only ever reassigned it in
-# the ncat > max_bins branch; the ncat <= max_bins branch (one bin per
-# category, sorted by WoE, no enforceMonotonicity() call) always reported
-# converged = TRUE, iterations = 0 without checking. The fix makes that
-# branch honestly compute isMonotonic(bins). Because that branch always
-# sorts bins by WoE ascending before returning, the resulting bins are
-# monotonic by construction, so the reported value does not actually change
-# for ordinary input -- this pins that it is still TRUE/0 and that the woe
-# column is genuinely monotonic, now for the right reason.
+# With ncat <= max_bins (one bin per category, sorted by WoE) `converged`
+# comes from isMonotonic(bins). The bins are sorted by WoE ascending, so they
+# are monotonic by construction: converged = TRUE, iterations = 0, and the
+# woe column is monotonic.
 # ---------------------------------------------------------------------------
 test_that("ob_categorical_mob() with few categories reports converged honestly", {
   set.seed(1)
@@ -665,9 +611,9 @@ test_that("ob_categorical_mob() with few categories reports converged honestly",
 })
 
 # ---------------------------------------------------------------------------
-# [D1] .build_gains_table()'s neg_rate lacked the 0/0 guard pos_rate has
+# .build_gains_table(): neg_rate has the same 0/0 guard as pos_rate
 # ---------------------------------------------------------------------------
-test_that("[D1] .build_gains_table()'s neg_rate is 0, not NaN, for an empty bin", {
+test_that(".build_gains_table()'s neg_rate is 0, not NaN, for an empty bin", {
   gt <- OptimalBinningWoE:::.build_gains_table(
     bins = c("a", "b", "c"),
     counts = c(10, 0, 5),
@@ -683,11 +629,9 @@ test_that("[D1] .build_gains_table()'s neg_rate is 0, not NaN, for an empty bin"
 })
 
 # ---------------------------------------------------------------------------
-# [D2] obwoe() documents that a missing target is not permitted, but never
-# enforced it -- target-type detection silently dropped NA, and every
-# downstream binning call received a target vector with NAs intact.
+# obwoe(): a missing target value is an error, not dropped silently.
 # ---------------------------------------------------------------------------
-test_that("[D2] obwoe() rejects a target with missing values", {
+test_that("obwoe() rejects a target with missing values", {
   set.seed(1)
   n <- 200
   df <- data.frame(x = rnorm(n), y = rbinom(n, 1, 0.3))
@@ -700,16 +644,16 @@ test_that("[D2] obwoe() rejects a target with missing values", {
 })
 
 # ---------------------------------------------------------------------------
-# [D7] Divergent min_bins / bin_cutoff bounds copied across numerical wrappers
+# min_bins / bin_cutoff bounds are the same in every numerical wrapper
 # ---------------------------------------------------------------------------
-test_that("[D7] min_bins and bin_cutoff bounds are uniform across numerical wrappers", {
+test_that("min_bins and bin_cutoff bounds are uniform across numerical wrappers", {
   set.seed(1)
   n <- 300
   feature <- rnorm(n)
   target <- rbinom(n, 1, 0.3)
 
-  # min_bins = 1 used to be accepted by mdlp/mrblp only; now rejected
-  # everywhere, like the other 6 siblings (ldb, mblp, mob, oslp, ubsd, udt).
+  # min_bins = 1 is rejected by mdlp and mrblp, as by every sibling
+  # (ldb, mblp, mob, oslp, ubsd, udt).
   expect_error(
     ob_numerical_mdlp(feature = feature, target = target, min_bins = 1),
     "at least 2"
@@ -719,8 +663,7 @@ test_that("[D7] min_bins and bin_cutoff bounds are uniform across numerical wrap
     "at least 2"
   )
 
-  # bin_cutoff = 0 or 1 used to be accepted by ldb only; now rejected
-  # everywhere, like the other 8 siblings.
+  # bin_cutoff = 0 or 1 is rejected by ldb, as by every sibling.
   expect_error(
     ob_numerical_ldb(feature = feature, target = target, bin_cutoff = 0),
     "\\(0, 1\\)"
@@ -732,14 +675,12 @@ test_that("[D7] min_bins and bin_cutoff bounds are uniform across numerical wrap
 })
 
 # ---------------------------------------------------------------------------
-# [D8] Divergent missing-value token across categorical wrappers
+# The missing-value token is "NA" in every categorical wrapper
 #
-# ob_categorical_sketch() and ob_categorical_jedi_mwoe() mapped NA to "N/A";
-# the other 14 categorical wrappers map it to "NA". For identical data with
-# missing values, sketch and jedi disagreed on the bin label for the exact
-# same missing category.
+# For identical data with missing values, every categorical wrapper, sketch
+# and jedi_mwoe included, labels the missing category "NA".
 # ---------------------------------------------------------------------------
-test_that("[D8] the missing-value token is 'NA' for every categorical wrapper", {
+test_that("the missing-value token is 'NA' for every categorical wrapper", {
   set.seed(1)
   n <- 500
   feature <- sample(c("a", "b", "c"), n, replace = TRUE)
@@ -757,13 +698,12 @@ test_that("[D8] the missing-value token is 'NA' for every categorical wrapper", 
 })
 
 # ---------------------------------------------------------------------------
-# B-01 / B-02: the fitted object records its own control, and everything that
-# needs the bin separator reads it from there instead of assuming "%;%".
+# The fitted object records its own control, and everything that needs the
+# bin separator reads it from there instead of assuming "%;%".
 #
-# Before the fix, obwoe() returned no control at all, so obwoe_apply() and the
-# points SQL hard-coded the default separator. A model fitted with a custom one
-# then had 84% of its rows fall through to na_woe in R, and produced SQL that
-# split "a||e||c" into the literals 'a', '|', '|', 'e', '|', '|', 'c'.
+# With a custom separator, obwoe_apply() maps every row to its fitted bin and
+# the SQL splits "a||e||c" into the categories 'a', 'e', 'c', not into
+# single characters.
 # ---------------------------------------------------------------------------
 
 make_custom_sep_model <- function(sep = "||", n = 900, seed = 9) {
@@ -791,9 +731,9 @@ test_that("obwoe() records the configuration it was fitted with", {
   expect_true(is.character(m$algorithm) && nzchar(m$algorithm))
 })
 
-test_that(".ob_bin_separator falls back for objects fitted before 1.13.2", {
-  # An object saved by an earlier version carries no control element; reading
-  # the separator off it must yield the package default, not NULL or an error.
+test_that(".ob_bin_separator falls back to the default when the object has no control element", {
+  # An object without a control element yields the package default separator,
+  # not NULL or an error.
   legacy <- structure(list(results = list(), summary = NULL), class = "obwoe")
   expect_equal(.ob_bin_separator(legacy), "%;%")
 
@@ -803,7 +743,7 @@ test_that(".ob_bin_separator falls back for objects fitted before 1.13.2", {
   expect_equal(.ob_bin_separator(broken), "%;%")
 })
 
-test_that("obwoe_apply() honours a custom bin separator", {
+test_that("obwoe_apply() honors a custom bin separator", {
   fit <- make_custom_sep_model()
 
   # The engine really did join categories with the custom separator.
@@ -812,8 +752,8 @@ test_that("obwoe_apply() honours a custom bin separator", {
   sentinel <- -999
   applied <- obwoe_apply(fit$data, fit$model, na_woe = sentinel)
 
-  # Every row must map to a fitted bin. On the pre-fix sources this was 754
-  # of 900, because the labels were split on "%;%" and never matched.
+  # Every row must map to a fitted bin: labels are split on the recorded
+  # separator, not on "%;%".
   expect_equal(sum(applied$g_woe == sentinel), 0L)
   # results$g is a list of per-bin vectors, not a data.frame, so the bin count
   # comes from the length of one of them.

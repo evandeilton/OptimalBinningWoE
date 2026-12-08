@@ -1,17 +1,16 @@
 # ---------------------------------------------------------------------------#
-# Audit regressions and invariants for ldb, lpdb, mblp and mdlp.
+# Invariants and edge cases of the numerical engines ldb, lpdb, mblp and mdlp.
 #
-# Every test in the "regression" blocks fails on the code before this audit
-# and passes after it; the invariant blocks pin the output contract of the
-# four engines over a battery of ordinary and adversarial inputs.
+# The edge-case blocks pin one behavior per test; the invariant blocks pin the
+# output contract of the four engines over a battery of ordinary and
+# adversarial inputs.
 # ---------------------------------------------------------------------------#
 
-# Forensic audit X-11 (B-05, C-09, E-14): the numerical engines now warn when
-# a requested monotonic WoE is not reached (the merges stop at min_bins) and
-# report it in `$monotonic`. That warning is the documented signal, not a
-# defect, so the "no warning" checks in this file let it through and still
-# fail on any other warning.
-allow_x11_warning <- function(expr) {
+# The numerical engines warn when a requested monotonic WoE is not reached
+# (the merges stop at min_bins) and report it in `$monotonic`. That warning is
+# the documented signal, so the "no warning" checks in this file let it
+# through and still fail on any other warning.
+allow_monotonic_warning <- function(expr) {
   withCallingHandlers(expr, warning = function(w) {
     if (grepl("monotonic WoE was requested", conditionMessage(w), fixed = TRUE))
       invokeRestart("muffleWarning")
@@ -20,7 +19,7 @@ allow_x11_warning <- function(expr) {
 
 numc_capture <- function(expr) {
   w <- character()
-  r <- withCallingHandlers(allow_x11_warning(expr), warning = function(e) {
+  r <- withCallingHandlers(allow_monotonic_warning(expr), warning = function(e) {
     w <<- c(w, conditionMessage(e))
     invokeRestart("muffleWarning")
   })
@@ -130,7 +129,7 @@ test_that("ldb, lpdb and mblp report WoE with the final number of bins", {
 })
 
 # ---------------------------------------------------------------------------
-# LDB regressions
+# LDB edge cases
 # ---------------------------------------------------------------------------
 test_that("ldb returns total_iv on the few-distinct-values path", {
   set.seed(6)
@@ -142,9 +141,9 @@ test_that("ldb returns total_iv on the few-distinct-values path", {
   expect_equal(r$total_iv, sum(r$iv))
 })
 
-test_that("ldb and lpdb honour max_bins even with a small max_iterations", {
-  # The iteration cap used to stop the max_bins merge as well (7-11 bins
-  # returned for max_bins = 3); now it is only reported via `converged`.
+test_that("ldb and lpdb honor max_bins even with a small max_iterations", {
+  # The iteration cap does not stop the max_bins merge; reaching it is only
+  # reported via `converged`.
   set.seed(1)
   x <- rnorm(12)
   y <- rbinom(12, 1, .5)
@@ -193,7 +192,7 @@ test_that("ldb finds density minima on features with tied values", {
 })
 
 # ---------------------------------------------------------------------------
-# LPDB regressions
+# LPDB edge cases
 # ---------------------------------------------------------------------------
 test_that("lpdb does not return empty bins on heavy-tailed data", {
   set.seed(10)
@@ -235,7 +234,7 @@ test_that("lpdb and ldb survive values near the double range limit", {
   x <- c(rnorm(200), 1.5e308, -1.5e308)
   y <- rbinom(202, 1, .3)
   for (f in list(ob_numerical_ldb, ob_numerical_lpdb)) {
-    expect_no_warning(r <- allow_x11_warning(f(x, y)))
+    expect_no_warning(r <- allow_monotonic_warning(f(x, y)))
     expect_equal(sum(r$count), 202)
     expect_true(all(is.finite(r$cutpoints)))
   }
@@ -251,7 +250,7 @@ test_that("lpdb excludes NA feature rows silently", {
 })
 
 # ---------------------------------------------------------------------------
-# MBLP regressions
+# MBLP edge cases
 # ---------------------------------------------------------------------------
 test_that("mblp delivers the monotone WoE it guarantees", {
   set.seed(41)
@@ -286,8 +285,8 @@ test_that("mblp gives each distinct value a pre-bin instead of an empty top bin"
 })
 
 test_that("mblp rejects a missing target instead of counting it negative", {
-  # The engine read NA_integer_ as a negative; the wrapper now stops, as
-  # obwoe() does, and the engine itself skips such rows if called directly.
+  # NA_integer_ must not be read as a negative: the wrapper stops, as obwoe()
+  # does, and the engine itself skips such rows if called directly.
   set.seed(3)
   x <- rnorm(500)
   y <- rbinom(500, 1, plogis(x))
@@ -328,7 +327,7 @@ test_that("mblp and mdlp never emit a -Inf cutpoint", {
 })
 
 # ---------------------------------------------------------------------------
-# MDLP regressions
+# MDLP edge cases
 # ---------------------------------------------------------------------------
 test_that("mdlp enforces monotonicity on fresh WoE values", {
   set.seed(35)
@@ -443,7 +442,7 @@ test_that("lpdb wrapper coerces its inputs", {
   expect_error(ob_numerical_lpdb(1:3, c(0, 1)), "must match")
 })
 
-test_that("mblp honours a forced direction and reports an exhausted cap", {
+test_that("mblp honors a forced direction and reports an exhausted cap", {
   set.seed(24)
   x <- rnorm(1000)
   y <- rbinom(1000, 1, plogis(-1 - x))
@@ -570,8 +569,8 @@ test_that("C++ entry points validate their arguments", {
 })
 
 test_that("ldb and lpdb recover when quantile cuts fall in a tie run at the top", {
-  # Most observations share the maximum: the fallback quantile cuts all
-  # landed on it, which used to leave one populated bin plus an empty one.
+  # Most observations share the maximum, so the fallback quantile cuts all
+  # land on it; the result must not be one populated bin plus an empty one.
   set.seed(62)
   x <- c(sample(1:3, 200, TRUE), rep(9, 800))
   y <- rbinom(1000, 1, .3)

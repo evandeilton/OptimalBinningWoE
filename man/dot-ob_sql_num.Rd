@@ -41,7 +41,7 @@ those bounds are not judged, they simply lose to the fallback.
 
 \code{as.numeric()} still has to agree before a candidate is accepted. It is
 not trusted to decide, but a literal R itself reads back as a different
-double would be a poor thing to write into an audit artifact, and on x86_64
+double would be a poor thing to write into a deployed artifact, and on x86_64
 its 80-bit division rounded down to 64 bits disagrees with the correctly
 rounded one about twice in every hundred thousand values.
 

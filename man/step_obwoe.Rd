@@ -117,7 +117,7 @@ tunable with \code{tune()}.}
   }
   \item{\code{"both"}}{Keeps the original column and adds two new columns
     with suffixes \code{_woe} and \code{_bin}. Useful for model comparison
-    or audit trails.
+    or for tracing each score back to its bin.
   }
 }}
 

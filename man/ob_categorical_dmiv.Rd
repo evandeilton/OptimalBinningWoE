@@ -36,7 +36,7 @@ this constraint is satisfied. Defaults to 5.}
 
 \item{bin_cutoff}{Numeric. Frequency threshold for rare category handling.
 Categories with relative frequency below this value are pooled with
-their neighbours in event-rate order before the merging phase (see
+their neighbors in event-rate order before the merging phase (see
 Pre-binning Strategy). Must be in (0, 1). Defaults to 0.05.}
 
 \item{max_n_prebins}{Integer. Maximum number of bins entering the main
@@ -152,8 +152,7 @@ closer event rate. Frequent categories keep their own bin. While more than \code
 event-rate order) with the smallest divergence is merged. Pooled bins are
 labeled with the categories they contain, so they can be mapped when the
 binning is applied. Pooling is skipped when it would leave fewer than
-\code{min_bins} bins. (Up to version 1.14.1 \code{bin_cutoff} had no
-effect and only categories with fewer than 5 rows were pooled.)
+\code{min_bins} bins.
 
 \strong{Ties:} categories with equal event rates or WoE values are ordered
 by ascending count, then by category name (byte-wise), and equal counts by

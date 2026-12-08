@@ -1,7 +1,7 @@
 /**
  * @file ob_core.h
  * @brief Single source of truth for WoE / IV, merge loss and exact
- *        contiguous partitioning (forensic audit, Section 7).
+ *        contiguous partitioning.
  *
  * Conventions
  * -----------
@@ -71,8 +71,8 @@ inline WoeIv woe_iv(double pos, double neg, double Tp, double Tn, int K,
  * its parts carried two, so merging, e.g., two pure bins raises the reported
  * IV. That is intended -- the greedy criterion must follow the quantity that
  * is reported and evaluated (a 2-alpha variant that is >= 0 by the log-sum
- * inequality was tried and optimized a different quantity; see audit
- * diffs). WoE is capped through woe_iv(), so alpha = 0 stays finite.
+ * inequality would optimize a different quantity). WoE is capped through
+ * woe_iv(), so alpha = 0 stays finite.
  * For the exact one-step greedy (with the K -> K-1 renormalization of every
  * other bin) evaluate the reported total IV after each candidate merge.
  */
@@ -104,8 +104,7 @@ struct DpResult {
  *        rate. O(K m^3) time, O(K m^2) memory. Returns iv = -inf when no
  *        feasible partition exists.
  *
- * Validated against exhaustive enumeration (3000 random instances, 0
- * mismatches, ASan/UBSan clean) during the audit.
+ * Agrees with exhaustive enumeration on random instances.
  */
 inline DpResult partition_dp(const std::vector<int64_t>& pos,
                              const std::vector<int64_t>& neg, int K,
@@ -177,11 +176,11 @@ inline DpResult partition_dp(const std::vector<int64_t>& pos,
 }
 
 // ---------------------------------------------------------------------------
-// Minimum-evidence tools (audit Section 15.5)
+// Minimum-evidence tools
 // ---------------------------------------------------------------------------
 
 /**
- * @brief IV of one bin under an empirical-Bayes (beta) prior centred on the
+ * @brief IV of one bin under an empirical-Bayes (beta) prior centered on the
  *        overall event rate r0 = Tp / (Tp + Tn), with prior strength m
  *        pseudo-observations per bin (Gelman et al., BDA ch. 5).
  *

@@ -18,7 +18,7 @@
 #'   Defaults to 5.
 #' @param bin_cutoff Numeric. Minimum proportion of total observations required
 #'   for a bin to remain separate. Bins below this threshold are merged with
-#'   the neighbouring bin of closest shrunk event rate (see Details). Only the
+#'   the neighboring bin of closest shrunk event rate (see Details). Only the
 #'   share of observations counts, not the number of events. Must be in (0, 1).
 #'   Defaults to 0.05.
 #' @param max_n_prebins Integer. Maximum number of initial bins before the
@@ -58,7 +58,7 @@
 #'   \item Initial bin creation (one category per bin), ordered by the
 #'         empirical-Bayes shrunk event rate (see below)
 #'   \item Pre-binning limitation to \code{max_n_prebins}: the smallest bin
-#'         joins its neighbour with the closer shrunk rate
+#'         joins its neighbor with the closer shrunk rate
 #'   \item Rare bin merging (share of observations < \code{bin_cutoff}), with
 #'         the same rule
 #'   \item Bayesian-smoothed WoE calculation
@@ -103,7 +103,7 @@
 #' \deqn{\Delta IV_{i,j} = IV_i + IV_j - IV_{merged}(i,j)}
 #'
 #' where, for this decision only, each bin's IV is computed under an
-#' empirical-Bayes beta prior centred on the overall event rate
+#' empirical-Bayes beta prior centered on the overall event rate
 #' \eqn{r_0} with \eqn{m = 20} pseudo-observations per bin:
 #' \eqn{p_i = (n_{i,pos} + m r_0)/(N_{pos} + K m r_0)},
 #' \eqn{q_i = (n_{i,neg} + m (1 - r_0))/(N_{neg} + K m (1 - r_0))}.
@@ -117,9 +117,9 @@
 #' overall rate unless its data say otherwise, so categories that had no event
 #' by chance are not pooled into a bin whose training rate badly understates
 #' the rate on new data (winner's curse). Large categories are ranked by their
-#' raw rate. Up to version 1.14.1, \code{bin_cutoff} also required each bin to
-#' hold that share of the \emph{events}; that undocumented rule merged large
-#' low-risk categories and every pure category, and was removed.
+#' raw rate. \code{bin_cutoff} applies to the share of observations only, so
+#' large low-risk categories and pure categories are not merged for holding few
+#' events.
 #'
 #' \strong{Computational Complexity:}
 #' \itemize{

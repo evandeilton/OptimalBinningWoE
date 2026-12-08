@@ -25,16 +25,14 @@ using namespace OptimalBinning;
 
 // Global constants
 static constexpr double LAPLACE_ALPHA = 0.5;
-// Strength (pseudo-observations) of the empirical-Bayes beta prior, centred on
-// the overall event rate, used for the merge decisions (audit E-03 follow-up,
-// Section 15.5); same value as OBC_MBA. WoE/IV are still reported with the
-// estimator of CategoricalBin::calculate_metrics().
+// Strength (pseudo-observations) of the empirical-Bayes beta prior, centered on
+// the overall event rate, used for the merge decisions (minimum evidence);
+// same value as OBC_MBA. WoE/IV are reported with the estimator of
+// CategoricalBin::calculate_metrics().
 static constexpr double EVIDENCE_M = 20.0;
-// [D8] Standardized to "NA", matching every other categorical algorithm
-// (this file and OBC_JEDIMWoE_v5.cpp were the only two using "N/A"). The
-// R wrapper (R/obc_sketch.R) already converts NA to this token before the
-// vector reaches here, so this constant is normally unreachable, but is
-// kept in sync for any caller that invokes this .Call() target directly.
+// Missing-value token "NA", the same in every categorical algorithm. The R
+// wrapper (R/obc_sketch.R) converts NA to this token before the vector
+// reaches here; kept for any caller of the .Call() target itself.
 static constexpr const char *MISSING_VALUE = "NA";
 
 // Utility functions
@@ -231,7 +229,6 @@ public:
 };
 
 // Main class for Categorical Sketch Binning
-// NOTE: MergeCache removed to fix UBSAN memory corruption issues
 class OBC_Sketch {
 private:
   // Distinct categories in name order, with their exact class counts, and
@@ -294,12 +291,9 @@ private:
     }
   }
 
-  // Exact class counts of a category. The bin statistics used to be read
-  // back from the Count-Min sketches, whose estimates are inflated by hash
-  // collisions: with a few hundred categories the reported counts no longer
-  // summed to n (and to the numbers of 0s and 1s), and the WoE/IV were
-  // computed from those inflated counts. The sketches are still what decides
-  // which categories are heavy hitters.
+  // Exact class counts of a category. Bin statistics never come from the
+  // Count-Min sketches, whose estimates are inflated by hash collisions; the
+  // sketches only decide which categories are heavy hitters.
   std::pair<int, int> exact_counts(const std::string &cat) const {
     auto it = cat_index.find(cat);
     if (it == cat_index.end()) return {0, 0};
@@ -359,8 +353,7 @@ private:
 
     // Non-heavy categories are pooled into one "rare" bin. When the heavy
     // hitters plus that pool cannot reach min_bins, the largest rare
-    // categories keep their own bins (only as many as needed); the result
-    // used to have fewer than min_bins bins although more were possible.
+    // categories keep their own bins (only as many as needed).
     std::vector<std::string> rare_cats;
     for (const auto &cat : unique_categories) {
       if (heavy_set.count(cat) == 0) rare_cats.push_back(cat);
@@ -420,13 +413,12 @@ private:
   }
 
   // Greedy reduction to max_n_prebins: repeatedly merge the pair (i < j)
-  // with the smallest size-penalised divergence, the lexicographically first
+  // with the smallest size-penalized divergence, the lexicographically first
   // pair on ties. The bins are not reordered while merging, so each bin keeps
   // its best partner to the right (score, then smallest j); after a merge
   // only the merged bin and the bins whose best partner was involved are
-  // rescanned. This picks exactly the pairs of the former full O(B^2) scan
-  // per merge (O(B^3) overall: minutes with a few thousand heavy hitters) in
-  // about O(B^2) total.
+  // rescanned. This picks exactly the pairs of a full O(B^2) scan per merge
+  // (O(B^3) overall) in about O(B^2) total.
   double prebin_score(size_t i, size_t j) const {
     int combined_count = bins[i].count + bins[j].count;
     double size_penalty = 1.0 + std::log(1.0 + combined_count);
@@ -467,7 +459,7 @@ private:
           b = best_j[i];
         }
       }
-      if (a == NONE) {  // no finite score: the old scan merged the first two
+      if (a == NONE) {  // no finite score: merge the first two alive bins
         size_t k = 0;
         while (!alive[k]) ++k;
         a = k++;
@@ -504,7 +496,7 @@ private:
   }
 
   // Empirical-Bayes (posterior mean) event rate of a bin under a beta prior
-  // centred on the overall rate with EVIDENCE_M pseudo-observations.
+  // centered on the overall rate with EVIDENCE_M pseudo-observations.
   double shrunk_rate(const CategoricalBin &bin) const {
     const double r0 = static_cast<double>(total_pos) /
                       static_cast<double>(total_pos + total_neg);
@@ -512,9 +504,8 @@ private:
            (static_cast<double>(bin.count) + EVIDENCE_M);
   }
 
-  // bin_cutoff is a share of *observations* (documented contract). The
-  // baseline also required count_pos >= bin_cutoff * total_pos, which merged
-  // large low-risk bins and every pure non-event bin (audit E-03 / X-15).
+  // bin_cutoff is a share of *observations* (documented contract), not of
+  // events, so large low-risk bins and pure non-event bins are not merged.
   // A bin below the cutoff joins the bin with the closest shrunk event rate
   // (posterior mean, Gelman et al., Bayesian Data Analysis, ch. 5) instead of
   // the closest raw shares: the raw rate of a small bin is mostly noise.
@@ -571,12 +562,9 @@ private:
       }
 
       // try_merge_bins() keeps the lower position and erases the higher one:
-      // an entry naming the erased bin now names the merged bin, and every
-      // later position moves down by one. The baseline decremented the
-      // entries above merge_idx instead: when the partner was the lower
-      // position the entries between the two named the wrong bin, and when it
-      // was the higher one the pending entry of the erased bin was lost, so a
-      // bin below bin_cutoff could survive (audit E-02; same fix as OBC_MBA).
+      // an entry naming the erased bin then names the merged bin, and every
+      // later position moves down by one, so no bin below bin_cutoff survives
+      // (same bookkeeping as OBC_MBA).
       for (auto &remaining_idx : low_freq_bins) {
         if (remaining_idx == erased) {
           remaining_idx = kept;
@@ -656,12 +644,8 @@ private:
   // Reduce to max_bins by merging, among the bins adjacent in WoE order
   // (enforce_monotonicity() sorted them), the pair that loses the least IV
   // under the empirical-Bayes prior (ob::eb_woe_iv, EVIDENCE_M pseudo-
-  // observations per bin, shares normalized over the current K bins). The
-  // baseline alternated every 5 merges between the Jensen-Shannon divergence
-  // and the sum |IV_i| + |IV_j| over *any* pair of bins; the latter merged the
-  // two least informative bins wherever they sat (a pure category and a mid
-  // bin), and after E-03 kept a pure bin of 10% of the rows apart while
-  // pooling two large bins with rates 0.3 and 0.6 (hold-out log-loss +5%).
+  // observations per bin, shares normalized over the current K bins).
+  // Restricting merges to WoE-adjacent pairs keeps dissimilar bins apart.
   void optimize_bins() {
     const double Tp = static_cast<double>(total_pos);
     const double Tn = static_cast<double>(total_neg);
@@ -831,10 +815,9 @@ public:
       }
 
       // max_bins is a hard limit. When max_iterations ran out first (it caps
-      // the merges of optimize_bins()), the result used to be returned with
-      // more than max_bins bins and a warning -- repeated on every outer
-      // iteration. Finish the reduction with the most similar pairs (the
-      // divergence criterion of optimize_bins()); 'converged' stays FALSE.
+      // the merges of optimize_bins()), finish the reduction with the most
+      // similar pairs (the divergence criterion of optimize_bins());
+      // 'converged' stays FALSE.
       while (static_cast<int>(bins.size()) > max_bins) {
         size_t best_i = 0, best_j = 1;
         double best = std::numeric_limits<double>::max();

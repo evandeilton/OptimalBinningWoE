@@ -159,7 +159,7 @@ control.obwoe_scorecard <- function(corr_cutoff = 0.70,
 #'       transform) or \code{"screened_out"} (failed the IV or ordering rules)}
 #'     \item{\code{correlation}}{the \code{\link{obwoe_prune}} result}
 #'     \item{\code{control}}{the resolved \code{"obwoe_scorecard_control"} this
-#'       object was actually built with (as of 1.13.1) -- \code{predict()} and
+#'       object was built with -- \code{predict()} and
 #'       \code{\link{obwoe_report}} read \code{na_woe} from here so every
 #'       output agrees on the fallback for an unseen category or an
 #'       unmodeled missing value}
@@ -543,7 +543,7 @@ obwoe_scorecard <- function(data,
 
   points <- NULL
   if (!is.null(coefs)) {
-    # [B-02] The points table splits grouped categories out of the bin
+    # The points table splits grouped categories out of the bin
     # labels, so it needs the separator the binning was fitted with, not the
     # package default.
     points <- .ob_points(binning_fit, coefs, final, scaling,
@@ -594,7 +594,7 @@ obwoe_scorecard <- function(data,
   # 10. Assemble
   # ------------------------------------------------------------------------ #
   # Why a variable is not in the model is the whole point of this table, so
-  # each exit is labelled with the stage that actually rejected it. Assigned
+  # each exit is labeled with the stage that actually rejected it. Assigned
   # in pipeline order, so the last stage a variable reached is the one shown.
   f <- screening_tbl$feature
   stage <- rep("screened_out", length(f))
@@ -819,14 +819,10 @@ obwoe_scorecard <- function(data,
     # On WoE predictors every slope should be positive: a WoE of +1 is one more
     # log-odds of risk. A negative one means the variable is fighting the model.
     negative <- names(slopes)[slopes < 0]
-    # [C-06] The removal loop below drops exactly ONE variable per
-    # iteration (the worst offender) and refits, so the only case that
-    # should stop the loop early with a warning (instead of removing) is
-    # "no negative coefficients left" or "the caller disabled dropping".
-    # The previous extra clause, length(features) - length(negative) < 1L,
-    # is also TRUE whenever every remaining variable has a negative
-    # coefficient -- including the single-variable case -- so it silently
-    # kept a model that should instead have gone on to stop() below.
+    # The removal loop below drops exactly ONE variable per iteration (the
+    # worst offender) and refits; it stops early only when no negative
+    # coefficient is left or dropping is disabled. When every remaining
+    # variable is negative the loop goes on to stop() below.
     if (length(negative) == 0L || !control$drop_negative) {
       if (length(negative) > 0L) {
         add_warning(sprintf(
@@ -872,8 +868,8 @@ obwoe_scorecard <- function(data,
   }
 
   # The development frame is checked for a missing target up front; validation
-  # samples reach here unchecked and used to fail deep inside
-  # .ob_score_metrics() with "missing value where TRUE/FALSE needed".
+  # samples are checked here, before .ob_score_metrics() would fail with
+  # "missing value where TRUE/FALSE needed".
   #
   # The NA is rejected here rather than tolerated with na.rm = TRUE downstream:
   # .ob_score_gains() counts positives with na.rm = TRUE and then derives
@@ -995,9 +991,8 @@ obwoe_scorecard <- function(data,
   r <- rank(score)
   # score is high-for-safe, so the event's AUC is the mirrored statistic
   auc_event <- (sum(r[y == 1L]) - n1 * (n1 + 1) / 2) / (n1 * n0)
-  # 1.13.6: the mirror applies only when the score is high-for-safe. A
-  # higher_is_riskier score already ranks events on top, and mirroring it
-  # reported the complement (AUC 0.05 for a 0.95 model, negative Gini).
+  # The mirror applies only when the score is high-for-safe: a
+  # higher_is_riskier score already ranks events on top.
   auc <- if (identical(direction, "higher_is_riskier")) auc_event else 1 - auc_event
 
   o <- order(score)
@@ -1156,12 +1151,9 @@ predict.obwoe_scorecard <- function(object,
     ))
   }
 
-  # [C-02/A-01] Read the na_woe the scorecard was actually built with
-  # (stored in object$control as of 1.13.1), instead of silently hardcoding
-  # 0. type = "score" and type = "card" both go through this same value, so
-  # they now agree on unseen categories/missing values instead of each
-  # falling back to a different default. Objects saved by an older package
-  # version carry no $control and keep the historical 0 fallback.
+  # Read the na_woe the scorecard was built with (object$control), so
+  # type = "score" and type = "card" agree on unseen categories and missing
+  # values. Objects without a $control element fall back to 0.
   na_woe <- if (!is.null(object$control) && !is.null(object$control$na_woe)) {
     object$control$na_woe
   } else {

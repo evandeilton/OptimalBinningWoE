@@ -1,4 +1,4 @@
-# Audit regressions and invariants for the numerical binners
+# Invariants and edge cases of the numerical binners
 #   ob_numerical_mob, ob_numerical_mrblp, ob_numerical_oslp,
 #   ob_numerical_sketch, ob_numerical_ubsd
 #
@@ -7,12 +7,11 @@
 # cutpoint fewer than bins, and the counts are reproduced exactly by assigning
 # the data to (c[j-1], c[j]] intervals.
 
-# Forensic audit X-11 (B-05, C-09, E-14): the numerical engines now warn when
-# a requested monotonic WoE is not reached (the merges stop at min_bins) and
-# report it in `$monotonic`. That warning is the documented signal, not a
-# defect, so the "no warning" checks in this file let it through and still
-# fail on any other warning.
-allow_x11_warning <- function(expr) {
+# The numerical engines warn when a requested monotonic WoE is not reached
+# (the merges stop at min_bins) and report it in `$monotonic`. That warning is
+# the documented signal, so the "no warning" checks in this file let it
+# through and still fail on any other warning.
+allow_monotonic_warning <- function(expr) {
   withCallingHandlers(expr, warning = function(w) {
     if (grepl("monotonic WoE was requested", conditionMessage(w), fixed = TRUE))
       invokeRestart("muffleWarning")
@@ -30,7 +29,7 @@ numd_fns <- list(
 # Run and collect warnings, so a test can assert exactly which ones occur.
 numd_run <- function(fn, ...) {
   ws <- character(0)
-  res <- withCallingHandlers(allow_x11_warning(fn(...)), warning = function(w) {
+  res <- withCallingHandlers(allow_monotonic_warning(fn(...)), warning = function(w) {
     ws <<- c(ws, conditionMessage(w))
     invokeRestart("muffleWarning")
   })
@@ -187,9 +186,8 @@ test_that("mob: the monotonic direction is not decided by the first two bins", {
 })
 
 test_that("mob: a tie between the first two WoE values is not a violation", {
-  # WoE (pos counts 3, 3, 1, 0 in bins of 5) is non-increasing. The old check
-  # took the direction from the first pair only (equal -> "increasing") and
-  # merged these already monotonic bins.
+  # WoE (pos counts 3, 3, 1, 0 in bins of 5) is non-increasing; an equal first
+  # pair does not fix the direction, so these bins are left as they are.
   x <- 1:20
   y <- c(1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
   expect_no_warning(
@@ -229,7 +227,7 @@ test_that("mob: infinite values never produce a non-finite cutpoint", {
 })
 
 test_that("mob: small-scale features keep every cutpoint", {
-  # Cutpoints closer than an absolute 1e-10 used to be dropped as duplicates.
+  # Cutpoints closer than an absolute 1e-10 are not dropped as duplicates.
   set.seed(3)
   x <- rnorm(500) * 1e-12
   y <- rbinom(500, 1, plogis(x * 1e12))
@@ -282,9 +280,9 @@ test_that("mrblp: converged is TRUE for an ordinary monotonic binning", {
   expect_false(r_lim$converged)
 })
 
-test_that("mrblp: equal first/last WoE no longer stops monotonicity enforcement", {
-  # |WoE_last - WoE_first| < convergence_threshold ended the enforcement loop
-  # with WoE (-0.41, 0.69, -0.41, -0.41) although min_bins = 2 allowed merging.
+test_that("mrblp: equal first/last WoE does not stop monotonicity enforcement", {
+  # |WoE_last - WoE_first| < convergence_threshold must not end the loop at
+  # WoE (-0.41, 0.69, -0.41, -0.41) while min_bins = 2 allows merging.
   x <- c(-4.186767, -0.4653132, -2.867764, 0.5519313, -0.2257682)
   y <- c(0L, 0L, 1L, 0L, 0L)
   r <- ob_numerical_mrblp(x, y, min_bins = 2, max_bins = 8, bin_cutoff = 0.02, max_n_prebins = 30)
@@ -307,7 +305,7 @@ test_that("oslp: labels are right-closed like the assignment", {
   expect_equal(r$count[1], sum(x <= cp))
 })
 
-test_that("oslp: a small IV change no longer stops monotonicity enforcement", {
+test_that("oslp: a small IV change does not stop monotonicity enforcement", {
   x <- c(
     1.20568, 0.1217733, 0.07082062, 0.5768472, 5.064433, 22.11132,
     8.466307, 20.85885, 1.76452, 0.03360825, 5.640905, 2.633374
@@ -326,7 +324,7 @@ test_that("oslp: converged is FALSE only when max_iterations is exhausted", {
   expect_false(ob_numerical_oslp(x, y, max_n_prebins = 50, bin_cutoff = 0.001, max_iterations = 2)$converged)
 })
 
-test_that("oslp: a negative zero is labelled 0", {
+test_that("oslp: a negative zero is labeled 0", {
   x <- c(-0, 0, 0, -1, -1, 1, 1, 2, 2, 3)
   y <- c(0L, 1L, 0L, 0L, 0L, 1L, 1L, 1L, 0L, 1L)
   r <- ob_numerical_oslp(x, y, min_bins = 2, bin_cutoff = 0.01)
@@ -344,8 +342,8 @@ test_that("ubsd: two distinct values return their cutpoint", {
 })
 
 test_that("ubsd: empty sd-based bins are merged instead of returned", {
-  # With min_bins = 4 the empty bins created by mean +/- k sd edges outside
-  # the data used to be returned (count 0, "NumericalBin # is empty" warning).
+  # With min_bins = 4, mean +/- k sd edges outside the data create empty bins,
+  # which are merged rather than returned with count 0.
   x <- c(-5, -1, 1, -2, 1)
   y <- c(1L, 0L, 1L, 0L, 1L)
   out <- numd_run(ob_numerical_ubsd, x, y,
@@ -581,7 +579,7 @@ test_that("mob: all positives with a missing feature gives zero WoE, not NaN", {
 })
 
 test_that("adjacent doubles are split at the lower value", {
-  # (a + b) / 2 rounds up to b for these two neighbours; the cut must stay
+  # (a + b) / 2 rounds up to b for these two neighbors; the cut must stay
   # below b so that the two values land in different bins.
   x <- rep(c(1 + .Machine$double.eps, 1 + 2 * .Machine$double.eps), 10)
   y <- rep(c(0L, 1L, 1L, 0L), 5)

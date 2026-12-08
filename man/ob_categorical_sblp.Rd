@@ -97,13 +97,10 @@ The SBLP algorithm follows these steps:
         IV; the \eqn{K} with the largest IV is kept (the smallest on ties).
 }
 
-Since the forensic audit (finding B-02) the DP optimizes exactly the
-reported \code{total_iv} (it used to normalize the smoothing by the number
-of categories in each segment and to try only \code{max_bins}), categories
-are ordered by their exact event rate instead of a smoothed one, and the
-former post-processing (merging non-monotone bins, or re-chunking the
-categories into groups of equal size) was removed: bins contiguous in
-event-rate order are monotone by construction.
+The DP optimizes exactly the reported \code{total_iv} over every \eqn{K} in
+\code{[min_bins, max_bins]}, and categories are ordered by their exact
+event rate. No post-processing merges or re-chunks the bins: bins
+contiguous in event-rate order are monotone by construction.
 
 A key feature of this implementation is the use of \strong{Laplace Smoothing}
 (controlled by the \code{alpha} parameter) to prevent infinite WoE values

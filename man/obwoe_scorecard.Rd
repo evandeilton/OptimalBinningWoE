@@ -103,7 +103,7 @@ An object of class \code{"obwoe_scorecard"}: a list with
       transform) or \code{"screened_out"} (failed the IV or ordering rules)}
     \item{\code{correlation}}{the \code{\link{obwoe_prune}} result}
     \item{\code{control}}{the resolved \code{"obwoe_scorecard_control"} this
-      object was actually built with (as of 1.13.1) -- \code{predict()} and
+      object was built with -- \code{predict()} and
       \code{\link{obwoe_report}} read \code{na_woe} from here so every
       output agrees on the fallback for an unseen category or an
       unmodeled missing value}
