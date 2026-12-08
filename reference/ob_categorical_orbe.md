@@ -1,9 +1,10 @@
 # Optimal Binning for Categorical Variables using Order-Restricted Bayesian Evidence
 
 Groups the categories of a feature by a Bayesian score of a constant
-event rate per group, searched by dynamic programming over groupings
-contiguous in the order of the observed event rates. Reports
-posterior-mean WoE with credible intervals.
+event rate per group, the leave-one-out predictive score of the
+Beta-Binomial model (default) or its evidence, searched by dynamic
+programming over groupings contiguous in the order of the observed event
+rates. Reports posterior-mean WoE with credible intervals.
 
 ## Usage
 
@@ -19,8 +20,8 @@ ob_categorical_orbe(
   prior_strength = 1,
   credible_level = 0.95,
   bin_penalty = 0,
-  criterion = "evidence",
-  se_rule = 1,
+  criterion = "predictive",
+  se_rule = 0,
   partition_prior = "bins"
 )
 ```
@@ -40,10 +41,16 @@ ob_categorical_orbe(
 
 - min_bins:
 
-  Minimum number of bins (default: 2). It is honored whenever a grouping
-  with that many bins satisfies `bin_cutoff`; otherwise the largest
-  feasible number of bins is returned. With `min_bins = 1` a single bin
-  is returned when the score does not support any split.
+  Minimum number of bins (default: 2). It takes precedence over
+  `bin_cutoff`: when no grouping into `min_bins` bins (or one bin per
+  atom, if there are fewer atoms) satisfies `bin_cutoff`, the fit is
+  redone with exactly that many bins at the largest number of rows per
+  bin that admits them. A feature with at least `min_bins` categories
+  among the non-missing rows therefore gets at least `min_bins` bins (up
+  to the number of atoms, see `max_n_prebins`). With `min_bins = 1`
+  nothing is relaxed; a single bin is returned when the score does not
+  support any split, which under the predictive score is rare for a
+  feature with many categories.
 
 - max_bins:
 
@@ -52,9 +59,11 @@ ob_categorical_orbe(
 
 - bin_cutoff:
 
-  Minimum fraction of the rows in a bin, in \\\[0, 1)\\ (default: 0.05).
-  It is a constraint of the optimization. With `bin_cutoff = 0` rare
-  categories are merged only by the score.
+  Minimum fraction of the non-missing rows in a bin, in \\\[0, 1)\\
+  (default: 0.05). It is a constraint of the optimization unless
+  `min_bins` bins cannot meet it; then it is lowered as described under
+  `min_bins`, and the bins may hold fewer rows. With `bin_cutoff = 0`
+  rare categories are merged only by the score.
 
 - max_n_prebins:
 
@@ -62,9 +71,11 @@ ob_categorical_orbe(
   (default: 200). A feature with at most this many categories is
   searched over every boundary between categories in the order of their
   observed event rates. Above it, categories adjacent in that order are
-  grouped into atoms of about equal frequency. Values above 1000 are
-  treated as 1000, and the limit is lowered further when `max_bins` is
-  large, to bound memory.
+  grouped into atoms of about equal frequency. A category holding most
+  of the rows can absorb its neighbors, so groups are then split until
+  there are at least `min_bins` atoms. Values above 1000 are treated as
+  1000, and the limit is lowered further when `max_bins` is large, to
+  bound memory.
 
 - bin_separator:
 
@@ -93,24 +104,28 @@ ob_categorical_orbe(
 
 - criterion:
 
-  Score of a grouping: `"evidence"` (default), its log marginal
-  likelihood plus the log prior of the grouping (see `partition_prior`),
-  or `"predictive"`, the leave-one-out log predictive probability of the
-  rows. The evidence returns a single group for a feature unrelated to
-  the target with high probability. The predictive score behaves like
-  AIC: it favors out-of-sample accuracy and keeps more groups. With the
-  evidence, `bin_cutoff = 0`, `min_bins = 1` and at most `max_n_prebins`
-  categories, its best grouping is found over all groupings of the
-  categories (see Details).
+  Score of a grouping: `"predictive"` (default), the leave-one-out log
+  predictive probability of the rows, or `"evidence"`, its log marginal
+  likelihood plus the log prior of the grouping (see `partition_prior`).
+  The predictive score behaves like AIC: it favors out-of-sample
+  accuracy and keeps more groups. The evidence returns a single group
+  for a feature unrelated to the target with high probability (with
+  `min_bins = 1`). The categories are ordered by their observed rates on
+  the same rows that are scored, and only the evidence charges for that
+  choice, so with many categories and no signal the predictive score
+  forms spurious groups: `criterion = "evidence"` is the choice to test
+  whether a feature has any signal. With the evidence, `bin_cutoff = 0`,
+  `min_bins = 1` and at most `max_n_prebins` categories, its best
+  grouping is found over all groupings of the categories (see Details).
 
 - se_rule:
 
   Tolerance of the selection of the number of bins under
   `criterion = "predictive"`, in standard errors, in \\\[0, 10^6\]\\
-  (default: 1). Among the groupings whose score is within `se_rule`
-  standard errors of the best score, the one with the fewest bins is
-  returned (the one-standard-error rule); `se_rule = 0` returns the best
-  score. Ignored by the evidence. See Details.
+  (default: 0, the best score). Among the groupings whose score is
+  within `se_rule` standard errors of the best score, the one with the
+  fewest bins is returned; `se_rule = 1` is the one-standard-error rule.
+  Ignored by the evidence. See Details.
 
 - partition_prior:
 
@@ -181,7 +196,9 @@ and the following:
 - log_score_by_bins:
 
   Score of the best grouping with \\1, 2, \ldots\\ bins; `NA` where no
-  grouping is feasible.
+  grouping is feasible and, when `min_bins` lowers the minimum bin size,
+  above the number of bins returned; the other entries are then the
+  scores at the lowered size.
 
 - criterion:
 
@@ -235,28 +252,44 @@ rates: by about one unit for the predictive score, as in AIC, and by an
 amount that grows as \\\frac{1}{2}\log n_i\\ for the evidence, as in
 BIC, which therefore returns fewer groups in large samples. The grouping
 is chosen among many candidates; with the evidence the prior over
-groupings accounts for them, and with the predictive score `se_rule`
-limits the extra groups. With the evidence `bin_penalty` multiplies the
-prior weight of a grouping by \\e^{-\mathrm{penalty}}\\ for each
-additional group; with the predictive score it is a cost per group.
+groupings accounts for them, and with the predictive score a positive
+`se_rule` limits the extra groups. With the evidence `bin_penalty`
+multiplies the prior weight of a grouping by \\e^{-\mathrm{penalty}}\\
+for each additional group; with the predictive score it is a cost per
+group.
 
 **Selection.** Let \\S_K\\ be the score of the best grouping with \\K\\
 bins and \\K^\*\\ the number of bins with the largest score between
-`min_bins` and `max_bins`. With `criterion = "predictive"` the score is,
-apart from the bin penalty, a sum over the rows, so the difference
-between the scores of two groupings is a sum of row-wise differences
-\\d_1, \ldots, d_N\\ with standard error \\\sqrt{N}\\ \mathrm{sd}(d)\\
-(Vehtari et al., 2017). The grouping returned is the one with the
-smallest \\K \ge\\ `min_bins` such that \$\$S_K \ge S\_{K^\*} -
-\mathtt{se\\rule} \times \mathrm{se}(S_K - S\_{K^\*}) ,\$\$ the
-one-standard-error rule of Breiman et al. (1984) for `se_rule = 1`:
-groupings whose scores differ by less than the sampling error of the
-difference are treated as equally good, and the simplest one is kept.
-`log_score` is the score of the grouping returned, which can be below
-`max(log_score_by_bins)`. The standard error is large in small samples,
-where the rule merges more categories, and it ignores that both
-groupings are chosen from the same data. With the evidence the grouping
-with the largest score is returned.
+`min_bins` and `max_bins`. The grouping with \\K^\*\\ bins is returned
+by the evidence and by the predictive score with the default
+`se_rule = 0`. With `criterion = "predictive"` the score is, apart from
+the bin penalty, a sum over the rows, so the difference between the
+scores of two groupings is a sum of row-wise differences \\d_1, \ldots,
+d_N\\ with standard error \\\sqrt{N}\\ \mathrm{sd}(d)\\ (Vehtari et al.,
+2017). The grouping returned is the one with the smallest \\K \ge\\
+`min_bins` such that \$\$S_K \ge S\_{K^\*} - \mathtt{se\\rule} \times
+\mathrm{se}(S_K - S\_{K^\*}) ,\$\$ the one-standard-error rule of
+Breiman et al. (1984) for `se_rule = 1`: groupings whose scores differ
+by less than the sampling error of the difference are treated as equally
+good, and the simplest one is kept. `log_score` is the score of the
+grouping returned, which can be below `max(log_score_by_bins)`. The
+standard error is large in small samples, where the rule merges more
+categories, and it ignores that both groupings are chosen from the same
+data.
+
+**Minimum number of bins.** `bin_cutoff` gives a minimum of \\m\\ rows
+per bin, its product with \\N\\ rounded up. Let \\k_t\\ be the smaller
+of `min_bins` and the number of atoms. When no grouping into \\k_t\\
+bins has at least \\m\\ rows per bin, the fit is redone with exactly
+\\k_t\\ bins and the largest minimum \\m' \< m\\ that admits them, found
+by bisection (lowering the minimum only adds candidate groups). Fixing
+the number of bins keeps the bins below `bin_cutoff` to those `min_bins`
+needs. A category below `bin_cutoff` can thus keep a bin of its own:
+with two categories and `min_bins = 2` there are always two bins.
+Through
+[`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md),
+bins below `bin_cutoff` are flagged in the summary
+(`n_bins_below_cutoff`, `constraints_met`).
 
 **Search.** Categories are ordered by their observed event rate \\e/n\\.
 Ties are broken by count and then by name, compared byte by byte, so the
@@ -277,11 +310,13 @@ among groupings contiguous in that order, and a grouping that is not
 contiguous can score higher.
 
 **Rare categories.** Merging two groups changes the score by \\f(n_g +
-n_h, e_g + e_h) - f(n_g, e_g) - f(n_h, e_h)\\. A category with few rows
-rarely raises the score as a group of its own, so with `bin_cutoff = 0`
-it is merged by the score, not by a frequency threshold. With the
-predictive score, a positive `se_rule` merges further when the loss in
-score is within the tolerance.
+n_h, e_g + e_h) - f(n_g, e_g) - f(n_h, e_h)\\. Under the evidence a
+category with few rows rarely raises the score as a group of its own, so
+with `bin_cutoff = 0` it is merged by the score, not by a frequency
+threshold. The predictive score usually merges a category of one row,
+which it predicts from the prior, but two or more rows with an extreme
+rate can score higher alone. With the predictive score, a positive
+`se_rule` merges further when the loss in score is within the tolerance.
 
 **WoE.** As in
 [`ob_numerical_orbe`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_orbe.md),
@@ -355,15 +390,18 @@ data.frame(
   lower = round(fit$woe_lower, 3),
   upper = round(fit$woe_upper, 3)
 )
-#>                                         bin count    woe  lower  upper
-#> 1 region_1%;%region_2%;%region_3%;%region_4  1451 -0.947 -1.142 -0.759
-#> 2              rare_a%;%region_6%;%region_5   771  0.040 -0.143  0.219
-#> 3              rare_b%;%region_8%;%region_7   778  0.946  0.800  1.092
+#>                            bin count    woe  lower  upper
+#> 1          region_1%;%region_2   738 -1.095 -1.389 -0.818
+#> 2          region_3%;%region_4   713 -0.809 -1.073 -0.558
+#> 3 rare_a%;%region_6%;%region_5   771  0.040 -0.143  0.219
+#> 4 rare_b%;%region_8%;%region_7   778  0.946  0.800  1.092
 
-# The predictive score keeps more groups
-fit_p <- ob_categorical_orbe(feature, target,
-  bin_cutoff = 0, criterion = "predictive", se_rule = 0
+# The evidence and the one-standard-error rule merge more groups
+fit_e <- ob_categorical_orbe(feature, target,
+  bin_cutoff = 0, criterion = "evidence"
 )
-length(fit_p$bin)
-#> [1] 4
+length(fit_e$bin)
+#> [1] 3
+length(ob_categorical_orbe(feature, target, bin_cutoff = 0, se_rule = 1)$bin)
+#> [1] 3
 ```

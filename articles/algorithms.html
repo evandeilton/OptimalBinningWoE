@@ -633,10 +633,11 @@ the IV</td>
 <tr class="odd">
 <td>The bin count decided by the data, with the shape enforced</td>
 <td><code>orbe</code></td>
-<td>Exact search on the evidence with a prior over partitions (default)
-or on a predictive score: <code>max_bins</code> is a limit, not a
-target, and the WoE is strictly monotone (or a peak or valley) by
-construction</td>
+<td>Exact search on a leave-one-out predictive score (default) or on the
+evidence with a prior over partitions: <code>max_bins</code> is a limit,
+not a target, and the WoE is strictly monotone (or a peak or valley) by
+construction, unless <code>min_bins</code> needs two bins that no shape
+admits (then with a warning)</td>
 </tr>
 <tr class="even">
 <td>WoE with a measure of uncertainty</td>
@@ -861,21 +862,21 @@ dynamic programming (<code>run_dp()</code>,
 partial partition, and a bin may follow another only when its posterior
 WoE respects the shape, so the minimum bin size, the number of bins and
 the shape are constraints of the recursion and not corrections applied
-afterwards. The number of bins is decided by the score and, in the
-numerical engine, the order-restriction factor; it is selected between
-<code>min_bins</code> and <code>max_bins</code> and not driven to
-<code>max_bins</code>.</p>
+afterwards. The number of bins is decided by the score and, under the
+evidence in the numerical engine, the order-restriction factor; it is
+selected between <code>min_bins</code> and <code>max_bins</code> and not
+driven to <code>max_bins</code>.</p>
 <p>The score of a partition is chosen with <code>criterion</code>.
-<code>"evidence"</code>, the default, is the log marginal likelihood of
-the bins plus the log prior of the partition; its charge for a split
-into bins with equal observed rates grows as
+<code>"predictive"</code>, the default, is the leave-one-out log
+predictive probability of the rows; it charges about one unit for a
+split into bins with equal observed rates, favors out-of-sample accuracy
+and returns more bins. <code>"evidence"</code> is the log marginal
+likelihood of the bins plus the log prior of the partition; its charge
+for the same split grows as
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mstyle displaystyle="false"><mfrac><mn>1</mn><mn>2</mn></mfrac></mstyle><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><mi>n</mi></mrow><annotation encoding="application/x-tex">\tfrac{1}{2}\log n</annotation></semantics></math>,
-so it returns fewer bins in large samples. <code>"predictive"</code> is
-the leave-one-out log predictive probability of the rows; it charges
-about one unit for the same split, favors out-of-sample accuracy and
-returns more bins. The cuts are chosen among many candidates, so with
-the evidence <code>partition_prior = "bins"</code> (the default) gives a
-partition with
+so it returns fewer bins. The cuts are chosen among many candidates, so
+with the evidence <code>partition_prior = "bins"</code> (the default)
+gives a partition with
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>
 bins a prior weight inversely proportional to the number of partitions
 into at most
@@ -886,24 +887,52 @@ probability (with <code>min_bins = 1</code>).
 likely. <code>bin_penalty</code> subtracts a further cost per additional
 bin under either criterion.</p>
 <p>With the predictive criterion the score is, apart from the bin
-penalty and the order-restriction factor, a sum over the rows, so the
-difference between two partitions has a standard error.
-<code>se_rule</code> returns the partition with the fewest bins among
-those within <code>se_rule</code> standard errors of the best score. The
-default is 1 in both engines; bins are kept apart only when merging them
-lowers the score by more than one standard error, and
-<code>se_rule = 0</code> returns the partition with the best score. It
-is used only with <code>criterion = "predictive"</code>; the evidence
-ignores it.</p>
+penalty, a sum over the rows, so the difference between two partitions
+has a standard error. <code>se_rule</code> returns the partition with
+the fewest bins among those within <code>se_rule</code> standard errors
+of the best score. The default is 0 in both engines, which returns the
+partition with the best score; with <code>se_rule = 1</code> (the
+one-standard-error rule) bins are kept apart only when merging them
+lowers the score by more than one standard error. It is used only with
+<code>criterion = "predictive"</code>; the evidence ignores it.</p>
+<p>When the selection gives fewer than <code>min_bins</code> bins (or
+one bin per atom, if there are fewer atoms), the minimum bin size yields
+to <code>min_bins</code>: the fit is redone with the most bins, up to
+<code>min_bins</code>, that the shape admits at any size, and exactly
+that many, at the largest row count per bin that admits them, found by
+bisection (lowering the minimum only adds candidate bins). The shape
+takes precedence over <code>min_bins</code> above two bins: a rate that
+rises and falls over three values gives two monotone bins under
+<code>"auto"</code>. When the shape admits no split at all (two values
+with equal posterior WoE, or an <code>"ascending"</code> or
+<code>"descending"</code> trend against the data), two bins are returned
+without a shape, with a warning. So a feature with at least two atoms
+gets at least two bins at the default <code>min_bins = 2</code>, however
+rare one value is; <code><a href="../reference/obwoe.html">obwoe()</a></code> flags bins below
+<code>bin_cutoff</code> in its summary
+(<code>n_bins_below_cutoff</code>, <code>constraints_met</code>). With
+<code>min_bins = 1</code> nothing is relaxed.</p>
+<p>The predictive score has no order-restriction factor, so a turn costs
+it nothing: use <code>monotonic_trend = "auto_unimodal"</code> with
+<code>criterion = "evidence"</code>. For categorical features the levels
+are ordered by their observed rates on the same rows, which only the
+evidence charges for; with many levels and no signal the predictive
+score forms spurious groups, and <code>criterion = "evidence"</code> is
+the choice to test whether a feature has any signal.
+<code>order_probability</code> is computed after the selection and
+describes the fit; it is not a test.</p>
 <p>The atoms of the search are the distinct values of a numerical
 feature, or the categories ordered by observed event rate
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>e</mi><mi>/</mi><mi>n</mi></mrow><annotation encoding="application/x-tex">e/n</annotation></semantics></math>.
 With more than <code>max_n_prebins</code> of them (at most 1000, fewer
 when <code>max_bins</code> is large), adjacent atoms are grouped by
-frequency, which restricts the candidate cuts; <code><a href="../reference/obwoe.html">obwoe()</a></code>
-passes its control value, 20 by default, so raise
-<code>max_n_prebins</code> in <code><a href="../reference/control.obwoe.html">control.obwoe()</a></code> for a finer
-search. Through <code><a href="../reference/obwoe.html">obwoe()</a></code>, the shape is set with
+frequency, which restricts the candidate cuts (a value holding most of
+the rows can absorb its neighbors, so groups are then split until there
+are at least <code>min_bins</code> atoms; <code>-Inf</code> joins the
+smallest finite value); <code><a href="../reference/obwoe.html">obwoe()</a></code> passes its control value,
+20 by default, so raise <code>max_n_prebins</code> in
+<code><a href="../reference/control.obwoe.html">control.obwoe()</a></code> for a finer search. Through
+<code><a href="../reference/obwoe.html">obwoe()</a></code>, the shape is set with
 <code>control.obwoe(monotonic_trend = )</code> and
 <code>prior_strength</code>, <code>credible_level</code>,
 <code>bin_penalty</code>, <code>criterion</code>, <code>se_rule</code>
@@ -1659,12 +1688,12 @@ German Credit data, identical constraints:</p>
 <td align="right">0.1442</td>
 </tr>
 <tr class="odd">
-<td align="left">cm</td>
-<td align="right">2</td>
-<td align="right">0.1295</td>
+<td align="left">orbe</td>
+<td align="right">3</td>
+<td align="right">0.1411</td>
 </tr>
 <tr class="even">
-<td align="left">orbe</td>
+<td align="left">cm</td>
 <td align="right">2</td>
 <td align="right">0.1295</td>
 </tr>
@@ -1675,7 +1704,7 @@ data that produced the bins rewards more bins automatically, and one
 variable cannot separate engines differing by thousandths. A defensible
 comparison needs held-out data.</p>
 <p>On the machine that built this document, the slowest numerical engine
-(udt) binned a 100,000-row feature in 0.04 seconds.</p>
+(udt) binned a 100,000-row feature in 0.03 seconds.</p>
 </div>
 <div class="section level2">
 <h2 id="known-limitations">Known limitations<a class="anchor" aria-label="anchor" href="#known-limitations"></a>

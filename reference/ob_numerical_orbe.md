@@ -1,10 +1,11 @@
 # Optimal Binning for Numerical Variables using Order-Restricted Bayesian Evidence
 
 Chooses the cutpoints and the number of bins by a Bayesian score of a
-piecewise-constant event rate. A dynamic program maximizes the score
-exactly for each number of bins, with the shape of the Weight of
-Evidence (monotone, peak or valley) as a constraint of the search.
-Reports posterior-mean WoE with credible intervals.
+piecewise-constant event rate: the leave-one-out predictive score of the
+Beta-Binomial model (default) or its evidence. A dynamic program
+maximizes the score exactly for each number of bins, with the shape of
+the Weight of Evidence (monotone, peak or valley) as a constraint of the
+search. Reports posterior-mean WoE with credible intervals.
 
 ## Usage
 
@@ -20,8 +21,8 @@ ob_numerical_orbe(
   prior_strength = 1,
   credible_level = 0.95,
   bin_penalty = 0,
-  criterion = "evidence",
-  se_rule = 1,
+  criterion = "predictive",
+  se_rule = 0,
   partition_prior = "bins"
 )
 ```
@@ -42,11 +43,22 @@ ob_numerical_orbe(
 
 - min_bins:
 
-  Minimum number of bins (default: 2). It is honored whenever a
-  partition with that many bins satisfies the shape and `bin_cutoff`;
-  otherwise the largest feasible number of bins is returned. With
-  `min_bins = 1` a single bin is returned when the score does not
-  support any cut.
+  Minimum number of bins (default: 2). When no partition into `min_bins`
+  bins (or one bin per atom, if there are fewer atoms) satisfies the
+  shape and `bin_cutoff`, the minimum bin size is lowered: the fit is
+  redone with the most bins, up to `min_bins`, that the shape admits at
+  any size, at the largest number of rows per bin that admits them. The
+  shape takes precedence over `min_bins` above two bins (a rate that
+  rises and falls over three values gives two bins under `"auto"`). When
+  the shape admits no split at all (two values with equal posterior WoE,
+  or a fixed direction against the data), two bins are returned without
+  a shape, `monotonic_trend` is `"none"` and a warning is issued. A
+  feature with at least two atoms therefore gets at least two bins when
+  `min_bins >= 2`; the atoms are the distinct finite values, `-Inf`
+  counted with the smallest finite value, grouped above `max_n_prebins`.
+  With `min_bins = 1` nothing is relaxed; a single bin is returned when
+  the score does not support any cut, which under the predictive score
+  happens for a minority of features unrelated to the target.
 
 - max_bins:
 
@@ -59,7 +71,9 @@ ob_numerical_orbe(
 - bin_cutoff:
 
   Minimum fraction of the non-missing rows in a bin, in \\\[0, 1)\\
-  (default: 0.05). It is a constraint of the optimization.
+  (default: 0.05). It is a constraint of the optimization unless
+  `min_bins` bins cannot meet it; then it is lowered as described under
+  `min_bins`, and the bins may hold fewer rows.
 
 - max_n_prebins:
 
@@ -67,9 +81,11 @@ ob_numerical_orbe(
   (default: 200). A feature with at most this many distinct values is
   searched over every boundary between distinct values. Above it,
   adjacent distinct values are grouped into atoms of about equal
-  frequency, which restricts the candidate cutpoints. Values above 1000
-  are treated as 1000, and the limit is lowered further when `max_bins`
-  is large, to bound memory.
+  frequency, which restricts the candidate cutpoints. A value holding
+  most of the rows can absorb its neighbors, so groups are then split
+  until there are at least `min_bins` atoms. Values above 1000 are
+  treated as 1000, and the limit is lowered further when `max_bins` is
+  large, to bound memory.
 
 - monotonic_trend:
 
@@ -79,8 +95,13 @@ ob_numerical_orbe(
   `"ascending"`, `"descending"`, `"peak"` (increasing then decreasing),
   `"valley"` (decreasing then increasing) or `"none"`. `"auto"` never
   returns a peak or a valley. A peak or a valley may have an empty side,
-  so it includes the monotone shapes. A fit with a single bin reports
-  `"none"`. See Details.
+  so it includes the monotone shapes. Use `"auto_unimodal"` with
+  `criterion = "evidence"`: the predictive score has no charge for the
+  turn, so with four candidate shapes it tends to add one. The shape is
+  kept when it allows fewer bins than `min_bins`, except that two bins
+  without a shape are returned, with a warning, when it admits no split
+  (see `min_bins`). A fit with a single bin, or with two bins for that
+  reason, reports `"none"`. See Details.
 
 - prior_strength:
 
@@ -104,24 +125,25 @@ ob_numerical_orbe(
 
 - criterion:
 
-  Score of a partition: `"evidence"` (default), its log marginal
+  Score of a partition: `"predictive"` (default), the leave-one-out log
+  predictive probability of the rows, or `"evidence"`, its log marginal
   likelihood plus the log prior of the partition (see
-  `partition_prior`), or `"predictive"`, the leave-one-out log
-  predictive probability of the rows. The evidence returns a single bin
-  for a feature unrelated to the target with high probability and, under
-  the conditions in Details, recovers the bins of constant event rate
-  with probability tending to one. The predictive score behaves like
-  AIC: it favors out-of-sample accuracy, uses more bins, and does not
-  settle on the bins of constant event rate as the sample grows.
+  `partition_prior`). The predictive score behaves like AIC: it favors
+  out-of-sample accuracy, uses more bins, and does not settle on the
+  bins of constant event rate as the sample grows. The evidence returns
+  a single bin for a feature unrelated to the target with high
+  probability (with `min_bins = 1`) and, under the conditions in
+  Details, recovers the bins of constant event rate with probability
+  tending to one; in small samples it keeps fewer bins.
 
 - se_rule:
 
   Tolerance of the selection of the number of bins under
   `criterion = "predictive"`, in standard errors, in \\\[0, 10^6\]\\
-  (default: 1). The partition with the fewest bins among those whose
-  score is within `se_rule` standard errors of the best score is
-  returned (the one-standard-error rule); `se_rule = 0` returns the best
-  score. Ignored by the evidence. See Details.
+  (default: 0, the best score). The partition with the fewest bins among
+  those whose score is within `se_rule` standard errors of the best
+  score is returned; `se_rule = 1` is the one-standard-error rule.
+  Ignored by the evidence. See Details.
 
 - partition_prior:
 
@@ -196,7 +218,9 @@ and the following:
 - log_score_by_bins:
 
   Score of the best partition with \\1, 2, \ldots\\ bins under the
-  selected shape; `NA` where no partition is feasible.
+  selected shape; `NA` where no partition is feasible and, when
+  `min_bins` lowers the minimum bin size, above the number of bins
+  returned; the other entries are then the scores at the lowered size.
 
 - criterion:
 
@@ -204,12 +228,14 @@ and the following:
 
 - monotonic_trend:
 
-  Shape of the selected model; `"none"` for a single bin.
+  Shape of the selected model; `"none"` for a single bin and for two
+  bins returned without a shape (see `min_bins`).
 
 - order_probability:
 
   Posterior probability that the bin event rates follow the selected
-  shape.
+  shape. The bins and the shape are chosen from the same data, so it
+  describes the fit and is not a test.
 
 - converged:
 
@@ -267,10 +293,11 @@ predictive score keeps a positive probability of extra bins. With a
 continuous feature the event rate is rarely piecewise constant, and both
 scores use more bins as the sample grows. The cutpoints are chosen among
 many candidates; with the evidence the prior over partitions accounts
-for them, and with the predictive score `se_rule` limits the extra bins.
-With the evidence `bin_penalty` multiplies the prior weight of a
-partition by \\e^{-\mathrm{penalty}}\\ for each additional bin; with the
-predictive score it is a cost per bin with no prior interpretation.
+for them, and with the predictive score a positive `se_rule` limits the
+extra bins. With the evidence `bin_penalty` multiplies the prior weight
+of a partition by \\e^{-\mathrm{penalty}}\\ for each additional bin;
+with the predictive score it is a cost per bin with no prior
+interpretation.
 
 **Optimization.** For each number of bins \\K\\, a dynamic program finds
 the partition into contiguous bins that maximizes the additive score
@@ -279,8 +306,10 @@ over partitions depends on a partition only through \\K\\, so it is
 added to the best score of each size and the search stays exact. The
 state of the dynamic program is the last bin of a partial partition, and
 a bin may follow another only when its posterior WoE respects the shape,
-so the reported WoE satisfies the shape strictly. The search is exact
-over the atoms and takes \\O(K u^2 \log u)\\ time for \\u\\ atoms.
+so the reported WoE satisfies the shape strictly, except for the two
+bins without a shape that `min_bins` can require (see Minimum number of
+bins), whose WoE can tie or go against it. The search is exact over the
+atoms and takes \\O(K u^2 \log u)\\ time for \\u\\ atoms.
 
 **Order restriction.** With `criterion = "evidence"`, restricting \\K\\
 exchangeable rates to an order multiplies the marginal likelihood by the
@@ -296,24 +325,45 @@ a size. A peak includes the monotone orders and has the larger prior
 probability, so it is selected over a monotone shape only when the data
 support the turn. The predictive score is not a marginal likelihood, so
 this term is not added to it; under `"auto_unimodal"` the predictive
-score then prefers a peak or a valley whenever it fits slightly better.
-`order_probability` is the posterior probability of the order, reported
-for both criteria.
+score then prefers a peak or a valley whenever it fits slightly better,
+so `"auto_unimodal"` is meant for the evidence. `order_probability` is
+the posterior probability of the order of the selected bins, reported
+for both criteria; it is computed after the selection, which separates
+the rates, so it is high even for a feature unrelated to the target.
 
 **Selection.** Let \\S_K\\ be the score of the best partition with \\K\\
 bins and \\K^\*\\ the number of bins with the largest score between
-`min_bins` and `max_bins`. With `criterion = "predictive"` and a
-positive `se_rule`, the partition returned is the one with the smallest
-\\K \ge\\ `min_bins` such that \\S_K \ge S\_{K^\*} - \mathtt{se\\rule}
-\times \mathrm{se}\\, where \\\mathrm{se} = \sqrt{N}\\ \mathrm{sd}(d)\\
-and \\d_1, \ldots, d_N\\ are the row-wise differences between the
-leave-one-out log predictive probabilities of the two partitions
-(Breiman et al., 1984; Vehtari et al., 2017). The bin penalty enters
-\\S_K\\ but not the standard error, which ignores that both partitions
-are chosen from the same data. For `"auto"` the best partition of each
-direction is a candidate for each \\K\\, the one with the larger score
-first, and the direction returned is that of the selected partition.
-With the evidence the partition with the largest score is returned.
+`min_bins` and `max_bins`. The partition with \\K^\*\\ bins is returned
+by the evidence and by the predictive score with the default
+`se_rule = 0`. With `criterion = "predictive"` and a positive `se_rule`,
+the partition returned is the one with the smallest \\K \ge\\ `min_bins`
+such that \\S_K \ge S\_{K^\*} - \mathtt{se\\rule} \times \mathrm{se}\\,
+where \\\mathrm{se} = \sqrt{N}\\ \mathrm{sd}(d)\\ and \\d_1, \ldots,
+d_N\\ are the row-wise differences between the leave-one-out log
+predictive probabilities of the two partitions (Breiman et al., 1984;
+Vehtari et al., 2017). The bin penalty enters \\S_K\\ but not the
+standard error, which ignores that both partitions are chosen from the
+same data. For `"auto"` the best partition of each direction is a
+candidate for each \\K\\, the one with the larger score first, and the
+direction returned is that of the selected partition.
+
+**Minimum number of bins.** `bin_cutoff` gives a minimum of \\m\\ rows
+per bin, its product with \\N\\ rounded up. Let \\k_t\\ be the smaller
+of `min_bins` and the number of atoms \\u\\. When the selection above
+returns fewer than \\k_t\\ bins, let \\k^\*\\ be the largest number of
+bins, at most \\k_t\\, that a candidate shape admits with one row per
+bin. If \\k^\* \ge 2\\ adds bins, the fit is redone with exactly
+\\k^\*\\ bins and the largest minimum \\m' \< m\\ that admits them,
+found by bisection: lowering the minimum only adds candidate bins, so
+feasibility is monotone in it. Fixing the number of bins keeps the bins
+below `bin_cutoff` to those `min_bins` needs. If \\k^\* = 1\\ and
+`min_bins` is at least 2, no shape admits a split (tied posterior WoE,
+or an `"ascending"` or `"descending"` trend against the data); the fit
+is then redone with two bins, no shape and the largest minimum, at most
+\\m\\, that admits them, and a warning is issued. Through
+[`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md),
+bins below `bin_cutoff` are flagged in the summary
+(`n_bins_below_cutoff`, `constraints_met`).
 
 **WoE.** The reported WoE is the posterior mean \$\$\mathrm{WoE}\_i =
 \psi(A_i) - \psi(B_i) - \log\frac{\pi_0}{1 - \pi_0},\$\$ where \\\psi\\
@@ -404,30 +454,42 @@ data.frame(
   lower = round(fit$woe_lower, 3),
   upper = round(fit$woe_upper, 3)
 )
-#>                    bin count    woe  lower  upper
-#> 1     (-Inf;-0.191775]   820 -1.104 -1.431 -0.799
-#> 2 (-0.191775;1.181181]   940  0.196  0.019  0.368
-#> 3      (1.181181;+Inf]   240  1.120  0.850  1.384
+#>                     bin count    woe  lower  upper
+#> 1      (-Inf;-1.185480]   230 -1.703 -2.550 -0.993
+#> 2 (-1.185480;-0.191775]   590 -0.929 -1.285 -0.598
+#> 3  (-0.191775;0.354352]   430 -0.064 -0.353  0.210
+#> 4   (0.354352;1.181181]   510  0.378  0.152  0.597
+#> 5   (1.181181;1.532424]   110  0.781  0.353  1.188
+#> 6       (1.532424;+Inf]   130  1.330  0.979  1.674
 
 # Score of the best partition for each number of bins
 round(fit$log_score_by_bins, 1)
-#>  [1] -792.6 -750.9 -741.2 -742.8 -744.8 -747.1 -749.5 -752.5 -756.3 -759.2
+#>  [1] -790.7 -742.3 -727.5 -725.1 -724.1 -723.5 -723.7 -724.4 -725.3 -726.3
 fit$monotonic_trend
 #> [1] "ascending"
 
-# A feature unrelated to the target gives a single bin
+# A feature unrelated to the target gives a single bin under the evidence
 noise <- runif(2000)
-length(ob_numerical_orbe(noise, target, min_bins = 1)$bin)
+fit0 <- ob_numerical_orbe(noise, target, min_bins = 1, criterion = "evidence")
+length(fit0$bin)
 #> [1] 1
 
-# The predictive score with the one-standard-error rule
-fit_p <- ob_numerical_orbe(feature, target, criterion = "predictive")
-length(fit_p$bin)
+# The evidence and the one-standard-error rule keep fewer bins
+length(ob_numerical_orbe(feature, target, criterion = "evidence")$bin)
+#> [1] 3
+length(ob_numerical_orbe(feature, target, se_rule = 1)$bin)
 #> [1] 4
 
-# A non-monotone relationship: the shape is chosen among the four
+# A value with less than bin_cutoff of the rows still gets a bin of its own
+flag <- rep(c(0, 1), c(1950, 50))
+ob_numerical_orbe(flag, target, bin_cutoff = 0.05)$count
+#> [1] 1950   50
+
+# A non-monotone relationship: the evidence chooses among the four shapes
 target2 <- rbinom(2000, 1, plogis(-1 - feature^2))
-fit2 <- ob_numerical_orbe(feature, target2, monotonic_trend = "auto_unimodal")
+fit2 <- ob_numerical_orbe(feature, target2,
+  monotonic_trend = "auto_unimodal", criterion = "evidence"
+)
 fit2$monotonic_trend
 #> [1] "peak"
 round(fit2$woe, 3)

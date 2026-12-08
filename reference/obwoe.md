@@ -406,7 +406,7 @@ describes each engine.
 | `dmiv` | Metric Divergence Measures | Divergence-driven merging (nine measures) |
 | `fetb` | Fisher's Exact Test | Statistical merging (Fisher p-value) |
 | `mob` | Monotonic Optimal Binning | Greedy merging under an IV (numerical) or WoE (categorical) criterion |
-| `orbe` | Order-Restricted Bayesian Evidence | Exact Bayesian score maximization (Beta-Binomial evidence or predictive score); selects the number of bins; shape constraint inside the search (numerical) |
+| `orbe` | Order-Restricted Bayesian Evidence | Exact Bayesian score maximization (leave-one-out predictive score or Beta-Binomial evidence); selects the number of bins; shape constraint inside the search (numerical) |
 | `sketch` | Sketching | Exact dynamic programming over quantile-sketch candidate cuts (numerical); Count-Min heavy hitters, then greedy IV merging (categorical) |
 | `udt` | UDT (no tree) | Recursive entropy partitioning into candidate cuts, then greedy merging (numerical); Jensen-Shannon divergence-driven merging (categorical) |
 
@@ -611,7 +611,7 @@ the numerical and categorical engines.
 
 Any other argument of an engine function goes through `algorithm_args`,
 for example
-`obwoe(data, "y", algorithm = "orbe", algorithm_args = list(criterion = "predictive"))`.
+`obwoe(data, "y", algorithm = "orbe", algorithm_args = list(criterion = "evidence"))`.
 
 ### IV Interpretation Guidelines
 

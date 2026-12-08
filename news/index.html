@@ -43,6 +43,13 @@
     </div>
 
     <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="optimalbinningwoe-development-version">OptimalBinningWoE (development version)<a class="anchor" aria-label="anchor" href="#optimalbinningwoe-development-version"></a></h2>
+<ul><li>
+<code><a href="../reference/ob_numerical_orbe.html">ob_numerical_orbe()</a></code> and <code><a href="../reference/ob_categorical_orbe.html">ob_categorical_orbe()</a></code> (and <code>obwoe(algorithm = "orbe")</code>) default to <code>criterion = "predictive"</code> and <code>se_rule = 0</code>, which gave more accurate out-of-sample models on credit data. ORBE partitions change, usually with more bins, and <code>log_score</code> is a leave-one-out predictive score. <code>criterion = "evidence"</code> is the parsimonious choice, to test whether a feature has any signal and with <code>monotonic_trend = "auto_unimodal"</code>.</li>
+<li>ORBE: <code>min_bins</code> takes precedence over <code>bin_cutoff</code>. When no partition into <code>min_bins</code> bins meets <code>bin_cutoff</code>, the fit is redone with the most bins up to <code>min_bins</code> that the shape admits, at the largest minimum bin size that admits them, so a two-level feature with a rare level gets two bins. When the shape admits no split, two bins are returned without a shape and with a warning. This also changes evidence fits: <code>criterion = "evidence"</code> alone does not reproduce 1.16.0 partitions where <code>bin_cutoff</code> or the atoms left fewer than <code>min_bins</code> bins. <code>min_bins = 1</code> is unaffected.</li>
+<li>ORBE: grouping many distinct values into atoms keeps at least <code>min_bins</code> atoms when one value holds most of the rows.</li>
+</ul></div>
+    <div class="section level2">
 <h2 class="pkg-version" data-toc-text="1.16.0" id="optimalbinningwoe-1160">OptimalBinningWoE 1.16.0<a class="anchor" aria-label="anchor" href="#optimalbinningwoe-1160"></a></h2>
 <p>One reporting convention for every algorithm, missing values in their own bin, and engine options reachable from <code><a href="../reference/obwoe.html">obwoe()</a></code>. <strong>Reported WoE and IV change for every algorithm.</strong> With the default settings of <code><a href="../reference/obwoe.html">obwoe()</a></code>, the cut points and level groups that the engines find are unchanged on complete data without rare levels.</p>
 <div class="section level3">
