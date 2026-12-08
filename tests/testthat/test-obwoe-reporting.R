@@ -64,6 +64,11 @@ rep_check_fit <- function(fit, data, info) {
     )
     expect_equal(sum(r$count), nrow(data), info = lab)
     cf <- rep_closed_form(r$count_pos, r$count_neg)
+    # A missing-value bin below min_level_count is scored at WoE 0.
+    neutral <- r$is_na_bin & r$count < fit$control$min_level_count
+    expect_identical(r$neutral_na_bin, neutral, info = lab)
+    cf$woe[neutral] <- 0
+    cf$iv[neutral] <- 0
     expect_equal(r$woe, cf$woe, tolerance = 1e-12, info = lab)
     expect_equal(r$iv, cf$iv, tolerance = 1e-12, info = lab)
     expect_equal(r$total_iv, sum(r$iv), tolerance = 1e-12, info = lab)

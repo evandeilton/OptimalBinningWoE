@@ -546,6 +546,17 @@ data.frame(bin = inc$bin, count = inc$count, events = inc$count_pos,
 obwoe_apply(data.frame(Income = c(NA, 120)), fit_na)
 ```
 
+A missing-value bin with fewer rows than `control.obwoe(min_level_count = )`
+(default 20) is too small for a WoE of its own. It keeps its counts, but its
+WoE and IV are 0 and `neutral_na_bin` is `TRUE`, so missing values are scored
+neutrally. `Job` is missing for two applicants:
+
+```{r neutral-na-bin, eval = requireNamespace("modeldata", quietly = TRUE)}
+job <- obwoe(credit_data, target = "bad", feature = "Job")$results$Job
+data.frame(bin = job$bin, count = job$count, woe = round(job$woe, 4),
+           neutral_na_bin = job$neutral_na_bin)
+```
+
 A numerical code with a meaning of its own, such as `Assets = 0` (no
 assets), can be declared a special value with
 `control.obwoe(special_values = )`. Rows holding the code are set aside like

@@ -129,6 +129,9 @@
 #'         point}
 #'       \item{\code{is_na_bin}}{Logical vector, \code{TRUE} only for the
 #'         missing-value bin (see "Missing and special values" in Details)}
+#'       \item{\code{neutral_na_bin}}{Logical vector, \code{TRUE} only for a
+#'         missing-value bin with fewer than \code{min_level_count} rows,
+#'         whose WoE and IV are 0}
 #'       \item{\code{is_special_bin}}{Logical vector, \code{TRUE} only for
 #'         the special-value bins}
 #'       \item{\code{special_value}}{Numeric vector, the special code of each
@@ -336,9 +339,15 @@
 #' merged with another bin, its WoE uses the smoothing of
 #' \code{control.obwoe(woe_smoothing = )} with the event and non-event
 #' totals of all rows, and \code{cutpoints} hold only the interval
-#' boundaries. \code{\link{obwoe_apply}}, \code{\link{obwoe_sql}},
+#' boundaries. A missing-value bin with fewer rows than
+#' \code{control.obwoe(min_level_count = )} (default 20, the threshold that
+#' pools rare levels) is too small for an estimate of its own: it keeps its
+#' counts, but its WoE and IV are 0, it is flagged by \code{neutral_na_bin},
+#' and it adds nothing to \code{total_iv}. The other bins keep the WoE they
+#' have with it in \eqn{J}, \eqn{B} and \eqn{G}. \code{min_level_count = 0}
+#' turns this off. \code{\link{obwoe_apply}}, \code{\link{obwoe_sql}},
 #' \code{\link{step_obwoe}} and \code{\link{obwoe_scorecard}} score missing
-#' values with that bin. The SQL of \code{obwoe_sql()} reads \code{NULL} as
+#' values with that bin, so a neutral bin scores them at WoE 0. The SQL of \code{obwoe_sql()} reads \code{NULL} as
 #' missing; a \code{NaN} stored in a database column is not \code{NULL}
 #' (except where the database stores it as \code{NULL}, as SQLite does), so
 #' convert it to \code{NULL} before scoring. A feature without missing values
@@ -358,7 +367,9 @@
 #' \code{special_value}. The special-value bins follow the interval bins in
 #' increasing order of their codes and come before the missing-value bin;
 #' they are never merged, take part in \eqn{J}, \eqn{B} and \eqn{G} of the
-#' WoE and IV, and are left out of the size and monotonicity checks. At
+#' WoE and IV, and are left out of the size and monotonicity checks. A
+#' special-value bin always gets the WoE estimated from its own rows,
+#' however few they are. At
 #' scoring time a value equal to the code of a special-value bin goes to that
 #' bin before any interval is tried, in \code{obwoe_apply()},
 #' \code{step_obwoe()}, \code{obwoe_scorecard()} and \code{obwoe_sql()}
@@ -387,8 +398,9 @@
 #' After fitting, each feature is checked against the requested bin range,
 #' \code{bin_cutoff} and \code{monotonic_trend}. Sizes are shares of the
 #' rows the engine binned (neither missing nor special); the special-value
-#' and missing-value bins are left out of every check below except
-#' \code{n_empty_cells}. Event rates
+#' and missing-value bins are never merged, so they are left out of every
+#' check below except \code{n_empty_cells}, which counts every bin whose
+#' WoE is estimated from its rows. Event rates
 #' \eqn{b_j / n_j} are compared as exact fractions, and bins without rows are
 #' skipped in the rate checks. The summary reports:
 #' \itemize{
@@ -399,7 +411,8 @@
 #'   \item \code{n_empty_cells}: bins, the special-value and missing-value
 #'     bins included,
 #'     without events or without non-events (for a multinomial target, bins
-#'     where some class has no rows);
+#'     where some class has no rows); a neutral missing-value bin
+#'     (\code{neutral_na_bin}) has WoE 0 by rule and is not counted;
 #'   \item \code{monotonic}: \code{TRUE} when the event rate is weakly
 #'     monotone across the bins in cut order (numerical features with a
 #'     binary target; \code{NA} otherwise);
@@ -1300,8 +1313,8 @@ obwoe <- function(data,
 #'
 #' @return A list with \code{id}, \code{bin}, \code{count},
 #'   \code{count_pos}, \code{count_neg}, \code{woe}, \code{iv},
-#'   \code{is_na_bin}, \code{is_special_bin} (\code{FALSE} when not
-#'   stored), \code{special_value} (\code{NA} outside special-value bins;
+#'   \code{is_na_bin}, \code{neutral_na_bin} and \code{is_special_bin}
+#'   (\code{FALSE} when not stored), \code{special_value} (\code{NA} outside special-value bins;
 #'   all one per bin, in stored order) and \code{total_iv}.
 #' @keywords internal
 #' @noRd
@@ -1322,6 +1335,8 @@ obwoe <- function(data,
   }
   sp <- res$is_special_bin
   sp <- if (length(sp) == k) as.logical(sp) else rep(FALSE, k)
+  nb <- res$neutral_na_bin
+  nb <- if (length(nb) == k) as.logical(nb) else rep(FALSE, k)
   sv <- res$special_value
   sv <- if (length(sv) == k) as.numeric(sv) else rep(NA_real_, k)
   list(
@@ -1333,6 +1348,7 @@ obwoe <- function(data,
     woe = per_bin(res$woe),
     iv = iv,
     is_na_bin = flag,
+    neutral_na_bin = nb,
     is_special_bin = sp,
     special_value = sv,
     total_iv = .ob_total_iv(res, summary_iv)
@@ -1622,7 +1638,11 @@ obwoe <- function(data,
 #' \code{"NA"} is appended last when \code{x} has missing values.
 #' WoE and IV follow the reporting convention (\code{.ob_woe_iv()}) over all
 #' \eqn{J} bins, one class against the rest for a multinomial target, and
-#' \code{total_iv} is their sum (over bins and classes). The engine's own
+#' \code{total_iv} is their sum (over bins and classes). A missing-value bin
+#' with fewer than \code{min_level_count} rows (when that is positive) keeps
+#' its counts but gets WoE 0 and IV 0, and is flagged by
+#' \code{neutral_na_bin}; the other bins keep the values computed over all
+#' \eqn{J} bins. The engine's own
 #' values are kept as \code{woe_engine}, \code{iv_engine} and
 #' \code{total_iv_engine}; the engine fields of
 #' \code{.ob_engine_bin_fields()} pass through with \code{NA} for the
@@ -1763,6 +1783,19 @@ obwoe <- function(data,
     woe <- w$woe
     iv <- w$iv
   }
+  # A missing-value bin with fewer than min_level_count rows carries no
+  # estimate of its own: its rows score at WoE 0 and it adds no IV.
+  min_na <- .ob_control_value(control, "min_level_count")
+  neutral <- has_na && min_na > 0 && count[J] < min_na
+  if (neutral) {
+    if (multi) {
+      woe[J, ] <- 0
+      iv[J, ] <- 0
+    } else {
+      woe[J] <- 0
+      iv[J] <- 0
+    }
+  }
   out$woe <- woe
   out$iv <- iv
   out$total_iv <- sum(iv)
@@ -1778,6 +1811,7 @@ obwoe <- function(data,
     }
   }
   out$is_na_bin <- c(rep(FALSE, J0 + S), if (has_na) TRUE)
+  out$neutral_na_bin <- c(rep(FALSE, J0 + S), if (has_na) neutral)
   out$is_special_bin <- c(rep(FALSE, J0), rep(TRUE, S), if (has_na) FALSE)
   out$special_value <- c(rep(NA_real_, J0), sp_values, if (has_na) NA_real_)
   out
@@ -1831,6 +1865,9 @@ obwoe <- function(data,
 #' @details
 #' Bin sizes are shares of the rows the engine binned (neither missing nor
 #' special); the size checks skip the missing-value and special-value bins.
+#' \code{n_empty_cells} counts every bin with an estimated WoE, so it
+#' includes the special-value bins and the missing-value bin unless that bin
+#' is neutral (\code{neutral_na_bin}).
 #' Event rates are compared as
 #' exact fractions \eqn{b_j / n_j}. \code{monotonic},
 #' \code{n_monotonic_violations} and the trend check apply to numerical
@@ -1862,15 +1899,19 @@ obwoe <- function(data,
   below <- in_order & count / n < cutoff
   n_bins <- sum(in_order)
 
-  # Bins where one side of the WoE has no rows (any class, one against the
-  # rest, for a multinomial target).
+  # Bins with an estimated WoE where one side has no rows (any class, one
+  # against the rest, for a multinomial target); a neutral missing-value bin
+  # has no estimated WoE and is not counted.
+  neutral <- res$neutral_na_bin
+  neutral <- if (length(neutral) == length(count)) as.logical(neutral) else rep(FALSE, length(count))
   if (multi) {
     cc <- as.matrix(res$class_counts)
-    n_empty <- sum(rowSums(cc == 0) > 0)
+    empty <- rowSums(cc == 0) > 0
   } else {
     b_all <- as.numeric(res$count_pos)
-    n_empty <- sum(b_all == 0 | count - b_all == 0)
+    empty <- b_all == 0 | count - b_all == 0
   }
+  n_empty <- sum(empty & !neutral)
 
   monotonic <- NA
   n_viol <- NA_integer_
@@ -2855,7 +2896,10 @@ obwoe <- function(data,
 #'   part in the search as a normal level. \code{\link{obwoe_apply}},
 #'   \code{bake()} and \code{\link{obwoe_sql}} map the pooled levels and
 #'   levels unseen at fit time to the bin that holds \code{"(other)"}.
-#'   \code{0} disables pooling. Numerical features are not affected.
+#'   The same threshold applies to the missing-value bin of every feature,
+#'   numerical or categorical: with fewer rows than this, the bin keeps its
+#'   counts but gets WoE 0 and IV 0 (\code{neutral_na_bin}), so missing
+#'   values are scored neutrally. \code{0} disables both rules.
 #'   Default is 20.
 #'
 #' @param enforce_constraints Single logical. If \code{TRUE}, after the
@@ -4439,11 +4483,15 @@ obwoe_apply <- function(data,
 #' by the same formula, with smoothing
 #' \code{woe_smoothing} (\eqn{a}) and \eqn{J} the number of groups:
 #' \eqn{p_j = (n_{j,1} + a) / (N_1 + a J)}, \eqn{q_j = (n_{j,0} + a) / (N_0 + a J)},
-#' \eqn{WoE_j = \ln(p_j / q_j)}, \eqn{IV_j = (p_j - q_j) WoE_j}. Grouping the
+#' \eqn{WoE_j = \ln(p_j / q_j)}, \eqn{IV_j = (p_j - q_j) WoE_j}. When the
+#' groups are a \code{<feature>_bin} column, the group \code{"NA"} with fewer
+#' rows than \code{min_level_count} gets WoE 0 and IV 0, the rule of
+#' \code{\link{obwoe}} for a small missing-value bin. Grouping the
 #' training rows by the \code{<feature>_bin} column of
 #' \code{\link{obwoe_apply}} therefore reproduces the fitted WoE, IV and total
-#' IV when the model was fitted with the same smoothing; on other data they
-#' are that sample's own WoE and IV, not the fitted ones.
+#' IV when the model was fitted with the same \code{woe_smoothing} and
+#' \code{min_level_count}; on other data they are that sample's own WoE and
+#' IV, not the fitted ones.
 #'
 #' @param obj Input object: an \code{"obwoe"} object, a \code{data.frame} from
 #'   \code{\link{obwoe_apply}}, or any \code{data.frame} containing a grouping
@@ -4485,6 +4533,11 @@ obwoe_apply <- function(data,
 #'   \code{NA} WoE and IV (and \code{NA} total IV and metrics) for a group
 #'   without events or non-events. Ignored for an \code{"obwoe"} object,
 #'   whose fitted values are used.
+#' @param min_level_count Non-negative whole number. For a \code{data.frame}
+#'   grouped by a \code{<feature>_bin} column, the missing-value group
+#'   (\code{"NA"}) with fewer rows than this gets WoE 0 and IV 0; \code{0}
+#'   turns this off. Default \code{20}, the default of
+#'   \code{\link{control.obwoe}}. Ignored for an \code{"obwoe"} object.
 #'
 #' @return An S3 object of class \code{"obwoe_gains"} containing:
 #' \describe{
@@ -4537,6 +4590,8 @@ obwoe_apply <- function(data,
 #'   \code{pos_count} \tab \eqn{n_{i,1}} \tab Event count (Bad, target=1) \cr
 #'   \code{neg_count} \tab \eqn{n_{i,0}} \tab Non-event count (Good, target=0) \cr
 #'   \code{is_na_bin} \tab - \tab \code{TRUE} for the missing-value bin \cr
+#'   \code{neutral_na_bin} \tab - \tab \code{TRUE} for a missing-value bin
+#'     scored at WoE 0 (fewer rows than \code{min_level_count}) \cr
 #'   \code{is_special_bin} \tab - \tab \code{TRUE} for a special-value bin \cr
 #'   \code{pos_rate} \tab \eqn{n_{i,1} / n_i} \tab Event rate (Bad rate) in bin \cr
 #'   \code{neg_rate} \tab \eqn{n_{i,0} / n_i} \tab Non-event rate (Good rate) \cr
@@ -4735,13 +4790,15 @@ obwoe_gains <- function(obj,
                         use_column = c("auto", "bin", "woe", "direct"),
                         sort_by = c("id", "woe", "event_rate", "bin"),
                         n_groups = NULL,
-                        woe_smoothing = 0.5) {
+                        woe_smoothing = 0.5,
+                        min_level_count = 20L) {
   use_column <- match.arg(use_column)
   sort_by <- match.arg(sort_by)
   .ob_check_number(woe_smoothing, "woe_smoothing")
   if (woe_smoothing < 0) {
     stop("'woe_smoothing' must be >= 0.", call. = FALSE)
   }
+  min_level_count <- .ob_check_count(min_level_count, "min_level_count")
 
   # ------------------------------------------------------------------------#
   # 1. Input Validation and Data Extraction
@@ -4784,7 +4841,8 @@ obwoe_gains <- function(obj,
     rb <- .ob_reported_bins(res, summ_iv)
     gt <- .build_gains_table(rb$bin, rb$count, rb$count_pos, rb$count_neg,
       rb$woe, sort_by, rb$id,
-      iv = rb$iv, is_na_bin = rb$is_na_bin, is_special_bin = rb$is_special_bin
+      iv = rb$iv, is_na_bin = rb$is_na_bin, is_special_bin = rb$is_special_bin,
+      neutral_na_bin = rb$neutral_na_bin
     )
     total_iv <- rb$total_iv
     rank_score <- NULL
@@ -4929,6 +4987,12 @@ obwoe_gains <- function(obj,
       rep(FALSE, length(bins))
     }
     sp_group <- bin_col & startsWith(as.character(bins), "special:")
+    # As in obwoe(), a missing-value bin below min_level_count rows is
+    # scored at WoE 0 and adds no IV.
+    neutral_group <- na_group & min_level_count > 0 & counts < min_level_count
+    wi$woe[neutral_group] <- 0
+    wi$iv[neutral_group] <- 0
+    woe <- wi$woe
 
     # Score that ranks the groups for AUC and KS: for bin labels the deployed
     # "<feature>_woe" of the bin (else the in-sample WoE from the counts), the
@@ -4958,7 +5022,8 @@ obwoe_gains <- function(obj,
 
     # Pass aggregated vectors to builder
     gt <- .build_gains_table(bins, counts, pos_counts, neg_counts, woe, sort_by, id,
-      iv = wi$iv, is_na_bin = na_group, is_special_bin = sp_group
+      iv = wi$iv, is_na_bin = na_group, is_special_bin = sp_group,
+      neutral_na_bin = neutral_group
     )
     total_iv <- sum(wi$iv)
   } else {
@@ -4998,7 +5063,8 @@ obwoe_gains <- function(obj,
 #' @keywords internal
 .build_gains_table <- function(bins, counts, pos_counts, neg_counts, woe, sort_by, id,
                                iv = NULL, is_na_bin = rep(FALSE, length(bins)),
-                               is_special_bin = rep(FALSE, length(bins))) {
+                               is_special_bin = rep(FALSE, length(bins)),
+                               neutral_na_bin = rep(FALSE, length(bins))) {
   # 1. Create Temporary Data Frame for Safe Sorting
   # ---------------------------------------------#
   df <- data.frame(
@@ -5009,6 +5075,7 @@ obwoe_gains <- function(obj,
     neg_count = neg_counts,
     woe = woe,
     is_na_bin = as.logical(is_na_bin),
+    neutral_na_bin = as.logical(neutral_na_bin),
     is_special_bin = as.logical(is_special_bin),
     stringsAsFactors = FALSE # Avoid converting bins to factors prematurely
   )

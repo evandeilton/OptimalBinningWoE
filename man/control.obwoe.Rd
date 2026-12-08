@@ -94,7 +94,10 @@ is added if a real level already has that label); the pooled level takes
 part in the search as a normal level. \code{\link{obwoe_apply}},
 \code{bake()} and \code{\link{obwoe_sql}} map the pooled levels and
 levels unseen at fit time to the bin that holds \code{"(other)"}.
-\code{0} disables pooling. Numerical features are not affected.
+The same threshold applies to the missing-value bin of every feature,
+numerical or categorical: with fewer rows than this, the bin keeps its
+counts but gets WoE 0 and IV 0 (\code{neutral_na_bin}), so missing
+values are scored neutrally. \code{0} disables both rules.
 Default is 20.}
 
 \item{enforce_constraints}{Single logical. If \code{TRUE}, after the

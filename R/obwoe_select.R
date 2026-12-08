@@ -354,6 +354,7 @@
   woe <- rb$woe[ord]
   iv <- rb$iv[ord]
   is_na_bin <- rb$is_na_bin[ord]
+  neutral_na_bin <- rb$neutral_na_bin[ord]
   is_special_bin <- rb$is_special_bin[ord]
   id <- rb$id[ord]
 
@@ -403,7 +404,8 @@
   base_row$max_lift <- if (all(is.na(gains$lift))) NA_real_ else max(gains$lift, na.rm = TRUE)
   base_row$min_bin_pct <- if (n_obs > 0) min(cnt) / n_obs else NA_real_
   base_row$min_bin_count <- as.integer(min(cnt))
-  base_row$n_degenerate_bins <- as.integer(sum(pos == 0 | neg == 0))
+  # A neutral missing-value bin scores at WoE 0 and has no estimate to fail.
+  base_row$n_degenerate_bins <- as.integer(sum((pos == 0 | neg == 0) & !neutral_na_bin))
   base_row$woe_min <- if (length(finite_woe)) min(finite_woe) else NA_real_
   base_row$woe_max <- if (length(finite_woe)) max(finite_woe) else NA_real_
   base_row$woe_range <- base_row$woe_max - base_row$woe_min
@@ -471,6 +473,7 @@
       n_categories = n_cat,
       categories = cats,
       is_na_bin = is_na_bin,
+      neutral_na_bin = neutral_na_bin,
       is_special_bin = is_special_bin,
       woe_model = woe
     ),
@@ -738,7 +741,9 @@
 #'   constraint); \code{0.05} is the usual scorecard convention.
 #' @param allow_degenerate Logical. If \code{FALSE} (default), features with a
 #'   bin containing no events or no non-events are rejected, since their WoE
-#'   is not finite and the bin cannot be scored reliably out of sample.
+#'   is not finite and the bin cannot be scored reliably out of sample. A
+#'   missing-value bin scored at WoE 0 (\code{neutral_na_bin}) does not
+#'   count.
 #' @param top_n Integer or \code{NULL} (default). When supplied, only the
 #'   \code{top_n} best features among those passing every rule stay selected;
 #'   the remainder are flagged \code{"NOT_IN_TOP_N"}. Ranking follows
@@ -806,7 +811,8 @@
 #'       \code{min_bin_pct} is its share of all rows. The \code{min_bin_pct}
 #'       of the \code{obwoe()} summary and of \code{summary()} leaves those
 #'       bins and their rows out, so the two can differ \cr
-#'     \code{n_degenerate_bins} \tab Bins with zero events or zero non-events \cr
+#'     \code{n_degenerate_bins} \tab Bins with zero events or zero
+#'       non-events, a missing-value bin scored at WoE 0 not counted \cr
 #'     \code{woe_min}, \code{woe_max}, \code{woe_range} \tab Spread of the WoE profile \cr
 #'     \code{monotonic}, \code{monotonic_strict} \tab Event-rate ordering flags \cr
 #'     \code{monotonic_direction} \tab \code{"increasing"}, \code{"decreasing"},
@@ -839,6 +845,8 @@
 #'     \code{n_categories}, \code{categories} \tab Categories merged into a
 #'       categorical bin \cr
 #'     \code{is_na_bin} \tab \code{TRUE} for the missing-value bin \cr
+#'     \code{neutral_na_bin} \tab \code{TRUE} for a missing-value bin
+#'       scored at WoE 0 (fewer rows than \code{min_level_count}) \cr
 #'     \code{is_special_bin} \tab \code{TRUE} for a special-value bin \cr
 #'     \code{woe_model} \tab The fitted WoE, the value applied by
 #'       \code{\link{obwoe_apply}} (equal to \code{woe}) \cr

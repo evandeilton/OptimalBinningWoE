@@ -11,7 +11,8 @@ obwoe_gains(
   use_column = c("auto", "bin", "woe", "direct"),
   sort_by = c("id", "woe", "event_rate", "bin"),
   n_groups = NULL,
-  woe_smoothing = 0.5
+  woe_smoothing = 0.5,
+  min_level_count = 20L
 )
 }
 \arguments{
@@ -61,6 +62,12 @@ IV computed for a \code{data.frame}; default \code{0.5}, the default of
 \code{NA} WoE and IV (and \code{NA} total IV and metrics) for a group
 without events or non-events. Ignored for an \code{"obwoe"} object,
 whose fitted values are used.}
+
+\item{min_level_count}{Non-negative whole number. For a \code{data.frame}
+grouped by a \code{<feature>_bin} column, the missing-value group
+(\code{"NA"}) with fewer rows than this gets WoE 0 and IV 0; \code{0}
+turns this off. Default \code{20}, the default of
+\code{\link{control.obwoe}}. Ignored for an \code{"obwoe"} object.}
 }
 \value{
 An S3 object of class \code{"obwoe_gains"} containing:
@@ -118,11 +125,15 @@ computed from the event and non-event counts of the groups in \code{obj}
 by the same formula, with smoothing
 \code{woe_smoothing} (\eqn{a}) and \eqn{J} the number of groups:
 \eqn{p_j = (n_{j,1} + a) / (N_1 + a J)}, \eqn{q_j = (n_{j,0} + a) / (N_0 + a J)},
-\eqn{WoE_j = \ln(p_j / q_j)}, \eqn{IV_j = (p_j - q_j) WoE_j}. Grouping the
+\eqn{WoE_j = \ln(p_j / q_j)}, \eqn{IV_j = (p_j - q_j) WoE_j}. When the
+groups are a \code{<feature>_bin} column, the group \code{"NA"} with fewer
+rows than \code{min_level_count} gets WoE 0 and IV 0, the rule of
+\code{\link{obwoe}} for a small missing-value bin. Grouping the
 training rows by the \code{<feature>_bin} column of
 \code{\link{obwoe_apply}} therefore reproduces the fitted WoE, IV and total
-IV when the model was fitted with the same smoothing; on other data they
-are that sample's own WoE and IV, not the fitted ones.
+IV when the model was fitted with the same \code{woe_smoothing} and
+\code{min_level_count}; on other data they are that sample's own WoE and
+IV, not the fitted ones.
 }
 \details{
 \subsection{Gains Table Construction}{
@@ -148,6 +159,8 @@ model should show monotonically increasing event rates as risk score increases.
   \code{pos_count} \tab \eqn{n_{i,1}} \tab Event count (Bad, target=1) \cr
   \code{neg_count} \tab \eqn{n_{i,0}} \tab Non-event count (Good, target=0) \cr
   \code{is_na_bin} \tab - \tab \code{TRUE} for the missing-value bin \cr
+  \code{neutral_na_bin} \tab - \tab \code{TRUE} for a missing-value bin
+    scored at WoE 0 (fewer rows than \code{min_level_count}) \cr
   \code{is_special_bin} \tab - \tab \code{TRUE} for a special-value bin \cr
   \code{pos_rate} \tab \eqn{n_{i,1} / n_i} \tab Event rate (Bad rate) in bin \cr
   \code{neg_rate} \tab \eqn{n_{i,0} / n_i} \tab Non-event rate (Good rate) \cr

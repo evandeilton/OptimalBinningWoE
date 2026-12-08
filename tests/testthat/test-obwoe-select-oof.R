@@ -1,8 +1,9 @@
 # Out-of-fold Information Value in obwoe_select().
 
 # Held-out IV of one fold computed by hand for a feature whose bins are its
-# levels plus a missing-value bin when the training fold has missing values.
-hand_fold_iv <- function(x_tr, y_tr, x_te, y_te, a) {
+# levels plus a missing-value bin when the training fold has missing values;
+# that bin has WoE 0 when it holds fewer than min_na rows.
+hand_fold_iv <- function(x_tr, y_tr, x_te, y_te, a, min_na = 20) {
   key_tr <- ifelse(is.na(x_tr), "<NA>", as.character(x_tr))
   key_te <- ifelse(is.na(x_te), "<NA>", as.character(x_te))
   cells <- sort(unique(key_tr[key_tr != "<NA>"]))
@@ -11,6 +12,7 @@ hand_fold_iv <- function(x_tr, y_tr, x_te, y_te, a) {
   b <- vapply(cells, function(k) sum(y_tr[key_tr == k] == 1), numeric(1))
   g <- vapply(cells, function(k) sum(y_tr[key_tr == k] == 0), numeric(1))
   woe_tr <- log(((b + a) / (sum(b) + a * J)) / ((g + a) / (sum(g) + a * J)))
+  if (any(key_tr == "<NA>") && sum(key_tr == "<NA>") < min_na) woe_tr[J] <- 0
   # Held-out rows in no training bin: one extra cell with WoE 0.
   idx <- match(key_te, cells)
   if (anyNA(idx)) {

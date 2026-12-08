@@ -18,6 +18,12 @@ levels.
 *   Missing values form their own bin (`"NA"`, flagged by `is_na_bin`) for
     every algorithm and feature type, and `obwoe_apply()`, `obwoe_sql()`,
     `step_obwoe()` and the scorecard score them with that bin's WoE.
+*   A missing-value bin with fewer rows than `control.obwoe(min_level_count = 20)`
+    keeps its counts but gets WoE 0 and IV 0 (flagged by `neutral_na_bin`), so
+    a handful of missing values is scored neutrally. It is not
+    counted in `n_empty_cells` or in the degenerate bins of `obwoe_select()`.
+    `min_level_count = 0` turns this off; `obwoe_gains()` on a data frame gains
+    the same argument.
 *   Categorical levels with fewer than `control.obwoe(min_level_count = 20)`
     rows are pooled into an `"(other)"` bin before binning; unseen levels are
     scored with that bin.

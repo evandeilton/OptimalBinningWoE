@@ -22,6 +22,9 @@ A tibble with columns:
     total IV. For a multinomial outcome \code{woe} and \code{iv} are
     matrix columns with one column per class.}
   \item{is_na_bin}{Logical. \code{TRUE} for the missing-value bin.}
+  \item{neutral_na_bin}{Logical. \code{TRUE} for a missing-value bin with
+    fewer than \code{min_level_count} rows, whose WoE and IV are 0 (see
+    "Missing and special values" in \code{\link{obwoe}}).}
   \item{is_special_bin}{Logical. \code{TRUE} for a special-value bin (see
     \code{special_values} in \code{\link{control.obwoe}}).}
   \item{event_level}{Character. Label of the outcome value treated as the

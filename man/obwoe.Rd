@@ -147,6 +147,9 @@ An S3 object of class \code{"obwoe"} containing:
         point}
       \item{\code{is_na_bin}}{Logical vector, \code{TRUE} only for the
         missing-value bin (see "Missing and special values" in Details)}
+      \item{\code{neutral_na_bin}}{Logical vector, \code{TRUE} only for a
+        missing-value bin with fewer than \code{min_level_count} rows,
+        whose WoE and IV are 0}
       \item{\code{is_special_bin}}{Logical vector, \code{TRUE} only for
         the special-value bins}
       \item{\code{special_value}}{Numeric vector, the special code of each
@@ -362,9 +365,15 @@ When a feature has missing values, they form one more bin, labeled
 merged with another bin, its WoE uses the smoothing of
 \code{control.obwoe(woe_smoothing = )} with the event and non-event
 totals of all rows, and \code{cutpoints} hold only the interval
-boundaries. \code{\link{obwoe_apply}}, \code{\link{obwoe_sql}},
+boundaries. A missing-value bin with fewer rows than
+\code{control.obwoe(min_level_count = )} (default 20, the threshold that
+pools rare levels) is too small for an estimate of its own: it keeps its
+counts, but its WoE and IV are 0, it is flagged by \code{neutral_na_bin},
+and it adds nothing to \code{total_iv}. The other bins keep the WoE they
+have with it in \eqn{J}, \eqn{B} and \eqn{G}. \code{min_level_count = 0}
+turns this off. \code{\link{obwoe_apply}}, \code{\link{obwoe_sql}},
 \code{\link{step_obwoe}} and \code{\link{obwoe_scorecard}} score missing
-values with that bin. The SQL of \code{obwoe_sql()} reads \code{NULL} as
+values with that bin, so a neutral bin scores them at WoE 0. The SQL of \code{obwoe_sql()} reads \code{NULL} as
 missing; a \code{NaN} stored in a database column is not \code{NULL}
 (except where the database stores it as \code{NULL}, as SQLite does), so
 convert it to \code{NULL} before scoring. A feature without missing values
@@ -384,7 +393,9 @@ flagged by \code{is_special_bin} and holding the code in
 \code{special_value}. The special-value bins follow the interval bins in
 increasing order of their codes and come before the missing-value bin;
 they are never merged, take part in \eqn{J}, \eqn{B} and \eqn{G} of the
-WoE and IV, and are left out of the size and monotonicity checks. At
+WoE and IV, and are left out of the size and monotonicity checks. A
+special-value bin always gets the WoE estimated from its own rows,
+however few they are. At
 scoring time a value equal to the code of a special-value bin goes to that
 bin before any interval is tried, in \code{obwoe_apply()},
 \code{step_obwoe()}, \code{obwoe_scorecard()} and \code{obwoe_sql()}
@@ -413,8 +424,9 @@ than \code{max(50, n / 20)} levels.
 After fitting, each feature is checked against the requested bin range,
 \code{bin_cutoff} and \code{monotonic_trend}. Sizes are shares of the
 rows the engine binned (neither missing nor special); the special-value
-and missing-value bins are left out of every check below except
-\code{n_empty_cells}. Event rates
+and missing-value bins are never merged, so they are left out of every
+check below except \code{n_empty_cells}, which counts every bin whose
+WoE is estimated from its rows. Event rates
 \eqn{b_j / n_j} are compared as exact fractions, and bins without rows are
 skipped in the rate checks. The summary reports:
 \itemize{
@@ -425,7 +437,8 @@ skipped in the rate checks. The summary reports:
   \item \code{n_empty_cells}: bins, the special-value and missing-value
     bins included,
     without events or without non-events (for a multinomial target, bins
-    where some class has no rows);
+    where some class has no rows); a neutral missing-value bin
+    (\code{neutral_na_bin}) has WoE 0 by rule and is not counted;
   \item \code{monotonic}: \code{TRUE} when the event rate is weakly
     monotone across the bins in cut order (numerical features with a
     binary target; \code{NA} otherwise);
