@@ -35,8 +35,8 @@ individual categories. Categories with frequency below this proportion
 will be merged into a collective "rare" bin before optimization.
 Value must be between 0 and 1. Default is 0.05 (5\%).}
 
-\item{max_n_prebins}{Integer. Upper limit on initial bins after frequency
-filtering. Controls computational complexity in early stages. Default is 20.}
+\item{max_n_prebins}{Integer. Must be at least \code{min_bins}; accepted for
+interface compatibility and not used. Default is 20.}
 
 \item{bin_separator}{Character string used to separate category names when
 multiple categories are combined into a single bin. Default is "\%;\%".}

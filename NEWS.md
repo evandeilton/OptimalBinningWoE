@@ -36,11 +36,18 @@ levels.
 *   `obwoe_select()` always returns a tibble, and so do the screening tables
     of `obwoe_scorecard()`.
 *   `obwoe_gains()` reports the AUC, Gini and KS of the WoE score, whatever
-    the row order of the table, with Gini = 2 AUC - 1. On a data frame it
+    the row order of the table, with Gini = 100 (2 AUC - 1) in percent. On a data frame it
     computes WoE and IV with the same convention (new argument
     `woe_smoothing`), so grouping by a fitted `_bin` column reproduces the fit.
 *   `obwoe()` warns when a feature misses `min_bins`, `max_bins`, `bin_cutoff`
-    or the requested monotonic trend.
+    or the requested monotonic trend, when the events or non-events are few
+    for `max_bins` (class `obwoe_few_events`), when a categorical feature has
+    many levels (`obwoe_many_levels`), and when a categorical level is the
+    string `"NA"`, which goes to the missing-value bin (`obwoe_literal_na`).
+    For a factor or character target it names the event level in a message
+    (class `obwoe_event_message`; `suppressMessages()` silences it).
+*   `obwoe_apply()` warns, naming the features and row counts, when missing
+    values of a feature without a missing-value bin are scored at `na_woe`.
 *   The default value set of `obwoe_algorithm()` leaves out `"oslp"`.
 *   `.valid_algorithms()`, `.numerical_only_algorithms()`,
     `.categorical_only_algorithms()` and `.universal_algorithms()` are no

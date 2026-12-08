@@ -9,9 +9,10 @@ Authors@R:
            role = c("aut", "cre", "cph"),
            email = "evandeilton@gmail.com",
            comment = c(ORCID = "0009-0007-5887-4084"))
-Description: High-performance implementation of 29 binning algorithm identifiers
-    (22 numerical and 17 categorical implementations) for Weight of Evidence
-    ('WoE') transformation, credit scoring, and risk modeling. Methods include
+Description: High-performance implementation of 29 binning algorithms (22 for
+    numerical and 17 for categorical features, 10 of them for both) for
+    Weight of Evidence ('WoE') transformation, credit scoring, and risk
+    modeling. Methods include
     exact dynamic programming over levels ordered by event rate, Bayesian
     evidence maximization under order restrictions, entropy-based ('MDLP')
     partitioning, chi-square ('ChiMerge') and Fisher test merging, isotonic

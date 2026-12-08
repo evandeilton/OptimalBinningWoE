@@ -370,7 +370,8 @@ empirical-Bayes IV `ob::eb_woe_iv()` with every bin holding at least
 satisfies it). Among these partitions it keeps the one with the largest
 reported IV. It draws no random numbers. *Name note:* despite "simulated
 annealing" in the name, no annealing is run; `initial_temperature`,
-`cooling_rate` and `adaptive_cooling` are validated and not used.
+`cooling_rate`, `max_iterations`, `convergence_threshold` and
+`adaptive_cooling` are not used (the first two are range-checked).
 
 **`sketch`, numerical** (`ob_numerical_sketch()`) — takes candidate cut
 points from a quantile sketch (below), assigns every row to an interval
@@ -382,7 +383,7 @@ monotone constraint enters the recursion in both directions. The number of
 bins and the direction are then chosen by the BIC of the binned
 event-rate model (`ob::bic_score()`), so `max_bins` is a ceiling
 (`select_optimal_cutpoints()`). With \(n \le 50\) the candidates are all
-boundaries between distinct values; otherwise they are up to about 40 sketch
+boundaries between distinct values; otherwise they are at most 36 sketch
 quantiles, finer in the tails (`extract_candidates()`), so the search is exact
 over a coarse grid.
 
@@ -834,17 +835,18 @@ Collected so they are findable.
 
 **Parameters accepted and not used.** `polynomial_degree` in `lpdb`;
 `max_n_prebins` in `fast_mdlp`, numerical `sketch`, and categorical `fetb` and
-`udt`; `max_iterations` in numerical `sketch` and categorical `dp`;
-`bin_cutoff` in `fast_mdlp`; `initial_temperature`, `cooling_rate` and
+`udt`; `max_iterations` in numerical `sketch` and categorical `dp`, `sab` and
+`sblp`; `bin_cutoff` in `fast_mdlp`; `initial_temperature`, `cooling_rate` and
 `adaptive_cooling` in `sab`. Some of these are validated and then ignored. In
 numerical `cm`, `chi_merge_threshold` is read but cannot change the result (see
 `cm` above).
 
 **`convergence_threshold` rarely acts.** `jedi`, `jedi_mwoe` and `ubsd` stop an
 outer loop on a change in total IV. Many other engines accept it without
-reading it, among them numerical `bb`, `dmiv`, `dp`, `ewb`, `fetb`, `kmb`,
-`ldb` and `sketch`, and categorical `cm`, `dp`, `ivb`, `milp`, `sab` and
-`sblp`.
+reading it: numerical `bb`, `dmiv`, `dp`, `ewb`, `fetb`, `ir`, `kmb`, `ldb`,
+`lpdb`, `mblp`, `mdlp`, `mob`, `mrblp`, `oslp` and `sketch`, and categorical
+`cm`, `dp`, `milp`, `sab` and `sblp`. In categorical `ivb` it is read but cannot
+change the result.
 
 **Levels beyond `max_n_prebins` in `ivb`.** When more levels survive the
 rare-level merge than `max_n_prebins` allows, `ivb` **folds** the excess into

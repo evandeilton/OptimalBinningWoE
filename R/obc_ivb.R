@@ -27,9 +27,9 @@
 #'   when multiple categories are merged into a single bin. Defaults to "\%;\%".
 #'   A warning is issued when a category name contains it, since such labels
 #'   cannot be split back into categories.
-#' @param convergence_threshold Numeric. Convergence tolerance for the iterative
-#'   optimization process based on IV change. Algorithm stops when
-#'   \eqn{|\Delta IV| <} \code{convergence_threshold}. Must be > 0. Defaults to 1e-6.
+#' @param convergence_threshold Numeric. Must be > 0. It does not change the
+#'   result: the dynamic program is solved once, so the IV change it is compared
+#'   with is zero. Defaults to 1e-6.
 #' @param max_iterations Integer. Maximum number of optimization iterations.
 #'   Prevents excessive computation. Must be > 0. Defaults to 1000.
 #'

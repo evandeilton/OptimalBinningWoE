@@ -51,7 +51,7 @@
 #'   \item If the Hessian matrix is singular or numerically ill-conditioned
 #'         (reciprocal condition number below 1e-12), standard errors,
 #'         z-scores, and p-values will be returned as \code{NA}.
-#'   \item The p x p Newton systems are solved by Cholesky factorisation in
+#'   \item The p x p Newton systems are solved by Cholesky factorization in
 #'         plain C++; a sparse \code{dgCMatrix} is densified first.
 #' }
 #'

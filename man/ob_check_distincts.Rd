@@ -38,9 +38,8 @@ This function is typically used internally by optimal binning algorithms to:
 
 \strong{Handling of Missing Values}:
 \code{NA}, \code{NaN}, and \code{Inf} values are excluded from the count.
-To include missing values as a distinct category, preprocess \code{x} by
-converting missings to a placeholder (e.g., \code{"-999"} for numeric,
-\code{"Missing"} for character).
+\code{\link{obwoe}} gives missing values a bin of their own, so they need
+no placeholder value.
 }
 \examples{
 \donttest{

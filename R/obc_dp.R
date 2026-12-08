@@ -25,11 +25,11 @@
 #' @param max_n_prebins Integer. Maximum number of initial bins before dynamic
 #'   programming optimization. Controls computational complexity. Must be >= 2.
 #'   Defaults to 20.
-#' @param convergence_threshold Numeric. Convergence tolerance for the iterative
-#'   dynamic programming updates. Smaller values require stricter convergence.
-#'   Must be > 0. Defaults to 1e-6.
-#' @param max_iterations Integer. Maximum number of dynamic programming iterations.
-#'   Prevents excessive computation in edge cases. Must be > 0. Defaults to 1000.
+#' @param convergence_threshold Numeric. Must be > 0; accepted for interface
+#'   compatibility and not used: the dynamic program is solved once, without
+#'   iterating. Defaults to 1e-6.
+#' @param max_iterations Integer. Must be > 0; accepted for interface
+#'   compatibility and not used. Defaults to 1000.
 #' @param bin_separator Character string used to concatenate category names
 #'   when multiple categories are merged into a single bin. Defaults to "\%;\%".
 #'   A warning is issued when a category name contains it, since such labels

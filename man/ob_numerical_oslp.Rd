@@ -40,7 +40,7 @@ Must be in (0, 1).}
 equal to \code{min_bins}.}
 
 \item{convergence_threshold}{Convergence threshold (default: 1e-6). Must be
-positive; accepted for compatibility. Monotonicity enforcement merges violations
+positive; accepted for compatibility and not used. Monotonicity enforcement merges violations
 until none is left (or \code{min_bins} / \code{max_iterations} is reached).}
 
 \item{max_iterations}{Maximum iterations (default: 1000).}

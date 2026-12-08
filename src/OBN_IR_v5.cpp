@@ -698,7 +698,7 @@ private:
     }
     if (!monotone_increasing) std::reverse(st.begin(), st.end());
 
-    // Realise the pooling on the bins, in one pass.
+    // Realize the pooling on the bins, in one pass.
     std::vector<NumericalBin> pooled;
     pooled.reserve(st.size());
     size_t start = 0;

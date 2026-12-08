@@ -81,7 +81,7 @@
       )
     ),
 
-    # Penalised logistic regression: still additive in the WoE, so it still
+    # Penalized logistic regression: still additive in the WoE, so it still
     # produces a points table. Useful when the shortlist stays correlated.
     glmnet = list(
       pkgs = "glmnet",

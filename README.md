@@ -232,7 +232,7 @@ flowchart TD
     D -->|"Yes — regulatory"| E["<b>ir</b> · <b>mrblp</b> · <b>mblp</b><br/><b>mob</b> · oslp"]
     D -->|No| F{Millions of rows<br/>held in memory?}
     F -->|Yes| G["<b>sketch</b> · ewb · kmb"]
-    F -->|No| H{Need an exact search<br/>over the cut points?}
+    F -->|No| H{Need an exact search<br/>over candidate cut points?}
     H -->|Yes| I["<b>orbe</b> · sketch"]
     H -->|No| J["<b>jedi</b> · <b>mdlp</b><br/>fast_mdlp · dmiv · cm"]
 

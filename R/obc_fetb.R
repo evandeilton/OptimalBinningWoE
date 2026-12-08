@@ -19,9 +19,9 @@
 #' @param bin_cutoff Numeric. Minimum proportion of total observations required
 #'   for a category to avoid being classified as rare. Rare categories are
 #'   pre-merged before the main algorithm. Must be in (0, 1). Defaults to 0.05.
-#' @param max_n_prebins Integer. Maximum number of initial bins before the
-#'   merging phase. Controls computational complexity for high-cardinality
-#'   features. Must be >= 2. Defaults to 20.
+#' @param max_n_prebins Integer. Accepted for interface compatibility and not
+#'   used: every category starts as its own bin (rare categories pooled by
+#'   \code{bin_cutoff}). Defaults to 20.
 #' @param convergence_threshold Numeric. Convergence tolerance based on
 #'   Information Value change between iterations. Algorithm stops when
 #'   \eqn{|\Delta IV| <} \code{convergence_threshold}. Must be > 0.

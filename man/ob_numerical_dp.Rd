@@ -37,9 +37,8 @@ will be merged. Value must be in (0, 1). Defaults to 0.05.}
 \item{max_n_prebins}{Integer. The number of initial quantiles to generate
 during the pre-binning phase. Defaults to 20.}
 
-\item{convergence_threshold}{Numeric. The threshold for the change in metrics
-to determine convergence during the iterative merging process.
-Defaults to 1e-6.}
+\item{convergence_threshold}{Numeric. Accepted for interface compatibility and
+not used. Defaults to 1e-6.}
 
 \item{max_iterations}{Integer. Safety limit for the maximum number of merging
 iterations. Defaults to 1000.}

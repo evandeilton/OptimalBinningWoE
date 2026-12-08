@@ -28,7 +28,7 @@
 #' @param max_n_prebins Maximum number of pre-bins (default: 20). Must be at least
 #'   equal to \code{min_bins}.
 #' @param convergence_threshold Convergence threshold (default: 1e-6). Must be
-#'   positive; accepted for compatibility. Monotonicity enforcement merges violations
+#'   positive; accepted for compatibility and not used. Monotonicity enforcement merges violations
 #'   until none is left (or \code{min_bins} / \code{max_iterations} is reached).
 #' @param max_iterations Maximum iterations (default: 1000).
 #' @param laplace_smoothing Laplace smoothing parameter (default: 0.5). Must be

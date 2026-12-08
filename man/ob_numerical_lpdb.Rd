@@ -47,8 +47,8 @@ it does not change the result. Defaults to 3.}
 \item{enforce_monotonic}{Logical. If \code{TRUE}, the algorithm forces the
 Weight of Evidence (WoE) trend to be strictly monotonic. Defaults to \code{TRUE}.}
 
-\item{convergence_threshold}{Numeric. The threshold for determining convergence
-during the iterative merging process. Defaults to 1e-6.}
+\item{convergence_threshold}{Numeric. Accepted for interface compatibility and
+not used. Defaults to 1e-6.}
 
 \item{max_iterations}{Integer. Safety limit for the maximum number of merging
 iterations. Defaults to 1000.}

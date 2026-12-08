@@ -40,7 +40,7 @@ in the range (0, 1).}
 Must be at least equal to \code{min_bins}.}
 
 \item{convergence_threshold}{Convergence threshold (default: 1e-6). Must be
-positive; accepted for compatibility. Merging stops when the WoE is monotonic,
+positive; accepted for compatibility and not used. Merging stops when the WoE is monotonic,
 \code{min_bins} is reached or \code{max_iterations} is exhausted.}
 
 \item{max_iterations}{Maximum number of iterations for bin merging and monotonicity

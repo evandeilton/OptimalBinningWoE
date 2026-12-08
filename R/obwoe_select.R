@@ -733,8 +733,9 @@
 #' @param max_bins Numeric. Maximum admissible number of bins. Default
 #'   \code{Inf}.
 #' @param min_bin_pct Numeric in \eqn{[0, 1)}. Minimum population share of the
-#'   smallest bin. Default \code{0} (no constraint); \code{0.05} is the usual
-#'   scorecard convention.
+#'   smallest bin, the special-value and missing-value bins included (the
+#'   \code{min_bin_pct} column of the result). Default \code{0} (no
+#'   constraint); \code{0.05} is the usual scorecard convention.
 #' @param allow_degenerate Logical. If \code{FALSE} (default), features with a
 #'   bin containing no events or no non-events are rejected, since their WoE
 #'   is not finite and the bin cannot be scored reliably out of sample.
@@ -800,7 +801,11 @@
 #'     \code{gini}, \code{auc} \tab AUC of the WoE score and
 #'       \eqn{2 AUC - 1} (proportions) \cr
 #'     \code{max_lift} \tab Largest bin lift over the base rate \cr
-#'     \code{min_bin_pct}, \code{min_bin_count} \tab Smallest bin size \cr
+#'     \code{min_bin_pct}, \code{min_bin_count} \tab Size of the smallest
+#'       bin, the special-value and missing-value bins included;
+#'       \code{min_bin_pct} is its share of all rows. The \code{min_bin_pct}
+#'       of the \code{obwoe()} summary and of \code{summary()} leaves those
+#'       bins and their rows out, so the two can differ \cr
 #'     \code{n_degenerate_bins} \tab Bins with zero events or zero non-events \cr
 #'     \code{woe_min}, \code{woe_max}, \code{woe_range} \tab Spread of the WoE profile \cr
 #'     \code{monotonic}, \code{monotonic_strict} \tab Event-rate ordering flags \cr
@@ -939,7 +944,7 @@
 #'
 #' For numerical variables the bin sequence is intrinsic (ordered intervals),
 #' making monotonicity a genuine constraint. For nominal categorical variables
-#' the sequence is a free relabelling, so a non-monotonic profile can always
+#' the sequence is a free relabeling, so a non-monotonic profile can always
 #' be repaired by sorting; the default \code{require_monotonic = "numeric"}
 #' reflects this asymmetry.
 #' }
@@ -1256,7 +1261,7 @@ obwoe_select <- function(obj,
   }
 
   # ------------------------------------------------------------------------ #
-  # 3. Rule evaluation (fully vectorised across features)
+  # 3. Rule evaluation (fully vectorized across features)
   # ------------------------------------------------------------------------ #
   n <- nrow(summ)
 

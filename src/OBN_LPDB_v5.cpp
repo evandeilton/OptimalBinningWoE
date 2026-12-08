@@ -18,9 +18,10 @@
  * @brief Kernel density binning (named LPDB) for numerical variables
  *
  * Candidate cut points are critical points of a Gaussian kernel density
- * estimate (Silverman bandwidth) of the feature, completed by quantiles; the
- * bins are then merged greedily under size, monotonicity and bin-count
- * constraints. No polynomial is fitted.
+ * estimate of the feature, completed by quantiles; the bins are then merged
+ * greedily under size, monotonicity and bin-count constraints. The bandwidth
+ * is 0.9 * sd * n^(-1/5) with the population sd (Silverman's rule of thumb
+ * without the IQR term). No polynomial is fitted.
  */
 
 
@@ -816,7 +817,7 @@ std::vector<NumericalBin> OBN_LPDB::polynomial_density_prebinning(
   const std::vector<double> &sorted_feature = sorted_finite;
 
   // Estimate bandwidth for density estimation
-  // Silverman's rule of thumb
+  // Silverman's rule of thumb without the IQR term: 0.9 * sd * n^(-1/5)
   double n = static_cast<double>(sorted_feature.size());
   double std_dev = 0.0;
   double mean = 0.0;

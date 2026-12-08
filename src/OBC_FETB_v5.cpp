@@ -252,7 +252,7 @@ private:
     return bin;
   }
 
-  // ------------ Initialise bins (rare categories together) ------
+  // ------------ Initialize bins (rare categories together) ------
   void initialiseBins() {
     bins.clear();
     woe_k = std::max<size_t>(category_counts.size(), 1);

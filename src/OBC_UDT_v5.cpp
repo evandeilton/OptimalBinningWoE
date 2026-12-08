@@ -231,7 +231,7 @@ static void greedy_similarity_merge(std::vector<CategoricalBin>& bins, size_t ta
         while (l > f && after[l] == before[l]) --l;
         // Tied bins almost always have identical class counts, and the
         // scores depend on the counts and positions only: swapping such
-        // bins is a pure relabelling of the positions, so their partner
+        // bins is a pure relabeling of the positions, so their partner
         // data is carried over instead of being recomputed.
         bool relabel = true;
         for (size_t p = f; p <= l && relabel; ++p) {

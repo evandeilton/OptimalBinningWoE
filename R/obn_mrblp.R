@@ -29,7 +29,7 @@
 #' @param max_n_prebins Maximum number of pre-bins before optimization (default: 20).
 #'   Must be at least equal to \code{min_bins}.
 #' @param convergence_threshold Convergence threshold (default: 1e-6). Must be
-#'   positive; accepted for compatibility. Merging stops when the WoE is monotonic,
+#'   positive; accepted for compatibility and not used. Merging stops when the WoE is monotonic,
 #'   \code{min_bins} is reached or \code{max_iterations} is exhausted.
 #' @param max_iterations Maximum number of iterations for bin merging and monotonicity
 #'   enforcement (default: 1000). Prevents infinite loops.

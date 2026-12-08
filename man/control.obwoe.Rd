@@ -149,8 +149,11 @@ and optimization limits.
 \strong{bin_cutoff}: Lower values allow smaller bins, which may capture
 subtle patterns but risk unstable WoE estimates. The variance of WoE
 estimates increases as \eqn{1/n_i} where \eqn{n_i} is the bin size.
-For bins with fewer than ~30 observations, consider using Laplace or
-Bayesian smoothing (applied automatically by most algorithms).
+\code{obwoe()} reports every WoE with the Laplace smoothing set by
+\code{woe_smoothing}, which keeps small bins finite; a larger
+\code{woe_smoothing} shrinks their WoE further toward 0. The smoothing each
+engine applies internally affects only \code{woe_engine} and
+\code{iv_engine}.
 
 \strong{bin_cutoff and high-cardinality categorical features}: the default of
 0.05 is not neutral for a categorical feature with many levels. In

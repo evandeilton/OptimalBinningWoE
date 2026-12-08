@@ -25,8 +25,8 @@
 #' @param is_monotonic Logical. If \code{TRUE}, the algorithm enforces a strict
 #'   monotonic relationship (increasing or decreasing) between the bin indices
 #'   and their Weight of Evidence (WoE). Defaults to \code{TRUE}.
-#' @param convergence_threshold Numeric. The threshold for determining convergence
-#'   during the iterative merging process. Defaults to 1e-6.
+#' @param convergence_threshold Numeric. Accepted for interface compatibility and
+#'   not used. Defaults to 1e-6.
 #' @param max_iterations Integer. Safety limit for the maximum number of merging
 #'   iterations. Defaults to 1000.
 #'

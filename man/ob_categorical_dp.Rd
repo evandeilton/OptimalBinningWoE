@@ -41,12 +41,12 @@ merged with similar categories. Must be in (0, 1). Defaults to 0.05.}
 programming optimization. Controls computational complexity. Must be >= 2.
 Defaults to 20.}
 
-\item{convergence_threshold}{Numeric. Convergence tolerance for the iterative
-dynamic programming updates. Smaller values require stricter convergence.
-Must be > 0. Defaults to 1e-6.}
+\item{convergence_threshold}{Numeric. Must be > 0; accepted for interface
+compatibility and not used: the dynamic program is solved once, without
+iterating. Defaults to 1e-6.}
 
-\item{max_iterations}{Integer. Maximum number of dynamic programming iterations.
-Prevents excessive computation in edge cases. Must be > 0. Defaults to 1000.}
+\item{max_iterations}{Integer. Must be > 0; accepted for interface
+compatibility and not used. Defaults to 1000.}
 
 \item{bin_separator}{Character string used to concatenate category names
 when multiple categories are merged into a single bin. Defaults to "\%;\%".

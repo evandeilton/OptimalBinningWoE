@@ -162,7 +162,9 @@
 #'     \code{n_na} (missing values), \code{na_pct} (share of missing
 #'     values, \code{n_na / n_obs}), \code{n_special} (rows holding a
 #'     special value), \code{total_iv_engine}, and the
-#'     constraint diagnostics \code{min_bin_count}, \code{min_bin_pct},
+#'     constraint diagnostics \code{min_bin_count}, \code{min_bin_pct}
+#'     (the smallest bin other than the special-value and missing-value
+#'     bins, as a share of the rows that are neither missing nor special),
 #'     \code{n_bins_below_cutoff}, \code{n_empty_cells}, \code{monotonic},
 #'     \code{n_monotonic_violations}, \code{n_equal_adjacent},
 #'     \code{n_post_merges} and \code{constraints_met} (see "Binning
@@ -2901,8 +2903,11 @@ obwoe <- function(data,
 #' \strong{bin_cutoff}: Lower values allow smaller bins, which may capture
 #' subtle patterns but risk unstable WoE estimates. The variance of WoE
 #' estimates increases as \eqn{1/n_i} where \eqn{n_i} is the bin size.
-#' For bins with fewer than ~30 observations, consider using Laplace or
-#' Bayesian smoothing (applied automatically by most algorithms).
+#' \code{obwoe()} reports every WoE with the Laplace smoothing set by
+#' \code{woe_smoothing}, which keeps small bins finite; a larger
+#' \code{woe_smoothing} shrinks their WoE further toward 0. The smoothing each
+#' engine applies internally affects only \code{woe_engine} and
+#' \code{iv_engine}.
 #'
 #' \strong{bin_cutoff and high-cardinality categorical features}: the default of
 #' 0.05 is not neutral for a categorical feature with many levels. In
@@ -4889,9 +4894,8 @@ obwoe_gains <- function(obj,
       bins <- factor(bins, levels = bins)
     } else if (is.numeric(group_vec)) {
       # Numeric groups (a WoE column, or a discrete score used directly) are
-      # ordered by value. Sorting their string forms put "10" before "2" and
-      # "-1.8" before "-3.1", so the cumulative columns, KS, AUC and Gini were
-      # accumulated in an order unrelated to the score.
+      # ordered by value: sorting their string forms would put "10" before "2"
+      # and "-1.8" before "-3.1", out of score order.
       bins <- unique(as.character(group_vec[!is.na(group_vec)]))
       bins <- bins[order(as.numeric(bins))]
     } else {

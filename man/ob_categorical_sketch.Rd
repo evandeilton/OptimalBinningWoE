@@ -76,11 +76,13 @@ A list containing the results of the optimal binning procedure:
 }
 }
 \description{
-This function bins categorical variables in two stages: a Count-Min Sketch
-decides which categories are heavy hitters (the others are pooled), and the
-resulting bins are merged greedily by Information Value loss. The search is
-not exact. Exact per-category counts are kept for every level, so the
-sketch does not reduce memory use.
+This function bins categorical variables in two stages: a Count-Min Sketch,
+a table of approximate category frequencies built in one pass over the
+in-memory data, decides which categories are heavy hitters (the others are
+pooled), and the resulting bins are merged greedily by Information Value
+loss. The search is not exact. Exact per-category counts are kept for every
+level, so the sketch does not reduce memory use, and the data are not
+processed as a stream.
 }
 \details{
 The Sketch-based algorithm follows these steps:

@@ -59,11 +59,12 @@
 #'   high-cardinality categorical variables. Default is 20.
 #' @param bin_separator Character string used to separate category names when
 #'   multiple categories are merged into a single bin. Default is "\%;\%".
-#' @param convergence_threshold Numeric. Threshold for determining algorithm
-#'   convergence based on changes in total Information Value. Must be positive.
-#'   Default is 1e-6.
-#' @param max_iterations Integer. Maximum number of iterations for the
-#'   optimization process. Must be positive. Default is 1000.
+#' @param convergence_threshold Numeric. Must be positive; accepted for
+#'   interface compatibility and not used. Default is 1e-6.
+#' @param max_iterations Integer. Must be positive. It does not limit the
+#'   merges: merging always continues until \code{max_bins} is reached, and
+#'   \code{converged} is \code{FALSE} when that took more than
+#'   \code{max_iterations} merges. Default is 1000.
 #'
 #' @return A list containing the results of the optimal binning procedure:
 #' \describe{

@@ -52,7 +52,7 @@ private:
   int max_n_prebins;
   std::string bin_separator;
   
-  // Interface parameters, validated but not used by the search
+  // Interface parameters, not used by the search
   double initial_temperature;
   double cooling_rate;
   int max_iterations;
@@ -262,8 +262,9 @@ public:
     }
 
     // The annealing parameters (initial_temperature, cooling_rate,
-    // max_iterations, convergence_threshold, adaptive_cooling) are validated
-    // for interface stability; fit() is an exact DP that uses no random numbers.
+    // max_iterations, convergence_threshold, adaptive_cooling) are kept for
+    // interface stability and not used; only the first two are range-checked.
+    // fit() is an exact DP that uses no random numbers.
     initialize();
   }
   
@@ -306,8 +307,9 @@ public:
     // Pre-bins: contiguous runs of the ordered categories. With more than
     // max_n_prebins categories, the smallest run is merged into the
     // neighbor with the closer shrunk rate (the left one on ties) until
-    // max_n_prebins remain -- the pre-binning of OBC_MBA. It bounds the DP
-    // at O(k max_n_prebins^2) instead of O(k^2 m^2) over the k range. A heap keyed by (size,
+    // max_n_prebins remain -- the pre-binning of OBC_MBA. With g pre-bins the
+    // DP for k bins costs O(k g^2), and O(K^2 g^2) over k up to K, against
+    // O(k m^2) and O(K^2 m^2) on the m categories. A heap keyed by (size,
     // leftmost category) keeps the merge sequence identical to repeatedly
     // scanning for the smallest run, in O(m log m).
     const std::vector<int> start = prebin_runs(ord, r0);

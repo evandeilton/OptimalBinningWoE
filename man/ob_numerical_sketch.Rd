@@ -47,11 +47,12 @@ a monotone constraint inside the cutpoint optimization, then pools adjacent
 violators. Direction (increasing/decreasing) is the one with the larger BIC.}
 
 \item{convergence_threshold}{Convergence threshold (default: 1e-6). Accepted for
-compatibility: the selected cutpoints never exceed \code{max_bins - 1}, so no
-iterative bin-count reduction is needed.}
+compatibility and not used: the selected cutpoints never exceed
+\code{max_bins - 1}, so no iterative bin-count reduction is needed.}
 
-\item{max_iterations}{Maximum iterations for bin optimization (default: 1000).
-Prevents infinite loops in the optimization process.}
+\item{max_iterations}{Integer (default: 1000). Must be at least 1; accepted for
+compatibility and not used: the dynamic program over the candidates does
+not iterate.}
 
 \item{sketch_k}{Integer parameter controlling sketch accuracy (default: 200).
 Larger values improve quantile precision and enlarge the sketch.
