@@ -12,7 +12,7 @@
 #' \code{\link{ob_numerical_orbe}}.
 #'
 #' @param feature Numeric vector of feature values. Missing values (NA/NaN) are
-#'   dropped silently: those rows are counted in no bin and the counts add up to the
+#'   dropped (see "Missing values"): those rows are counted in no bin and the counts add up to the
 #'   number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
 #'   in the first and last bin and never become cutpoints. A feature whose values are all
 #'   missing is an error.
@@ -241,6 +241,7 @@
 #' \code{\link{ob_numerical_mblp}} for correlation-based direction detection,
 #' \code{\link{ob_numerical_mdlp}} for merging by an MDL cost.
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_oslp <- function(feature,
                               target,
@@ -303,6 +304,8 @@ ob_numerical_oslp <- function(feature,
     stop("laplace_smoothing must be non-negative.")
   }
 
+  # Report missing feature values; this engine drops them.
+  .ob_engine_na_warning(feature, "ob_numerical_oslp", "drop")
   result <- .Call(
     "_OptimalBinningWoE_optimal_binning_numerical_oslp",
     target,

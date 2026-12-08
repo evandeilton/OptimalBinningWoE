@@ -19,7 +19,7 @@ ob_numerical_sketch(
 }
 \arguments{
 \item{feature}{Numeric vector of feature values. Missing values (NA/NaN) are
-dropped silently: those rows are counted in no bin and the counts add up to the
+dropped (see "Missing values"): those rows are counted in no bin and the counts add up to the
 number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
 in the first and last bin and never become cutpoints. A feature whose values are all
 missing is an error. The sketch
@@ -185,6 +185,15 @@ The cost of the search does not grow with N beyond the passes that build the
 sketch and assign the rows, which suits large samples held in memory. The
 method does not reduce memory use and does not process data streams.
 }
+\section{Missing values}{
+
+Rows whose \code{feature} is \code{NA} or \code{NaN} are dropped before
+binning, so the bins and counts cover the other rows only, and a warning of
+class \code{"obwoe_engine_na"} gives their number. \code{\link{obwoe}}
+calls the engine on the non-missing rows and gives missing values a bin of
+their own.
+}
+
 \examples{
 \donttest{
 # Example 1: Basic usage with simulated data

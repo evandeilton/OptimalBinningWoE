@@ -138,6 +138,7 @@
 #' cat("Total IV (ChiMerge):", res_cm$total_iv, "\n")
 #' cat("Total IV (Chi2):", res_chi2$total_iv, "\n")
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_cm <- function(feature, target, min_bins = 3, max_bins = 5,
                             bin_cutoff = 0.05, max_n_prebins = 20,
@@ -166,6 +167,8 @@ ob_numerical_cm <- function(feature, target, min_bins = 3, max_bins = 5,
     init_method <- "equal_frequency"
   }
 
+  # Report missing feature values; this engine drops them.
+  .ob_engine_na_warning(feature, "ob_numerical_cm", "drop")
   # Call C++ implementation
   # NOTE: The C++ signature expects 'target' first, then 'feature'.
   .Call("_OptimalBinningWoE_optimal_binning_numerical_cm",

@@ -144,6 +144,7 @@
 #' cat("Standard ChiMerge bins:", result$metadata$n_bins, "\n")
 #' cat("Chi2 algorithm bins:", result_chi2$metadata$n_bins, "\n")
 #'
+#' @template engine-na-level
 #' @export
 ob_categorical_cm <- function(feature, target, min_bins = 3, max_bins = 5,
                               bin_cutoff = 0.05, max_n_prebins = 20,
@@ -157,6 +158,8 @@ ob_categorical_cm <- function(feature, target, min_bins = 3, max_bins = 5,
     feature <- as.character(feature)
   }
 
+  # Report missing feature values; this engine treats them as a level "NA".
+  .ob_engine_na_warning(feature, "ob_categorical_cm", "level")
   # Handle NA values in feature
   feature[is.na(feature)] <- "NA"
 

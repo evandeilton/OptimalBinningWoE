@@ -6,9 +6,9 @@
 #' in the feature space while optimizing the Weight of Evidence (WoE) monotonicity
 #' and Information Value (IV) for binary classification tasks.
 #'
-#' @param feature Numeric vector of feature values to be binned. Missing values (NA)
-#'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit
-#'   silently, so the bin counts sum to the number of non-missing rows. Infinite
+#' @param feature Numeric vector of feature values to be binned.
+#'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit, so the
+#'   bin counts sum to the number of non-missing rows (see "Missing values"). Infinite
 #'   values are legitimate extremes: they never become cutpoints and are counted
 #'   in the first (\code{-Inf}) or last (\code{+Inf}) bin.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
@@ -234,6 +234,7 @@
 #' \code{\link{ob_numerical_mdlp}} for Minimum Description Length Principle binning,
 #' \code{\link{ob_numerical_mob}} for monotonic binning with similar constraints.
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_ldb <- function(feature,
                              target,
@@ -296,6 +297,8 @@ ob_numerical_ldb <- function(feature,
     stop("max_iterations must be at least 1.")
   }
 
+  # Report missing feature values; this engine drops them.
+  .ob_engine_na_warning(feature, "ob_numerical_ldb", "drop")
   # Call C++ implementation
   # NOTE: C++ signature is (target, feature, ...), matching the .Call order below
   result <- .Call(

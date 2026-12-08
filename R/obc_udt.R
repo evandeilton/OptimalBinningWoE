@@ -142,6 +142,7 @@
 #' feature_with_na[sample(length(feature_with_na), 150)] <- NA
 #' result_na <- ob_categorical_udt(feature_with_na, target)
 #'
+#' @template engine-na-level
 #' @export
 ob_categorical_udt <- function(feature,
                                target,
@@ -157,6 +158,8 @@ ob_categorical_udt <- function(feature,
     feature <- as.character(feature)
   }
 
+  # Report missing feature values; this engine treats them as a level "NA".
+  .ob_engine_na_warning(feature, "ob_categorical_udt", "level")
   # Convert NA values to special string to ensure they are handled as a category
   feature[is.na(feature)] <- "NA"
 

@@ -104,7 +104,7 @@ test_that("ob_numerical_mob merges a rare bin with the neighbor that loses less 
   y <- rbinom(3000, 1, plogis(x))
   x[runif(3000) < .3] <- NA
   idx <- sample.int(3000, 2100)
-  r <- ob_numerical_mob(x[idx], y[idx], min_bins = 2, max_bins = 3)
+  r <- quiet_engine_na(ob_numerical_mob(x[idx], y[idx], min_bins = 2, max_bins = 3))
   expect_equal(length(r$count), 3L)
   # The direction uses the empirical-Bayes IV: bins 432 / 576 / 447
   # (ref IV 0.679).

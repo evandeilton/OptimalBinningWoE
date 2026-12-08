@@ -82,6 +82,15 @@ This method is particularly recommended when working with smaller datasets or
 highly imbalanced target classes, where the assumptions of the Chi-Square test
 might be violated.
 }
+\section{Missing values}{
+
+Rows whose \code{feature} is \code{NA} or \code{NaN} are dropped before
+binning, so the bins and counts cover the other rows only, and a warning of
+class \code{"obwoe_engine_na"} gives their number. \code{\link{obwoe}}
+calls the engine on the non-missing rows and gives missing values a bin of
+their own.
+}
+
 \examples{
 # Example: Binning a small dataset where Fisher's Exact Test excels
 set.seed(123)

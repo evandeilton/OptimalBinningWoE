@@ -167,6 +167,7 @@
 #' feature_with_na <- feature
 #' feature_with_na[sample(length(feature_with_na), 200)] <- NA
 #' result_na <- ob_categorical_sketch(feature_with_na, target)
+#' @template engine-na-level
 #' @export
 ob_categorical_sketch <- function(feature,
                                   target,
@@ -184,6 +185,8 @@ ob_categorical_sketch <- function(feature,
     feature <- as.character(feature)
   }
 
+  # Report missing feature values; this engine treats them as a level "NA".
+  .ob_engine_na_warning(feature, "ob_categorical_sketch", "level")
   # Missing values become the category "NA", as in every categorical wrapper.
   feature[is.na(feature)] <- "NA"
 

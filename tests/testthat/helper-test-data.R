@@ -142,3 +142,16 @@ suppress_failures <- function(expr) {
     invokeRestart("muffleWarning")
   })
 }
+
+#' Evaluate an expression without the engine missing-value warning
+#'
+#' For tests that pass missing feature values to an exported engine on
+#' purpose; only the warning of class `obwoe_engine_na` is muffled.
+#'
+#' @param expr Expression to evaluate.
+#' @return The value of `expr`.
+quiet_engine_na <- function(expr) {
+  withCallingHandlers(expr, obwoe_engine_na = function(w) {
+    invokeRestart("muffleWarning")
+  })
+}

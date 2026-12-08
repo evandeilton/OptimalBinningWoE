@@ -19,8 +19,8 @@ ob_numerical_lpdb(
 }
 \arguments{
 \item{feature}{A numeric vector representing the continuous predictor variable.
-Missing values (\code{NA}/\code{NaN}) are excluded from the fit
-silently, so the bin counts sum to the number of non-missing rows. Infinite
+Missing values (\code{NA}/\code{NaN}) are excluded from the fit, so the
+bin counts sum to the number of non-missing rows (see "Missing values"). Infinite
 values are legitimate extremes: they never become cutpoints and are counted
 in the first (\code{-Inf}) or last (\code{+Inf}) bin.}
 
@@ -110,6 +110,15 @@ The \strong{Local Polynomial Density Binning (LPDB)} algorithm is a two-stage pr
 This method is particularly powerful for complex, multi-modal distributions where
 standard quantile or equal-width binning might obscure important structural breaks.
 }
+\section{Missing values}{
+
+Rows whose \code{feature} is \code{NA} or \code{NaN} are dropped before
+binning, so the bins and counts cover the other rows only, and a warning of
+class \code{"obwoe_engine_na"} gives their number. \code{\link{obwoe}}
+calls the engine on the non-missing rows and gives missing values a bin of
+their own.
+}
+
 \examples{
 # Example: Binning a tri-modal distribution
 set.seed(123)

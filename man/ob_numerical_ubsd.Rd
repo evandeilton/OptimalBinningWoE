@@ -18,7 +18,7 @@ ob_numerical_ubsd(
 }
 \arguments{
 \item{feature}{Numeric vector of feature values. Missing values (NA/NaN) are
-dropped silently: those rows are counted in no bin and the counts add up to the
+dropped (see "Missing values"): those rows are counted in no bin and the counts add up to the
 number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
 in the first and last bin and never become cutpoints. A feature whose values are all
 missing is an error. Mean, standard
@@ -180,6 +180,15 @@ If \eqn{k > \text{max\_bins}}, bins are merged to minimize IV loss:
 
 Identical to MOB/MRBLP: \eqn{O(N + k^2 \times \text{max\_iterations})}
 }
+\section{Missing values}{
+
+Rows whose \code{feature} is \code{NA} or \code{NaN} are dropped before
+binning, so the bins and counts cover the other rows only, and a warning of
+class \code{"obwoe_engine_na"} gives their number. \code{\link{obwoe}}
+calls the engine on the non-missing rows and gives missing values a bin of
+their own.
+}
+
 \examples{
 \donttest{
 # Simulate normally distributed credit scores

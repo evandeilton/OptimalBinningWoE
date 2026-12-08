@@ -144,12 +144,12 @@ test_that("unified NA / Inf contract for all six engines", {
   x[sample(which(!is.na(x)), 5)] <- -Inf
   for (a in c("bb", "cm", "dmiv", "dp", "ewb", "fetb")) {
     r <- NULL
-    expect_no_warning(r <- ob_num(a)(x, y))
+    expect_no_warning(r <- quiet_engine_na(ob_num(a)(x, y)))
     expect_equal(sum(r$count), sum(!is.na(x)), info = a)
     expect_valid_binning(r, x, y, max_bins = 5, info = a)
     y2 <- y
     y2[10] <- NA
-    expect_error(ob_num(a)(x, y2), info = a)
+    expect_error(quiet_engine_na(ob_num(a)(x, y2)), info = a)
   }
   # fewer than two distinct finite values: a valid result, never a crash
   xc <- rep(c(-Inf, 3, Inf), 20)
@@ -211,14 +211,14 @@ test_that("fetb excludes missing feature values and rejects NA targets", {
   x <- rnorm(200)
   y <- rbinom(200, 1, plogis(x))
   x[c(5, 50, 150)] <- NA
-  r <- ob_numerical_fetb(x, y)
+  expect_warning(r <- ob_numerical_fetb(x, y), class = "obwoe_engine_na")
   expect_equal(sum(r$count), 197)
   expect_valid_binning(r, x, y, max_bins = 5)
 
   y2 <- y
   y2[7] <- NA
   expect_error(ob_numerical_fetb(rnorm(200), y2), "binary")
-  expect_error(ob_numerical_fetb(c(NA_real_, NA_real_), c(0, 1)), "non-missing")
+  expect_error(quiet_engine_na(ob_numerical_fetb(c(NA_real_, NA_real_), c(0, 1))), "non-missing")
 })
 
 test_that("fetb handles infinite values and validates its parameters", {
@@ -345,7 +345,7 @@ test_that("cm Chi2 variant and parameter checks", {
   expect_identical(r$algorithm, "Chi2")
   expect_valid_binning(r, x, y, max_bins = 5)
   expect_warning(ob_numerical_cm(x, y, max_n_prebins = 2), "max_n_prebins")
-  expect_error(ob_numerical_cm(rep(NA_real_, 4), c(0, 1, 0, 1)), "non-missing")
+  expect_error(quiet_engine_na(ob_numerical_cm(rep(NA_real_, 4), c(0, 1, 0, 1))), "non-missing")
   r2 <- ob_numerical_cm(sample(c(1, 2), 100, TRUE), rep(0:1, 50))
   expect_lte(length(r2$bin), 2)
 })
@@ -406,16 +406,16 @@ test_that("bb and dmiv exclude NA, report errors, and accept all divergences", {
   y <- rbinom(300, 1, plogis(x))
   x[1:5] <- NA
   for (a in c("bb", "dmiv")) {
-    r <- ob_num(a)(x, y)
+    r <- quiet_engine_na(ob_num(a)(x, y))
     expect_equal(sum(r$count), 295)
   }
   for (dm in c("he", "kl", "tr", "klj", "sc", "js", "l1", "l2", "ln")) {
-    r <- ob_numerical_dmiv(x, y, divergence_method = dm, bin_method = "woe")
+    r <- quiet_engine_na(ob_numerical_dmiv(x, y, divergence_method = dm, bin_method = "woe"))
     expect_valid_binning(r, x, y, max_bins = 5, info = dm)
     expect_equal(r$total_divergence, sum(r$divergence))
   }
-  expect_error(ob_numerical_bb(rep(NA_real_, 4), c(0, 1, 0, 1)), "non-NA")
-  expect_error(ob_numerical_dmiv(rep(NA_real_, 4), c(0, 1, 0, 1)), "non-NA")
+  expect_error(quiet_engine_na(ob_numerical_bb(rep(NA_real_, 4), c(0, 1, 0, 1))), "non-NA")
+  expect_error(quiet_engine_na(ob_numerical_dmiv(rep(NA_real_, 4), c(0, 1, 0, 1))), "non-NA")
   expect_error(ob_numerical_bb(rnorm(10), rep(0:1, 5), max_n_prebins = 2), "max_n_prebins")
   expect_error(ob_numerical_dmiv(rnorm(10), rep(0:1, 5), min_bins = 1), "min_bins")
 })
@@ -453,7 +453,7 @@ test_that("dp splits two values without a non-finite cutpoint", {
   y <- rep(0:1, 21)
   r <- ob_numerical_dp(x, y, min_bins = 2)
   expect_valid_binning(r, x, y, max_bins = 5)
-  expect_error(ob_numerical_dp(rep(NA_real_, 4), c(0, 1, 0, 1)), "non-missing")
+  expect_error(quiet_engine_na(ob_numerical_dp(rep(NA_real_, 4), c(0, 1, 0, 1))), "non-missing")
 })
 
 # ---------------------------------------------------------------------------
@@ -495,7 +495,7 @@ test_that("ewb WoE uses the class totals of the binned rows", {
   y <- rbinom(300, 1, plogis(x))
   x[y == 1][1:20] <- NA
   r <- NULL
-  expect_no_warning(r <- ob_numerical_ewb(x, y))
+  expect_no_warning(r <- quiet_engine_na(ob_numerical_ewb(x, y)))
   nb <- length(r$bin)
   tp <- sum(y[!is.na(x)] == 1)
   tn <- sum(y[!is.na(x)] == 0)

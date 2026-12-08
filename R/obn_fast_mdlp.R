@@ -8,7 +8,8 @@
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
 #'   Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
-#'   fit silently, so the bin counts sum to the number of non-missing rows;
+#'   fit, so the bin counts sum to the number of non-missing rows (see
+#'   "Missing values");
 #'   \code{-Inf} and \code{+Inf} are kept as extreme values of the first and
 #'   last bin and never become a cutpoint.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
@@ -146,6 +147,7 @@
 #'
 #' print(result_no_mono$woe) # May show non-monotonic patterns
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_fast_mdlp <- function(feature, target,
                                    min_bins = 2L, max_bins = 5L,
@@ -176,6 +178,8 @@ ob_numerical_fast_mdlp <- function(feature, target,
     stop("max_bins must be >= min_bins.")
   }
 
+  # Report missing feature values; this engine drops them.
+  .ob_engine_na_warning(feature, "ob_numerical_fast_mdlp", "drop")
   # .Call Interface
   # Matches C++ signature:
   # (target, feature, min_bins, max_bins, bin_cutoff, max_n_prebins,

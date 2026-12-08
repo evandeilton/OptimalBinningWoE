@@ -76,6 +76,7 @@
 #' print(result$bin)
 #' print(result$woe)
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_fetb <- function(feature, target, min_bins = 3, max_bins = 5,
                               max_n_prebins = 20, convergence_threshold = 1e-6,
@@ -95,6 +96,8 @@ ob_numerical_fetb <- function(feature, target, min_bins = 3, max_bins = 5,
     stop("Length of 'feature' and 'target' must match.")
   }
 
+  # Report missing feature values; this engine drops them.
+  .ob_engine_na_warning(feature, "ob_numerical_fetb", "drop")
   # .Call Interface
   .Call("_OptimalBinningWoE_optimal_binning_numerical_fetb",
     target,

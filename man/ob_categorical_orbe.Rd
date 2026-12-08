@@ -229,6 +229,14 @@ further when the loss in score is within the tolerance.
 with posterior variance \eqn{\psi'(A_i) + \psi'(B_i)}. The credible
 intervals are conditional on the selected bins.
 }
+\section{Missing values}{
+
+Missing values of \code{feature} become a level labeled \code{"NA"}, which
+the engine can group with other levels, and a warning of class
+\code{"obwoe_engine_na"} gives their number. \code{\link{obwoe}} calls the
+engine on the non-missing rows and gives missing values a bin of their own.
+}
+
 \examples{
 set.seed(123)
 levels <- c(paste0("region_", 1:8), "rare_a", "rare_b")

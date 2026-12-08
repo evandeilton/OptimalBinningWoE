@@ -64,12 +64,12 @@ test_that("catC algorithms satisfy the binning invariants on varied inputs", {
   )
   for (d in cases) {
     for (nm in names(algos_catC)) {
-      r <- expect_no_warning(algos_catC[[nm]](d$f, d$y))
+      r <- expect_no_warning(quiet_engine_na(algos_catC[[nm]](d$f, d$y)))
       catsk_check_fit(r, d$f, d$y, max_bins = 5)
-      r2 <- expect_no_warning(algos_catC[[nm]](d$f, d$y,
+      r2 <- expect_no_warning(quiet_engine_na(algos_catC[[nm]](d$f, d$y,
         min_bins = 2, max_bins = 4,
         bin_cutoff = 0.02, max_n_prebins = 10
-      ))
+      )))
       catsk_check_fit(r2, d$f, d$y, max_bins = 4)
     }
   }

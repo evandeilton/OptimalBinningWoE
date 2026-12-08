@@ -111,7 +111,7 @@ test_that("NA in the feature becomes the 'NA' category", {
   for (a in catb_binary_algos) {
     fn <- get(paste0("ob_categorical_", a))
     set.seed(1)
-    r <- fn(f, y, max_bins = 5)
+    expect_warning(r <- fn(f, y, max_bins = 5), class = "obwoe_engine_na")
     expect_true("NA" %in% unlist(strsplit(r$bin, "%;%", fixed = TRUE)))
     expect_equal(sum(r$count), 500)
   }

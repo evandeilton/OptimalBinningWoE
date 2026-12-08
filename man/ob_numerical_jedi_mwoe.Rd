@@ -18,7 +18,8 @@ ob_numerical_jedi_mwoe(
 \arguments{
 \item{feature}{A numeric vector representing the continuous predictor variable.
 Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
-fit silently, so the bin counts sum to the number of non-missing rows;
+fit, so the bin counts sum to the number of non-missing rows (see
+"Missing values");
 \code{-Inf} and \code{+Inf} are kept as extreme values of the first and
 last bin and never become a cutpoint.}
 
@@ -97,6 +98,15 @@ This method is ideal for use cases like:
   \item ordinal survey responses.
 }
 }
+\section{Missing values}{
+
+Rows whose \code{feature} is \code{NA} or \code{NaN} are dropped before
+binning, so the bins and counts cover the other rows only, and a warning of
+class \code{"obwoe_engine_na"} gives their number. \code{\link{obwoe}}
+calls the engine on the non-missing rows and gives missing values a bin of
+their own.
+}
+
 \examples{
 # Example: Multiclass target (0, 1, 2)
 set.seed(123)

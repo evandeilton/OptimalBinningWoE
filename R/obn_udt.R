@@ -126,6 +126,7 @@
 #' \code{\link{ob_numerical_mdlp}} for a pure MDL-based approach,
 #' \code{\link{ob_numerical_sketch}} for fast approximation on large data.
 #'
+#' @template engine-na-bin
 #' @export
 ob_numerical_udt <- function(feature,
                              target,
@@ -182,6 +183,8 @@ ob_numerical_udt <- function(feature,
     stop(paste("monotonicity_direction must be one of:", paste(valid_directions, collapse = ", ")))
   }
 
+  # Report missing feature values; this engine bins them apart.
+  .ob_engine_na_warning(feature, "ob_numerical_udt", "bin")
   result <- .Call(
     "_OptimalBinningWoE_optimal_binning_numerical_udt",
     target,

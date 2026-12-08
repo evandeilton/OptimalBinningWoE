@@ -687,12 +687,12 @@ test_that("the missing-value token is 'NA' for every categorical wrapper", {
   feature[1:20] <- NA
   target <- rbinom(n, 1, 0.3)
 
-  res_sketch <- ob_categorical_sketch(feature = feature, target = target)
+  res_sketch <- quiet_engine_na(ob_categorical_sketch(feature = feature, target = target))
   expect_true(any(grepl("(^|%;%)NA($|%;%)", res_sketch$bin)))
   expect_false(any(grepl("N/A", res_sketch$bin, fixed = TRUE)))
 
   target2 <- as.integer(rbinom(n, 1, 0.3))
-  res_jedi_mwoe <- ob_categorical_jedi_mwoe(feature = feature, target = target2)
+  res_jedi_mwoe <- quiet_engine_na(ob_categorical_jedi_mwoe(feature = feature, target = target2))
   expect_true(any(grepl("(^|%;%)NA($|%;%)", res_jedi_mwoe$bin)))
   expect_false(any(grepl("N/A", res_jedi_mwoe$bin, fixed = TRUE)))
 })

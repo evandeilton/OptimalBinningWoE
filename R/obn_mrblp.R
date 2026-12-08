@@ -13,7 +13,7 @@
 #' implied by "Likelihood Ratio" in the name.
 #'
 #' @param feature Numeric vector of feature values to be binned. Missing values (NA/NaN) are
-#'   dropped silently: those rows are counted in no bin and the counts add up to the
+#'   dropped (see "Missing values"): those rows are counted in no bin and the counts add up to the
 #'   number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
 #'   in the first and last bin and never become cutpoints. A feature whose values are all
 #'   missing is an error.
@@ -251,6 +251,7 @@
 #' \code{\link{ob_numerical_mblp}} for correlation-based direction detection,
 #' \code{\link{ob_numerical_mdlp}} for information-theoretic binning.
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_mrblp <- function(feature,
                                target,
@@ -314,6 +315,8 @@ ob_numerical_mrblp <- function(feature,
     stop("laplace_smoothing must be non-negative.")
   }
 
+  # Report missing feature values; this engine drops them.
+  .ob_engine_na_warning(feature, "ob_numerical_mrblp", "drop")
   result <- .Call(
     "_OptimalBinningWoE_optimal_binning_numerical_mrblp",
     target,

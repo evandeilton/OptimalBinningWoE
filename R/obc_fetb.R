@@ -279,6 +279,7 @@
 #' }
 #' }
 #'
+#' @template engine-na-level
 #' @export
 ob_categorical_fetb <- function(feature, target,
                                 min_bins = 3,
@@ -292,6 +293,8 @@ ob_categorical_fetb <- function(feature, target,
   if (!is.character(feature)) {
     feature <- as.character(feature)
   }
+  # Report missing feature values; this engine treats them as a level "NA".
+  .ob_engine_na_warning(feature, "ob_categorical_fetb", "level")
   feature[is.na(feature)] <- "NA"
   target <- .ob_integer_target(target)
 

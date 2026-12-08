@@ -123,6 +123,7 @@
 #' res_outlier <- ob_numerical_ewb(feature_outlier, target_outlier, max_bins = 5)
 #' print(res_outlier$bin)
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_ewb <- function(feature, target, min_bins = 3, max_bins = 5,
                              bin_cutoff = 0.05, max_n_prebins = 20,
@@ -143,6 +144,8 @@ ob_numerical_ewb <- function(feature, target, min_bins = 3, max_bins = 5,
     stop("Length of 'feature' and 'target' must match.")
   }
 
+  # Report missing feature values; this engine drops them.
+  .ob_engine_na_warning(feature, "ob_numerical_ewb", "drop")
   # .Call Interface
   # Matches C++ signature:
   # (target, feature, min_bins, max_bins, bin_cutoff, max_n_prebins,

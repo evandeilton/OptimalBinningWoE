@@ -118,6 +118,15 @@ if that leaves fewer than \code{min_bins} bins, the most populous bin holding at
 two distinct values is split at the midpoint of its values until \code{min_bins} is
 reached, so a single outlier cannot collapse the binning to 2 bins.
 }
+\section{Missing values}{
+
+Rows whose \code{feature} is \code{NA} or \code{NaN} are dropped before
+binning, so the bins and counts cover the other rows only, and a warning of
+class \code{"obwoe_engine_na"} gives their number. \code{\link{obwoe}}
+calls the engine on the non-missing rows and gives missing values a bin of
+their own.
+}
+
 \examples{
 # Example 1: Uniform distribution (Ideal for Equal-Width)
 set.seed(123)

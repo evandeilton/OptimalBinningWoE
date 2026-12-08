@@ -54,6 +54,12 @@ levels.
     (class `obwoe_event_message`; `suppressMessages()` silences it).
 *   `obwoe_apply()` warns, naming the features and row counts, when missing
     values of a feature without a missing-value bin are scored at `na_woe`.
+*   The exported `ob_numerical_*()` and `ob_categorical_*()` engines warn
+    (class `obwoe_engine_na`) when `feature` has missing values, with their
+    count and what the engine does with them: dropped, a bin of their own
+    (`ob_numerical_udt()`), or a level `"NA"` that can be grouped with other
+    levels. Their output is unchanged; `obwoe()` gives missing values a
+    dedicated bin and never raises this warning.
 *   The default value set of `obwoe_algorithm()` leaves out `"oslp"`.
 *   `.valid_algorithms()`, `.numerical_only_algorithms()`,
     `.categorical_only_algorithms()` and `.universal_algorithms()` are no

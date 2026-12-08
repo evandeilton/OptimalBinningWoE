@@ -115,6 +115,7 @@
 #'
 #' cat("Total IV:", result$total_iv, "\n")
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_bb <- function(feature, target, min_bins = 3, max_bins = 5,
                             bin_cutoff = 0.05, max_n_prebins = 20,
@@ -137,6 +138,8 @@ ob_numerical_bb <- function(feature, target, min_bins = 3, max_bins = 5,
     stop("Length of 'feature' and 'target' must match.")
   }
 
+  # Report missing feature values; this engine drops them.
+  .ob_engine_na_warning(feature, "ob_numerical_bb", "drop")
   # .Call Interface
   # Note: The C++ function signature is (target, feature, ...).
   # We must respect this order in the .Call arguments.

@@ -91,7 +91,7 @@ test_that("empty-string and NA categories are kept and counted", {
   x <- sample(c("", "a", "b", "c", "d", "e", "f", NA), 3000, TRUE)
   y <- rbinom(3000, 1, 0.3)
   for (a in c("cm", "dmiv", "dp", "fetb")) {
-    expect_silent(res <- catbin_fn(a)(x, y))
+    expect_silent(res <- quiet_engine_na(catbin_fn(a)(x, y)))
     catbin_check(res, x, y, max_bins = 5, min_bins = 3)
   }
 })

@@ -291,6 +291,7 @@
 #' fit2$monotonic_trend
 #' round(fit2$woe, 3)
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_orbe <- function(feature, target, min_bins = 2, max_bins = 10,
                               bin_cutoff = 0.05, max_n_prebins = 200,
@@ -316,6 +317,8 @@ ob_numerical_orbe <- function(feature, target, min_bins = 2, max_bins = 10,
     stop("Length of 'feature' and 'target' must match.")
   }
 
+  # Report missing feature values; this engine drops them.
+  .ob_engine_na_warning(feature, "ob_numerical_orbe", "drop")
   .Call("_OptimalBinningWoE_optimal_binning_numerical_orbe",
     target,
     feature,

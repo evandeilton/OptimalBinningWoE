@@ -26,14 +26,17 @@ numd_fns <- list(
   ubsd = ob_numerical_ubsd
 )
 
-# Run and collect warnings, so a test can assert exactly which ones occur.
+# Run and collect warnings and their classes, so a test can assert exactly
+# which ones occur.
 numd_run <- function(fn, ...) {
   ws <- character(0)
+  cls <- character(0)
   res <- withCallingHandlers(allow_monotonic_warning(fn(...)), warning = function(w) {
     ws <<- c(ws, conditionMessage(w))
+    cls <<- c(cls, class(w)[1L])
     invokeRestart("muffleWarning")
   })
-  list(res = res, warnings = ws)
+  list(res = res, warnings = ws, classes = cls)
 }
 
 # Names of the violated invariants (character(0) when the binning is valid).
@@ -205,14 +208,15 @@ test_that("mob: missing values are excluded from the totals, not only from bins"
   xna <- x
   xna[sample(3000, 300)] <- NA
   out_na <- numd_run(ob_numerical_mob, xna, y)
-  expect_length(out_na$warnings, 0)
+  # Only the missing-value warning of the engine.
+  expect_identical(out_na$classes, "obwoe_engine_na")
   r_na <- out_na$res
   r_clean <- numd_run(ob_numerical_mob, xna[!is.na(xna)], y[!is.na(xna)])$res
   for (f in c("bin", "woe", "iv", "count", "count_pos", "cutpoints", "total_iv")) {
     expect_equal(r_na[[f]], r_clean[[f]], info = f)
   }
   numd_expect_valid(r_na, xna, y, 5)
-  expect_error(ob_numerical_mob(rep(NA_real_, 10), rep(0:1, 5)), "All feature values are missing")
+  expect_error(quiet_engine_na(ob_numerical_mob(rep(NA_real_, 10), rep(0:1, 5))), "All feature values are missing")
 })
 
 test_that("mob: infinite values never produce a non-finite cutpoint", {
@@ -665,7 +669,7 @@ test_that("NA/NaN rows are dropped silently and +/-Inf go to the end bins", {
   keep <- !is.na(xs)
   for (a in names(numd_fns)) {
     out <- numd_run(numd_fns[[a]], xs, y)
-    expect_length(out$warnings, 0)
+    expect_identical(out$classes, "obwoe_engine_na", info = a)
     r <- out$res
     numd_expect_valid(r, xs, y, 5, a)
     expect_equal(sum(r$count), sum(keep), info = a)
@@ -689,12 +693,14 @@ test_that("degenerate non-missing parts give a single valid bin", {
     x <- cases[[nm]]
     for (a in names(numd_fns)) {
       out <- numd_run(numd_fns[[a]], x, y)
-      expect_length(out$warnings, 0)
+      expect_identical(out$classes, if (anyNA(x)) "obwoe_engine_na" else character(0),
+        info = paste(a, nm)
+      )
       numd_expect_valid(out$res, x, y, 5, paste(a, nm))
     }
   }
   for (a in names(numd_fns)) {
-    expect_error(numd_fns[[a]](rep(NA_real_, 20), y), "All feature values are missing", info = a)
+    expect_error(quiet_engine_na(numd_fns[[a]](rep(NA_real_, 20), y)), "All feature values are missing", info = a)
   }
 })
 
@@ -705,7 +711,7 @@ test_that("a class present only among missing-feature rows gives zero WoE", {
     args <- list(x, y)
     if (a != "sketch") args$laplace_smoothing <- 0
     out <- do.call(numd_run, c(list(numd_fns[[a]]), args))
-    expect_length(out$warnings, 0)
+    expect_identical(out$classes, "obwoe_engine_na", info = a)
     expect_true(all(out$res$woe == 0) && all(out$res$iv == 0), info = a)
     expect_equal(sum(out$res$count), 30L, info = a)
   }
@@ -722,7 +728,7 @@ test_that("obwoe() and the ob_numerical_* wrappers agree on NA/Inf features", {
   for (a in names(numd_fns)) {
     out <- numd_run(obwoe, df, target = "target", feature = "f", algorithm = a)
     expect_length(out$warnings, 0)
-    d <- numd_fns[[a]](x, y, min_bins = 2, max_bins = 7)
+    d <- quiet_engine_na(numd_fns[[a]](x, y, min_bins = 2, max_bins = 7))
     expect_identical(out$res$results$f$cutpoints, d$cutpoints, info = a)
     # The 30 missing rows form the last bin.
     r <- out$res$results$f

@@ -238,6 +238,7 @@
 #' )
 #' length(fit_p$bin)
 #'
+#' @template engine-na-level
 #' @export
 ob_categorical_orbe <- function(feature, target, min_bins = 2, max_bins = 10,
                                 bin_cutoff = 0.05, max_n_prebins = 200,
@@ -259,6 +260,8 @@ ob_categorical_orbe <- function(feature, target, min_bins = 2, max_bins = 10,
     stop("'partition_prior' must be \"bins\" or \"uniform\".")
   }
 
+  # Report missing feature values; this engine treats them as a level "NA".
+  .ob_engine_na_warning(feature, "ob_categorical_orbe", "level")
   .Call("_OptimalBinningWoE_optimal_binning_categorical_orbe",
     target,
     feature,

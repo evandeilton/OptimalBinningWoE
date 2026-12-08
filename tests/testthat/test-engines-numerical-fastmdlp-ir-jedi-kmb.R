@@ -194,7 +194,7 @@ test_that("fast_mdlp excludes missing values", {
   x[1:25] <- NA
   x[26] <- NaN
   res <- NULL
-  expect_no_warning(res <- ob_numerical_fast_mdlp(x, y))
+  expect_no_warning(res <- quiet_engine_na(ob_numerical_fast_mdlp(x, y)))
   numbin_check_binning(res, x, max_bins = 5)
 })
 
@@ -209,7 +209,7 @@ test_that("jedi excludes missing feature values instead of failing", {
   x[sample(400, 30)] <- NA
   x[1] <- NaN
   res <- NULL
-  expect_no_warning(res <- ob_numerical_jedi(x, y))
+  expect_no_warning(res <- quiet_engine_na(ob_numerical_jedi(x, y)))
   numbin_check_binning(res, x, max_bins = 5)
   expect_equal(sum(res$count_pos), sum(y[!is.na(x)]))
 })
@@ -257,7 +257,7 @@ test_that("jedi_mwoe excludes missing values and validates class labels", {
   x <- rnorm(600)
   y3 <- as.integer(cut(x + rnorm(600, 0, 0.5), c(-Inf, -0.5, 0.5, Inf))) - 1L
   x[1:20] <- NA
-  res <- ob_numerical_jedi_mwoe(x, y3)
+  expect_warning(res <- ob_numerical_jedi_mwoe(x, y3), class = "obwoe_engine_na")
   numbin_check_binning(res, x, max_bins = 5)
   expect_equal(colSums(res$class_counts), as.numeric(tabulate(y3[!is.na(x)] + 1L, 3)))
   expect_error(ob_numerical_jedi_mwoe(rnorm(30), rep(c(0L, 2L), 15)), "n_classes")
@@ -287,7 +287,7 @@ test_that("NA feature rows are excluded silently by every algorithm", {
   x[3] <- NaN
   for (a in names(numbin_algos)) {
     res <- NULL
-    expect_no_warning(res <- allow_monotonic_warning(numbin_algos[[a]](x, y)))
+    expect_no_warning(res <- quiet_engine_na(allow_monotonic_warning(numbin_algos[[a]](x, y))))
     numbin_check_binning(res, x, max_bins = 5, info = a)
     expect_equal(sum(res$count), 1899L, info = a)
   }
@@ -324,7 +324,7 @@ test_that("a missing target is an error for every algorithm", {
   # also when the feature of that row is missing
   x[3] <- NA
   for (a in names(numbin_algos)) {
-    expect_error(numbin_algos[[a]](x, y), "missing|NA", info = a)
+    expect_error(quiet_engine_na(numbin_algos[[a]](x, y)), "missing|NA", info = a)
   }
 })
 
@@ -350,8 +350,8 @@ test_that("fewer than two finite distinct values give a valid small binning", {
     expect_equal(res$cutpoints, 5, info = a)
     expect_equal(res$count, c(11L, 9L), info = a)
   }
-  expect_error(ob_numerical_jedi(rep(NA_real_, 3), c(0L, 1L, 0L)), "non-missing")
-  expect_error(ob_numerical_fast_mdlp(c(NA_real_, NA), c(0L, 1L)), "non-missing")
+  expect_error(quiet_engine_na(ob_numerical_jedi(rep(NA_real_, 3), c(0L, 1L, 0L))), "non-missing")
+  expect_error(quiet_engine_na(ob_numerical_fast_mdlp(c(NA_real_, NA), c(0L, 1L))), "non-missing")
 })
 
 test_that("jedi and jedi_mwoe results do not depend on the sort path", {
@@ -522,7 +522,7 @@ test_that("numB algorithms validate their arguments with clear errors", {
   expect_error(ob_numerical_ir(x, y, convergence_threshold = 0), "convergence_threshold")
   expect_error(ob_numerical_ir(x, rep(1:2, 20)), "binary")
   expect_error(ob_numerical_ir(x, rep(1L, 40)), "both classes")
-  expect_error(ob_numerical_ir(rep(NA_real_, 40), y), "non-missing")
+  expect_error(quiet_engine_na(ob_numerical_ir(rep(NA_real_, 40), y)), "non-missing")
   expect_error(ob_numerical_jedi(x, y[-1]), "match")
   expect_error(ob_numerical_jedi(x, y, bin_cutoff = 0), "bin_cutoff")
   expect_error(ob_numerical_jedi(x, y, convergence_threshold = -1), "convergence_threshold")
@@ -535,10 +535,10 @@ test_that("numB algorithms validate their arguments with clear errors", {
   expect_error(ob_numerical_jedi_mwoe(x, y3, convergence_threshold = 0), "convergence_threshold")
   expect_error(ob_numerical_jedi_mwoe(x, y3, max_iterations = 0), "max_iterations")
   expect_error(ob_numerical_jedi_mwoe(x, c(-1L, y3[-1])), "n_classes")
-  expect_error(ob_numerical_jedi_mwoe(rep(NA_real_, 40), y3), "non-missing")
+  expect_error(quiet_engine_na(ob_numerical_jedi_mwoe(rep(NA_real_, 40), y3)), "non-missing")
   expect_error(ob_numerical_kmb(x, y[-1]), "match")
   expect_error(ob_numerical_kmb(numeric(0), integer(0)), "empty")
-  expect_error(ob_numerical_kmb(rep(NA_real_, 40), y), "non-missing")
+  expect_error(quiet_engine_na(ob_numerical_kmb(rep(NA_real_, 40), y)), "non-missing")
   expect_error(ob_numerical_kmb(x, rep(1L, 40)), "both")
   expect_error(ob_numerical_kmb(x, y, min_bins = 1), "min_bins")
   expect_error(ob_numerical_kmb(x, y, min_bins = 4, max_bins = 3), "max_bins")

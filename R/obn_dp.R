@@ -100,6 +100,7 @@
 #' print(result$bin)
 #' print(result$woe) # Should be strictly decreasing
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_dp <- function(feature, target, min_bins = 3, max_bins = 5,
                             bin_cutoff = 0.05, max_n_prebins = 20,
@@ -123,6 +124,8 @@ ob_numerical_dp <- function(feature, target, min_bins = 3, max_bins = 5,
   # Argument Match
   monotonic_trend <- match.arg(monotonic_trend)
 
+  # Report missing feature values; this engine drops them.
+  .ob_engine_na_warning(feature, "ob_numerical_dp", "drop")
   # .Call Interface
   # C++ expects: (target, feature, min, max, cutoff, prebins, thresh, iter, trend)
   .Call("_OptimalBinningWoE_optimal_binning_numerical_dp",

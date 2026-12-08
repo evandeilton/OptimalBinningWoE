@@ -136,6 +136,15 @@ Monotonicity merging stops at \code{min_bins}; the rare-bin pass does not
 check it again between merges, so a large \code{bin_cutoff} (for example 0.3)
 can leave fewer than \code{min_bins} bins.
 }
+\section{Missing values}{
+
+Rows whose \code{feature} is \code{NA} or \code{NaN} are dropped before
+binning, so the bins and counts cover the other rows only, and a warning of
+class \code{"obwoe_engine_na"} gives their number. \code{\link{obwoe}}
+calls the engine on the non-missing rows and gives missing values a bin of
+their own.
+}
+
 \examples{
 # Example 1: Standard ChiMerge
 set.seed(123)

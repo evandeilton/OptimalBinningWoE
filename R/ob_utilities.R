@@ -219,3 +219,24 @@ obwoe_gains_variable <- function(binned_df, target, group_var = "bin") {
   }
   as.integer(target)
 }
+
+
+# Warn when the feature passed to an exported engine has missing values
+# (class "obwoe_engine_na"); `action` states what the engine does with them.
+.ob_engine_na_warning <- function(feature, fn, action = c("drop", "bin", "level")) {
+  action <- match.arg(action)
+  n <- sum(is.na(feature))
+  if (n == 0L) {
+    return(invisible(NULL))
+  }
+  what <- switch(action,
+    drop = "drops them, so the bins and counts cover the other rows only",
+    bin = "places them in a bin of their own, labeled \"NA\"",
+    level = "treats them as a level labeled \"NA\", which it can group with other levels"
+  )
+  kind <- if (is.numeric(feature)) " (NA or NaN)" else ""
+  .ob_warn(sprintf(
+    "%s(): 'feature' has %d missing value(s)%s; this engine %s. Use obwoe() for a dedicated missing-value bin.",
+    fn, n, kind, what
+  ), "obwoe_engine_na", n_missing = n, action = action)
+}

@@ -8,8 +8,8 @@
 #' maximize predictive power.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
-#'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit
-#'   silently, so the bin counts sum to the number of non-missing rows. Infinite
+#'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit, so the
+#'   bin counts sum to the number of non-missing rows (see "Missing values"). Infinite
 #'   values are legitimate extremes: they never become cutpoints and are counted
 #'   in the first (\code{-Inf}) or last (\code{+Inf}) bin.
 #' @param target An integer vector of binary outcomes (0/1) corresponding to
@@ -99,6 +99,7 @@
 #' print(result$bin) # Should ideally find cuts near -1.5 and 1.5
 #' print(result$monotonicity)
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_lpdb <- function(feature, target, min_bins = 3, max_bins = 5,
                               bin_cutoff = 0.05, max_n_prebins = 20,
@@ -125,9 +126,8 @@ ob_numerical_lpdb <- function(feature, target, min_bins = 3, max_bins = 5,
     stop("Target contains missing values, which are not permitted.")
   }
 
-  # NA/NaN in the feature are excluded silently by the C++ engine (the
-  # package-wide numerical NA contract); no warning for valid input.
-
+  # NA/NaN in the feature are excluded by the C++ engine; report them.
+  .ob_engine_na_warning(feature, "ob_numerical_lpdb", "drop")
   # .Call Interface
   .Call("_OptimalBinningWoE_optimal_binning_numerical_lpdb",
     target,

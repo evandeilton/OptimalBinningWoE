@@ -17,9 +17,9 @@ ob_numerical_mblp(
 )
 }
 \arguments{
-\item{feature}{Numeric vector of feature values to be binned. Missing values (NA)
-Missing values (\code{NA}/\code{NaN}) are excluded from the fit
-silently, so the bin counts sum to the number of non-missing rows. Infinite
+\item{feature}{Numeric vector of feature values to be binned.
+Missing values (\code{NA}/\code{NaN}) are excluded from the fit, so the
+bin counts sum to the number of non-missing rows (see "Missing values"). Infinite
 values are legitimate extremes: they never become cutpoints and are counted
 in the first (\code{-Inf}) or last (\code{+Inf}) bin.}
 
@@ -225,6 +225,15 @@ For typical credit scoring datasets (\eqn{N \sim 10^5}, \eqn{k \sim 5}),
 runtime is dominated by sorting. Pathological cases (highly non-monotonic data)
 may require many iterations to enforce monotonicity.
 }
+\section{Missing values}{
+
+Rows whose \code{feature} is \code{NA} or \code{NaN} are dropped before
+binning, so the bins and counts cover the other rows only, and a warning of
+class \code{"obwoe_engine_na"} gives their number. \code{\link{obwoe}}
+calls the engine on the non-missing rows and gives missing values a bin of
+their own.
+}
+
 \examples{
 \donttest{
 # Simulate non-monotonic credit scoring data

@@ -129,6 +129,7 @@
 #' print(result$divergence)
 #' print(paste("Total Hellinger Distance:", round(result$total_divergence, 4)))
 #'
+#' @template engine-na-drop
 #' @export
 ob_numerical_dmiv <- function(feature, target, min_bins = 3, max_bins = 5,
                               bin_cutoff = 0.05, max_n_prebins = 20,
@@ -159,6 +160,8 @@ ob_numerical_dmiv <- function(feature, target, min_bins = 3, max_bins = 5,
   bin_method <- match.arg(bin_method)
   divergence_method <- match.arg(divergence_method)
 
+  # Report missing feature values; this engine drops them.
+  .ob_engine_na_warning(feature, "ob_numerical_dmiv", "drop")
   # .Call Interface
   # C++ signature:
   # (target, feature, min_bins, max_bins, bin_cutoff, max_n_prebins,

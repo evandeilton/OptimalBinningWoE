@@ -131,6 +131,7 @@
 #' feature_with_na[sample(length(feature_with_na), 50)] <- NA
 #' result_na <- ob_categorical_sblp(feature_with_na, target)
 #'
+#' @template engine-na-level
 #' @export
 ob_categorical_sblp <- function(feature,
                                 target,
@@ -147,6 +148,8 @@ ob_categorical_sblp <- function(feature,
     feature <- as.character(feature)
   }
 
+  # Report missing feature values; this engine treats them as a level "NA".
+  .ob_engine_na_warning(feature, "ob_categorical_sblp", "level")
   # Convert NA values to "NA" string to ensure they are handled as a category
   feature[is.na(feature)] <- "NA"
 
