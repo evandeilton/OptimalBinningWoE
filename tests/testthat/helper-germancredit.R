@@ -176,10 +176,13 @@ sql_read_number1 <- function(s) {
   z <- suppressWarnings(as.numeric(s))
   # Only a plain decimal is decoded here. Scientific notation, NULL and
   # non-numbers are left to as.numeric().
-  if (is.na(z) || !is.finite(z) || z == 0 ||
-    !grepl("^-?[0-9]+(\\.[0-9]+)?$", s)) {
+  if (is.na(z) || !grepl("^-?[0-9]+(\\.[0-9]+)?$", s) || !grepl("[1-9]", s)) {
     return(z)
   }
+  # A parser without extended precision may overflow to Inf or underflow to 0;
+  # the search below starts from the nearest finite nonzero double instead.
+  if (!is.finite(z)) z <- sign(z) * .Machine$double.xmax
+  if (z == 0) z <- (if (startsWith(s, "-")) -1 else 1) * 2^-1074
   neg <- startsWith(s, "-")
   if (neg) s <- substring(s, 2L)
   dot <- regexpr(".", s, fixed = TRUE)
@@ -362,20 +365,26 @@ sql_eval_case_str <- function(case_sql, values, col) {
 #' the nearest double for a literal carrying more than fifteen digits, so a
 #' bit-exact comparison would be testing R's own string-to-double conversion
 #' rather than the SQL the package generated. The probe below detects that and
-#' relaxes those comparisons to a few ULP; everywhere else -- Linux, Windows,
-#' macOS on x86_64 -- they stay exact.
+#' relaxes those comparisons to a relative 1e-12; everywhere else -- Linux,
+#' Windows, macOS on x86_64 -- they stay exact.
 #'
 #' @return `0` where R parses exactly, a small tolerance where it does not.
 sql_read_tolerance <- function() {
+  # Without a wider long double the parser is inexact by construction.
+  ld <- .Machine$sizeof.longdouble
+  if (!isTRUE(capabilities("long.double")) || is.null(ld) || ld <= 8L) {
+    return(1e-12)
+  }
   set.seed(20260825)
   probe <- c(
     rnorm(200), 0.43675438268898403, -0.16634225323308749,
     0.73219048278227306, -0.36497312083599037,
-    # Large exponents expose a parser without extended precision.
-    # Built from powers of two, so exact whatever the parser does.
+    # Built from powers of two, so exact whatever the parser does; their long
+    # plain decimals expose a parser without extended precision.
     (2^52 + c(12345, 987654321, 31415926)) * 2^c(440, 560, -1010)
   )
-  if (all(as.numeric(sprintf("%.17g", probe)) == probe)) 0 else 1e-14
+  lit <- OptimalBinningWoE:::.ob_sql_num(probe)
+  if (isTRUE(all(as.numeric(lit) == probe))) 0 else 1e-12
 }
 
 
