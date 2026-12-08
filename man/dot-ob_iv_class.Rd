@@ -10,8 +10,8 @@
 \item{iv}{Numeric vector of total Information Values.}
 
 \item{error}{Logical vector: did the binning of the feature fail? A
-missing IV is \code{"Error"} for a failed feature and \code{"Undefined"}
-otherwise (\code{woe_smoothing = 0} with a bin lacking events or
+missing or infinite IV is \code{"Error"} for a failed feature and
+\code{"Undefined"} otherwise (\code{woe_smoothing = 0} with a bin lacking events or
 non-events).}
 }
 \value{

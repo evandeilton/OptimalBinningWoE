@@ -11,8 +11,8 @@
 #'
 #' @param iv Numeric vector of total Information Values.
 #' @param error Logical vector: did the binning of the feature fail? A
-#'   missing IV is \code{"Error"} for a failed feature and \code{"Undefined"}
-#'   otherwise (\code{woe_smoothing = 0} with a bin lacking events or
+#'   missing or infinite IV is \code{"Error"} for a failed feature and
+#'   \code{"Undefined"} otherwise (\code{woe_smoothing = 0} with a bin lacking events or
 #'   non-events).
 #'
 #' @return A factor with levels \code{"Unpredictive"}, \code{"Weak"},
@@ -23,7 +23,8 @@
 .ob_iv_class <- function(iv, error = is.na(iv)) {
   error <- as.logical(error)
   out <- ifelse(!is.na(error) & error, "Error", "Undefined")
-  ok <- !is.na(iv)
+  # An infinite IV has no strength band, as for IV_UNDEFINED.
+  ok <- is.finite(iv)
   out[ok & iv < 0.02] <- "Unpredictive"
   out[ok & iv >= 0.02 & iv < 0.10] <- "Weak"
   out[ok & iv >= 0.10 & iv < 0.30] <- "Medium"
@@ -1345,7 +1346,7 @@ obwoe_select <- function(obj,
     TOO_FEW_BINS = sprintf("fewer than %d optimized bins", min_bins),
     TOO_MANY_BINS = sprintf("more than %g optimized bins", max_bins),
     SMALL_BIN = sprintf(
-      "smallest bin holds less than %.2f%% of the population",
+      "smallest bin holds less than %.2f%% of the rows that are neither missing nor special",
       100 * min_bin_pct
     ),
     DEGENERATE_BIN = "at least one bin has no events or no non-events",

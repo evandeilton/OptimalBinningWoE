@@ -119,6 +119,11 @@ test_that("Siddiqi strength bands are applied at the documented cut-offs", {
       "Strong", "Strong", "Suspicious", "Suspicious", "Error"
     )
   )
+  # An infinite IV has no band, matching the IV_UNDEFINED reason.
+  expect_equal(
+    as.character(OptimalBinningWoE:::.ob_iv_class(c(Inf, -Inf), c(FALSE, FALSE))),
+    c("Undefined", "Undefined")
+  )
 })
 
 
