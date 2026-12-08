@@ -805,8 +805,9 @@
 #'       (folds where the binning of the feature failed are left out); present
 #'       only when \code{iv_folds} is set \cr
 #'     \code{iv_class} \tab Siddiqi strength band; \code{"Undefined"} when
-#'       the IV is \code{NA} (\code{woe_smoothing = 0} with a bin lacking
-#'       events or non-events), \code{"Error"} when the binning failed \cr
+#'       the IV is \code{NA} or infinite (\code{woe_smoothing = 0} with a
+#'       bin lacking events or non-events), \code{"Error"} when the binning
+#'       failed \cr
 #'     \code{ks} \tab Kolmogorov-Smirnov statistic of the WoE score in
 #'       \eqn{[0, 1]} \cr
 #'     \code{gini}, \code{auc} \tab AUC of the WoE score and
@@ -1346,7 +1347,10 @@ obwoe_select <- function(obj,
     TOO_FEW_BINS = sprintf("fewer than %d optimized bins", min_bins),
     TOO_MANY_BINS = sprintf("more than %g optimized bins", max_bins),
     SMALL_BIN = sprintf(
-      "smallest bin holds less than %.2f%% of the rows that are neither missing nor special",
+      paste(
+        "smallest bin holds less than %.2f%% of the rows",
+        "that are neither missing nor special"
+      ),
       100 * min_bin_pct
     ),
     DEGENERATE_BIN = "at least one bin has no events or no non-events",
