@@ -170,6 +170,20 @@ sql_read_number <- function(lit) {
   val[match(lit, key)]
 }
 
+# A plain decimal rewritten as its 17 leading significant digits in
+# e-notation, truncated so it cannot round past the largest double.
+sql_sci_start <- function(s) {
+  neg <- startsWith(s, "-")
+  parts <- strsplit(sub("^-", "", s), ".", fixed = TRUE)[[1L]]
+  digits <- paste0(parts[1L], if (length(parts) > 1L) parts[2L] else "")
+  first <- regexpr("[1-9]", digits)
+  sig <- substr(digits, first, first + 16L)
+  # Power of ten of the first significant digit.
+  e10 <- nchar(parts[1L]) - first
+  x <- as.numeric(sprintf("%s.%s0e%d", substr(sig, 1L, 1L), substring(sig, 2L), e10))
+  if (neg) -x else x
+}
+
 sql_read_number1 <- function(s) {
   # The DuckDB suffix "e0" scales by one.
   s <- sub("e0$", "", trimws(s))
@@ -180,9 +194,12 @@ sql_read_number1 <- function(s) {
     return(z)
   }
   # A parser without extended precision may overflow to Inf or underflow to 0;
-  # the search below starts from the nearest finite nonzero double instead.
-  if (!is.finite(z)) z <- sign(z) * .Machine$double.xmax
-  if (z == 0) z <- (if (startsWith(s, "-")) -1 else 1) * 2^-1074
+  # the search then starts from the literal's 17 leading digits in e-notation.
+  if (!is.finite(z) || z == 0) {
+    z <- sql_sci_start(s)
+    if (!is.finite(z)) z <- sign(z) * .Machine$double.xmax
+    if (z == 0) return(z) # below half the smallest subnormal
+  }
   neg <- startsWith(s, "-")
   if (neg) s <- substring(s, 2L)
   dot <- regexpr(".", s, fixed = TRUE)
