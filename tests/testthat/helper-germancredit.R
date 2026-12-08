@@ -124,12 +124,13 @@ dec_add <- function(a, b) {
   paste(c(carry, rev(s)), collapse = "")
 }
 
-#' The exact decimal expansion of a positive double
+#' The exact decimal expansion of a nonnegative double
 #'
 #' A double is `m * 2^e`, so its expansion terminates after `-e` decimals and
 #' `sprintf()` prints it in full rather than rounding it.
 dec_exact <- function(x) {
-  nd <- pmin(1074L, pmax(0L, 53L - as.integer(floor(log2(x)))))
+  # Zero takes the width of the smallest subnormal, its nearest neighbor.
+  nd <- pmin(1074L, pmax(0L, 53L - as.integer(floor(log2(pmax(x, 2^-1074))))))
   vapply(seq_along(x), function(i) sprintf("%.*f", nd[i], x[i]),
     character(1L)
   )
@@ -140,7 +141,7 @@ dec_exact <- function(x) {
 #'
 #' `as.numeric()` accumulates the digits of a decimal string in `LDOUBLE`,
 #' which is no wider than a `double` where R is built without long double
-#' support (CRAN's noLD flavour) and on aarch64 macOS. A literal spelling out
+#' support (CRAN's noLD flavor) and on aarch64 macOS. A literal spelling out
 #' all 17 significant digits can then come back a few ULP from the double it
 #' names, and a probe sitting exactly on a cut point is pushed into the next
 #' bin -- a failure of R's string-to-double conversion, not of the SQL the
@@ -198,7 +199,8 @@ sql_read_number1 <- function(s) {
   if (!is.finite(z) || z == 0) {
     z <- sql_sci_start(s)
     if (!is.finite(z)) z <- sign(z) * .Machine$double.xmax
-    if (z == 0) return(z) # below half the smallest subnormal
+    # The search steps one subnormal at a time from here, and reaches 0 if due.
+    if (z == 0) z <- (if (startsWith(s, "-")) -1 else 1) * 2^-1074
   }
   neg <- startsWith(s, "-")
   if (neg) s <- substring(s, 2L)
