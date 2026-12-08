@@ -1,17 +1,19 @@
-#' Optimal Binning for Categorical Variables using SBLP
+#' Exact Dynamic Programming for Categorical Variables (named sblp)
 #'
-#' This function performs optimal binning for categorical variables using the
-#' Similarity-Based Logistic Partitioning (SBLP) algorithm. This approach
-#' combines logistic properties (sorting categories by event rate) with dynamic
-#' programming to find the optimal partition that maximizes Information Value (IV).
+#' This function performs binning for categorical variables by exact dynamic
+#' programming: categories (after rare categories are grouped) are sorted by
+#' event rate, and a dynamic program finds the contiguous partition of that
+#' order that maximizes the Information Value (IV) under the engine's own
+#' Laplace smoothing. Despite the name (Similarity-Based Logistic
+#' Partitioning), no logistic model is fitted.
 #'
 #' The SBLP algorithm follows these steps:
 #' \enumerate{
 #'   \item \strong{Preprocessing}: Handling of missing values and calculation of
 #'         initial statistics.
 #'   \item \strong{Rare Category Consolidation}: Categories with frequency below
-#'         \code{bin_cutoff} are merged with statistically similar categories based
-#'         on their target rates.
+#'         \code{bin_cutoff} are merged with categories of similar smoothed
+#'         event rate.
 #'   \item \strong{Sorting}: Unique categories (or merged groups) are sorted by
 #'         their exact empirical event rate (probability of target=1).
 #'   \item \strong{Dynamic Programming}: for every number of bins \eqn{K} in

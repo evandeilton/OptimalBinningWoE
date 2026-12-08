@@ -1,4 +1,4 @@
-#' @title Optimal Binning for Numerical Features Using Monotonic Binning via Linear Programming
+#' @title Greedy IV Merging with Monotonicity for Numerical Features (named mblp)
 #'
 #' @description
 #' Implements a greedy optimization algorithm for supervised discretization of

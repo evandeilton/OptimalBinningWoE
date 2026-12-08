@@ -300,7 +300,7 @@
 }
 
 
-#' @title Internal: Normalise Supported Inputs to a Binning Specification
+#' @title Internal: Normalize Supported Inputs to a Binning Specification
 #'
 #' @description
 #' Accepts an \code{"obwoe"} object, a prepped \code{"step_obwoe"} step, or a

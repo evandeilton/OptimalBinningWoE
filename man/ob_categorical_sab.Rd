@@ -2,7 +2,7 @@
 % Please edit documentation in R/obc_sab.R
 \name{ob_categorical_sab}
 \alias{ob_categorical_sab}
-\title{Optimal Binning for Categorical Variables (SAB interface, exact search)}
+\title{Exact Dynamic Programming for Categorical Variables (named sab)}
 \usage{
 ob_categorical_sab(
   feature,
@@ -81,10 +81,10 @@ A list containing the results of the optimal binning procedure:
 }
 }
 \description{
-This function performs optimal binning for categorical variables by
-maximizing the Information Value (IV). Despite the SAB (simulated annealing)
-name, the search is exact: a dynamic program over the categories ordered by
-their shrunk event rate.
+This function performs binning for categorical variables by exact dynamic
+programming over the categories ordered by their shrunk event rate,
+maximizing an empirical-Bayes Information Value (IV). Despite the name
+(simulated annealing), no annealing or random search is run.
 }
 \details{
 For a binary target and an IV that is a sum of convex per-bin terms, the

@@ -2,7 +2,7 @@
 % Please edit documentation in R/obc_dp.R
 \name{ob_categorical_dp}
 \alias{ob_categorical_dp}
-\title{Optimal Binning for Categorical Variables using Dynamic Programming}
+\title{Exact Dynamic Programming for Categorical Variables}
 \usage{
 ob_categorical_dp(
   feature,
@@ -85,15 +85,18 @@ A list containing the binning results with the following components:
   }
 }
 \description{
-Performs supervised discretization of categorical variables using a dynamic
-programming algorithm with optional monotonicity constraints. This method
-maximizes the total Information Value (IV) while ensuring optimal bin
-formation that respects user-defined constraints on bin count and frequency.
-The algorithm guarantees global optimality through dynamic programming.
+Performs supervised discretization of categorical variables by exact dynamic
+programming. Categories are pooled into pre-bins and sorted by event rate;
+for every number of bins in \code{[min_bins, max_bins]} a dynamic program
+finds the contiguous partition of that order with the largest smoothed
+Information Value (IV), and the best of these is returned. The search is
+exact over the pre-bins; the pooling of rare categories and the limit of
+\code{max_n_prebins} pre-bins are greedy steps.
 }
 \details{
-This implementation uses dynamic programming to find the globally optimal
-binning solution that maximizes total Information Value subject to constraints.
+This implementation uses dynamic programming to find the contiguous
+partition of the event-rate-ordered pre-bins that maximizes the total
+Information Value, for each number of bins.
 
 \strong{Algorithm Workflow:}
 \enumerate{
@@ -103,7 +106,8 @@ binning solution that maximizes total Information Value subject to constraints.
   \item Pre-binning limitation (if categories exceed \code{max_n_prebins})
   \item Category sorting by event rate (ties: ascending count, then name)
   \item Dynamic programming table initialization
-  \item Iterative DP optimization with optional monotonicity constraints
+  \item One exact DP for each number of bins in \code{[min_bins, max_bins]};
+    the largest total IV wins
   \item Backtracking to construct optimal bins
   \item Final metric computation
 }
@@ -122,15 +126,15 @@ monotone for every partition, so no transition needs to be excluded.
 
 \strong{Computational Complexity:}
 \itemize{
-  \item Time: \eqn{O(n^2 \cdot k)} where \eqn{n} = pre-bins and
-    \eqn{k} = max_bins (a single exact pass)
-  \item Space: \eqn{O(n \cdot k)} for DP tables
+  \item Time: \eqn{O(k \cdot n^3)} for each number of bins \eqn{k},
+    where \eqn{n} = pre-bins (at most \code{max_n_prebins})
+  \item Space: \eqn{O(k \cdot n^2)} for DP tables
 }
 
 \strong{Advantages over Heuristic Methods:}
 \itemize{
-  \item Guarantees global optimality (within constraint space)
-  \item Explicit monotonicity enforcement
+  \item Exact over contiguous partitions of the ordered pre-bins
+  \item Monotone event rates by construction
   \item Deterministic and reproducible results
   \item Efficient caching mechanism for bin statistics
 }

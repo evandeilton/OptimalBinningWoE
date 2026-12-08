@@ -1,9 +1,11 @@
-#' Optimal Binning for Numerical Variables using Branch and Bound Algorithm
+#' Greedy Minimum-IV Merging for Numerical Variables (named bb)
 #'
-#' Performs supervised discretization of continuous numerical variables using a
-#' Branch and Bound-style approach. This algorithm optimally creates bins based
-#' on the relationship with a binary target variable, maximizing Information
-#' Value (IV) while optionally enforcing monotonicity in Weight of Evidence (WoE).
+#' Performs supervised discretization of continuous numerical variables by
+#' greedy merging: starting from quantile pre-bins, it repeatedly merges the
+#' adjacent pair whose fusion keeps the largest total Information Value (IV),
+#' optionally enforcing monotonicity in Weight of Evidence (WoE). Despite the
+#' name (branch and bound), nothing is branched or bounded and the search is
+#' not exact.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable
 #'   to be binned. Missing values (\code{NA}/\code{NaN}) are excluded from the fit;
@@ -49,8 +51,7 @@
 #'   }
 #'
 #' @details
-#' The algorithm proceeds in several distinct phases to ensure stability and
-#' optimality:
+#' The algorithm proceeds in several phases:
 #'
 #' \enumerate{
 #'   \item \strong{Pre-binning:} The numerical feature is initially discretized

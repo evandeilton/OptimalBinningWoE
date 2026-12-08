@@ -1,15 +1,15 @@
-#' Optimal Binning for Categorical Variables using Sketch-based Algorithm
+#' Count-Min Sketch Pre-binning with Greedy Merging for Categorical Variables (sketch)
 #'
-#' This function performs optimal binning for categorical variables using a
-#' Sketch-based algorithm designed for large-scale data processing. It employs
-#' probabilistic data structures (Count-Min Sketch) to efficiently estimate
-#' category frequencies and event rates, enabling near real-time binning on
-#' massive datasets.
+#' This function bins categorical variables in two stages: a Count-Min Sketch
+#' decides which categories are heavy hitters (the others are pooled), and the
+#' resulting bins are merged greedily by Information Value loss. The search is
+#' not exact. Exact per-category counts are kept for every level, so the
+#' sketch does not reduce memory use.
 #'
 #' The Sketch-based algorithm follows these steps:
 #' \enumerate{
-#'   \item \strong{Frequency Estimation}: Uses Count-Min Sketch to approximate
-#'         the frequency of each category in a single data pass.
+#'   \item \strong{Frequency Estimation}: Uses a Count-Min Sketch to
+#'         estimate the frequency of each category.
 #'   \item \strong{Heavy Hitter Detection}: Identifies frequently occurring
 #'         categories (above a threshold defined by \code{bin_cutoff}) using
 #'         sketch estimates.
@@ -36,16 +36,9 @@
 #'         monotonic Weight of Evidence (WoE).
 #' }
 #'
-#' Key advantages of this approach:
-#' \itemize{
-#'   \item \strong{Memory Efficiency}: Uses sub-linear space complexity,
-#'         independent of dataset size.
-#'   \item \strong{Speed}: Single-pass algorithm with constant-time updates.
-#'   \item \strong{Scalability}: Suitable for streaming data or datasets too
-#'         large to fit in memory.
-#'   \item \strong{Approximation}: Trades perfect accuracy for significant
-#'         gains in speed and memory usage.
-#' }
+#' Only the heavy-hitter decision is approximate (a Count-Min estimate never
+#' falls below the true count, so it can only promote extra categories); the
+#' bin statistics are exact.
 #'
 #' Mathematical concepts:
 #'

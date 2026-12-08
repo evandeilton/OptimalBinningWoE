@@ -2,7 +2,7 @@
 % Please edit documentation in R/obc_swb.R
 \name{ob_categorical_swb}
 \alias{ob_categorical_swb}
-\title{Optimal Binning for Categorical Variables using Sliding Window Binning (SWB)}
+\title{Jensen-Shannon Divergence Merging for Categorical Variables (named swb)}
 \usage{
 ob_categorical_swb(
   feature,
@@ -69,10 +69,11 @@ A list containing the results of the optimal binning procedure:
 }
 }
 \description{
-This function performs optimal binning for categorical variables using the
-Sliding Window Binning (SWB) algorithm. This approach combines initial
-grouping based on frequency thresholds with iterative optimization to achieve
-monotonic Weight of Evidence (WoE) while maximizing Information Value (IV).
+This function performs binning for categorical variables by greedy
+divergence-driven merging: after rare categories are pooled, it repeatedly
+merges the pair of bins with the smallest Jensen-Shannon divergence
+(adjacent pairs in Weight of Evidence order are preferred). Despite the name
+(Sliding Window Binning), no window is slid and the search is not exact.
 }
 \details{
 The SWB algorithm follows these steps:
@@ -84,9 +85,10 @@ The SWB algorithm follows these steps:
         their own bins.
   \item \strong{Preprocessing}: Initial bins are sorted by their WoE values
         to establish a baseline ordering.
-  \item \strong{Sliding Window Optimization}: An iterative process evaluates
-        adjacent bin pairs and merges those that contribute least to the
-        overall Information Value or violate monotonicity constraints.
+  \item \strong{Divergence Merging}: An iterative process merges the pair
+        of bins (any two bins, with a small preference for WoE-adjacent
+        pairs) with the smallest Jensen-Shannon divergence, then re-sorts
+        the bins by WoE.
   \item \strong{Constraint Enforcement}: The final binning respects the
         specified \code{min_bins} and \code{max_bins} limits while
         maintaining WoE monotonicity.
@@ -97,7 +99,7 @@ Key features of this implementation:
   \item \strong{Frequency-based Pre-grouping}: Automatically identifies and
         groups rare categories to reduce dimensionality.
   \item \strong{Statistical Similarity Measures}: Utilizes Jensen-Shannon
-        divergence to determine optimal merge candidates.
+        divergence to choose the pair to merge.
   \item \strong{Monotonicity Preservation}: Ensures final bins exhibit
         consistent WoE trends (either increasing or decreasing).
   \item \strong{Laplace Smoothing}: Employs additive smoothing to prevent

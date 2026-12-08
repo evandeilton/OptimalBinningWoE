@@ -1,4 +1,4 @@
-#' @title Optimal Binning for Numerical Variables using Optimal Supervised Learning Partitioning
+#' @title Greedy IV Merging for Numerical Variables (named oslp)
 #'
 #' @description
 #' Implements a greedy binning algorithm with quantile-based pre-binning and
@@ -8,9 +8,8 @@
 #' is functionally equivalent to \code{\link{ob_numerical_mrblp}} with minor
 #' differences in pre-binning strategy and bin reduction criteria.
 #'
-#' Users seeking true optimization-based binning should consider Mixed-Integer
-#' Programming (MIP) implementations (e.g., via \code{ompr} or \code{lpSolve}
-#' packages), though these scale poorly beyond N > 10,000 observations.
+#' For an exact search over contiguous partitions of numerical pre-bins, see
+#' \code{\link{ob_numerical_orbe}}.
 #'
 #' @param feature Numeric vector of feature values. Missing values (NA/NaN) are
 #'   dropped silently: those rows are counted in no bin and the counts add up to the
@@ -171,8 +170,8 @@
 #'     expected from the name: no LP is solved.
 #'   \item \strong{Use MBLP}: For robust direction detection via correlation.
 #'   \item \strong{Use MDLP}: For information-theoretic stopping criteria.
-#'   \item \strong{Use True LP}: For small datasets (N < 1000) where global optimality
-#'     is critical and computational cost is acceptable.
+#'   \item \strong{Use ORBE}: For an exact search over contiguous partitions
+#'     of the pre-bins (\code{\link{ob_numerical_orbe}}).
 #' }
 #'
 #' @references
@@ -240,7 +239,7 @@
 #' @seealso
 #' \code{\link{ob_numerical_mrblp}} for nearly identical algorithm with better pre-binning,
 #' \code{\link{ob_numerical_mblp}} for correlation-based direction detection,
-#' \code{\link{ob_numerical_mdlp}} for information-theoretic optimality.
+#' \code{\link{ob_numerical_mdlp}} for merging by an MDL cost.
 #'
 #' @export
 ob_numerical_oslp <- function(feature,

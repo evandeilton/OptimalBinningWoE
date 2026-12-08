@@ -1,11 +1,11 @@
-#' Optimal Binning for Categorical Variables with Multinomial Target using JEDI-MWoE
+#' Greedy Multiclass Merging for Categorical Variables (named jedi_mwoe)
 #'
 #' Performs supervised discretization of categorical variables for multinomial
-#' classification problems using the Joint Entropy-Driven Information Maximization
-#' with Multinomial Weight of Evidence (JEDI-MWoE) algorithm. This advanced
-#' method extends traditional binning to handle multi-class targets through
-#' specialized information-theoretic measures and intelligent optimization
-#' strategies.
+#' classification problems by greedy merging that alternates between the pair
+#' with the smallest Jensen-Shannon divergence and the adjacent pair whose
+#' fusion loses the least one-vs-rest Information Value summed over classes.
+#' Despite the name (Joint Entropy-Driven Information maximization), no joint
+#' entropy objective is optimized and the search is not exact.
 #'
 #' @param feature A character vector or factor representing the categorical
 #'   predictor variable to be binned. Missing values are automatically
@@ -53,10 +53,9 @@
 #'   }
 #'
 #' @details
-#' The JEDI-MWoE (Joint Entropy-Driven Information Maximization with Multinomial
-#' Weight of Evidence) algorithm extends traditional optimal binning to handle
-#' multinomial classification problems by computing class-specific information
-#' measures and optimizing joint information content across all target classes.
+#' The JEDI-MWoE algorithm extends greedy binning to multinomial targets by
+#' computing class-specific (one-vs-rest) Weight of Evidence and Information
+#' Value and summing the per-class IV losses when it scores a merge.
 #'
 #' \strong{Algorithm Workflow:}
 #' \enumerate{
@@ -153,7 +152,7 @@
 #' \strong{Key Innovations:}
 #' \itemize{
 #'   \item \strong{Multinomial extension}: Generalizes WoE/IV to multi-class problems
-#'   \item \strong{Joint optimization}: Simultaneously optimizes across all classes
+#'   \item \strong{Summed criterion}: per-class IV losses are summed in each greedy merge
 #'   \item \strong{Alternating strategies}: Balances global similarity and local preservation
 #'   \item \strong{Class-wise monotonicity}: Enforces meaningful ordering for each class
 #'   \item \strong{Statistical similarity}: Uses Jensen-Shannon divergence for merging

@@ -61,15 +61,17 @@
 #'
 #' @details
 #' This function implements a \strong{shape-constrained} binning approach using
-#' \strong{Isotonic Regression}. Unlike heuristic merging strategies (ChiMerge, DP),
-#' this method finds the optimal monotonic fit in a single pass.
+#' \strong{Isotonic Regression}. PAVA finds the least-squares monotone fit of
+#' the pre-bin event rates in a single pass; the partition itself is not
+#' searched over all contiguous partitions.
 #'
 #' \strong{Core Algorithm (PAVA):}
 #' The Pool Adjacent Violators Algorithm (Best & Chakravarti, 1990) is used to
 #' transform the empirical event rates of initial bins into a sequence that is
 #' either monotonically increasing or decreasing. It works by scanning the sequence
 #' and merging ("pooling") any adjacent pairs that violate the desired trend until
-#' a perfect fit is achieved. This guarantees an optimal solution in \eqn{O(n)} time.
+#' a monotone sequence is reached. The weighted isotonic fit it returns is exact,
+#' in \eqn{O(n)} time for \eqn{n} pre-bins.
 #'
 #' \strong{Process Flow:}
 #' \enumerate{
@@ -100,7 +102,8 @@
 #'
 #' \strong{Advantages:}
 #' \itemize{
-#'   \item \strong{Global Optimality:} PAVA finds the best fit under the monotonicity constraint.
+#'   \item \strong{Exact isotonic fit:} PAVA finds the best weighted fit of the
+#'         pre-bin event rates under the monotonicity constraint.
 #'   \item \strong{No Hyperparameters:} Unlike ChiMerge's p-value threshold, PAVA requires
 #'         no significance level tuning for the core regression step.
 #'   \item \strong{Robustness:} Less sensitive to arbitrary thresholds compared to greedy merging.

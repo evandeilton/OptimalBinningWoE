@@ -29,9 +29,38 @@ The filter selects rows only; the columns are the same for every
 listed itself.}
 }
 \value{
-A data frame with one row per algorithm id and the logical columns
-  \code{numerical}, \code{categorical} and \code{multinomial} (supported
-  feature and target types).
+A data frame with one row per algorithm id and the columns:
+\describe{
+  \item{\code{algorithm}}{The id passed to \code{obwoe(algorithm = )}.}
+  \item{\code{numerical}, \code{categorical}, \code{multinomial}}{Logical:
+    supported feature and target types.}
+  \item{\code{mechanism_numerical}, \code{mechanism_categorical}}{The
+    search that decides the partition, \code{NA} when the feature type is
+    unsupported: \code{"exact dynamic programming"},
+    \code{"exact Bayesian score maximization"},
+    \code{"recursive entropy partitioning"}, \code{"bottom-up MDL cost"},
+    \code{"statistical merging"} (chi-square or Fisher test),
+    \code{"isotonic regression"}, \code{"density-based"} (kernel density
+    cut points), \code{"distribution-based initialization"} (unsupervised
+    initial bins, then supervised merging),
+    \code{"divergence-driven merging"}, \code{"streaming summaries"}
+    (sketch-based candidates) or
+    \code{"greedy merging under an IV or WoE criterion"}. Several engines
+    are named after methods they do not run; this column states what the
+    code does.}
+  \item{\code{exact_numerical}, \code{exact_categorical}}{Logical,
+    \code{NA} when the feature type is unsupported. \code{TRUE} when the
+    engine finds, for each number of bins it considers, the best partition
+    of its ordered pre-bins into contiguous groups under its own objective;
+    the pre-bins themselves may come from a heuristic step, and the
+    objective is the engine's own, not the IV that \code{\link{obwoe}}
+    reports.}
+  \item{\code{monotonic_control_numerical},
+    \code{monotonic_control_categorical}}{The engine argument that
+    \code{control.obwoe(monotonic_trend = )} sets, \code{NA} when the
+    engine has none for that feature type (it then honors only
+    \code{"engine"}).}
+}
 }
 \description{
 Returns a data frame with the available binning algorithms and the feature
@@ -45,5 +74,9 @@ obwoe_algorithms(type = "universal")$algorithm
 
 # Ids to tune over for numerical features only
 obwoe_algorithms(type = "numerical")$algorithm
+
+# Engines whose search is exact for categorical features
+alg <- obwoe_algorithms(type = "categorical")
+alg$algorithm[alg$exact_categorical]
 
 }

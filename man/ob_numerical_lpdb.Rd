@@ -2,7 +2,7 @@
 % Please edit documentation in R/obn_lpdb.R
 \name{ob_numerical_lpdb}
 \alias{ob_numerical_lpdb}
-\title{Optimal Binning using Local Polynomial Density Binning (LPDB)}
+\title{Kernel Density Binning for Numerical Variables (named lpdb)}
 \usage{
 ob_numerical_lpdb(
   feature,
@@ -76,9 +76,9 @@ A list containing the binning results:
   }
 }
 \description{
-Performs supervised discretization of continuous numerical variables using a
-novel approach that combines non-parametric density estimation with
-information-theoretic optimization. The algorithm first identifies natural
+Performs supervised discretization of continuous numerical variables by
+density-based cut points followed by greedy merging. The algorithm first
+identifies natural
 clusters and boundaries in the feature distribution using a Gaussian kernel
 density estimate (no local polynomial is fitted), then refines the bins to
 maximize predictive power.

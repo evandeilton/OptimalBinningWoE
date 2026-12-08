@@ -1,8 +1,8 @@
-#' Optimal Binning using Local Polynomial Density Binning (LPDB)
+#' Kernel Density Binning for Numerical Variables (named lpdb)
 #'
-#' Performs supervised discretization of continuous numerical variables using a
-#' novel approach that combines non-parametric density estimation with
-#' information-theoretic optimization. The algorithm first identifies natural
+#' Performs supervised discretization of continuous numerical variables by
+#' density-based cut points followed by greedy merging. The algorithm first
+#' identifies natural
 #' clusters and boundaries in the feature distribution using a Gaussian kernel
 #' density estimate (no local polynomial is fitted), then refines the bins to
 #' maximize predictive power.

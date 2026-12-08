@@ -2,7 +2,7 @@
 % Please edit documentation in R/obwoe_sql.R
 \name{.ob_sql_spec}
 \alias{.ob_sql_spec}
-\title{Internal: Normalise Supported Inputs to a Binning Specification}
+\title{Internal: Normalize Supported Inputs to a Binning Specification}
 \usage{
 .ob_sql_spec(obj)
 }

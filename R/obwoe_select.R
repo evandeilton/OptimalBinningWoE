@@ -973,7 +973,7 @@
 #'
 #' \subsection{Excellence tiers}{
 #'
-#' \code{quality} summarises how cleanly the algorithm categorised a variable:
+#' \code{quality} summarizes how cleanly the algorithm categorized a variable:
 #'
 #' \tabular{ll}{
 #'   \strong{Tier} \tab \strong{Definition} \cr

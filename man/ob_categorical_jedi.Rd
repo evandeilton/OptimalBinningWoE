@@ -2,7 +2,7 @@
 % Please edit documentation in R/obc_jedi.R
 \name{ob_categorical_jedi}
 \alias{ob_categorical_jedi}
-\title{Optimal Binning for Categorical Variables using JEDI Algorithm}
+\title{Greedy IV-Loss Merging for Categorical Variables (named jedi)}
 \usage{
 ob_categorical_jedi(
   feature,
@@ -66,17 +66,16 @@ A list containing the binning results with the following components:
   }
 }
 \description{
-Performs supervised discretization of categorical variables using the Joint
-Entropy-Driven Information Maximization (JEDI) algorithm. This advanced method
-combines information-theoretic optimization with intelligent bin merging strategies,
-employing Bayesian smoothing for numerical stability and adaptive monotonicity
-enforcement to produce robust, interpretable binning solutions.
+Performs supervised discretization of categorical variables by greedy
+merging: categories ordered by Weight of Evidence are merged, one adjacent
+pair at a time, choosing the pair whose fusion loses the least
+Bayesian-smoothed Information Value, with monotonicity repair. Despite the
+name (Joint Entropy-Driven Information maximization), no entropy is
+computed and the search is not exact.
 }
 \details{
-The JEDI (Joint Entropy-Driven Information Maximization) algorithm represents
-a sophisticated approach to categorical binning that jointly optimizes
-Information Value while maintaining monotonic Weight of Evidence constraints
-through intelligent violation detection and repair strategies.
+The JEDI algorithm merges categories greedily by Information Value loss
+while repairing violations of a monotonic Weight of Evidence order.
 
 \strong{Algorithm Workflow:}
 \enumerate{
@@ -97,10 +96,10 @@ through intelligent violation detection and repair strategies.
   \item Bayesian-smoothed metric computation
 }
 
-\strong{Joint Entropy-Driven Optimization:}
+\strong{Merge Criterion:}
 
-Unlike greedy algorithms that optimize locally, JEDI considers the global
-impact of each merge on total Information Value:
+Each merge is chosen by its effect on the total Information Value (a
+one-step greedy choice):
 
 \deqn{IV_{total} = \sum_{i=1}^{k} (p_i - n_i) \times \ln\left(\frac{p_i}{n_i}\right)}
 
@@ -159,7 +158,8 @@ This adaptive approach prevents over-merging when natural WoE gaps are small.
 
 \strong{Key Innovations:}
 \itemize{
-  \item \strong{Joint optimization}: Global IV consideration (vs. local greedy)
+  \item \strong{Total-IV criterion}: each greedy merge is scored by the
+    total IV after the merge
   \item \strong{Smart violation repair}: Severity-based prioritization
   \item \strong{Bidirectional merge evaluation}: Forward vs. backward analysis
   \item \strong{Best solution tracking}: Retains optimal intermediate states
@@ -170,7 +170,7 @@ This adaptive approach prevents over-merging when natural WoE gaps are small.
 
 \tabular{llll}{
   \strong{Method} \tab \strong{Optimization} \tab \strong{Monotonicity} \tab \strong{Speed} \cr
-  JEDI \tab Joint/Global \tab Adaptive \tab Medium \cr
+  JEDI \tab Greedy (total IV) \tab Adaptive \tab Medium \cr
   IVB \tab DP (Exact) \tab Enforced \tab Slow \cr
   GMB \tab Greedy/Local \tab Enforced \tab Fast \cr
   ChiMerge \tab Statistical \tab Optional \tab Fast

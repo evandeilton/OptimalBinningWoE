@@ -1,16 +1,15 @@
-#' @title Optimal Binning for Numerical Features using Minimum Description Length Principle
+#' @title Bottom-Up MDL-Cost Merging for Numerical Features (mdlp)
 #'
 #' @description
-#' Implements the Minimum Description Length Principle (MDLP) for supervised
-#' discretization of numerical features. MDLP balances model complexity (number
-#' of bins) and data fit (information gain) through a rigorous information-theoretic
-#' framework, automatically determining the optimal number of bins without arbitrary
-#' thresholds.
-#'
-#' Unlike heuristic methods, MDLP provides a \strong{theoretically grounded stopping
-#' criterion} based on the trade-off between encoding the binning structure and
-#' encoding the data given that structure. This makes it particularly robust against
-#' overfitting in noisy datasets.
+#' Discretizes numerical features by bottom-up merging under a Minimum
+#' Description Length (MDL) cost: starting from equal-frequency pre-bins, it
+#' merges, one adjacent pair at a time, the pair whose merge lowers the cost
+#' \eqn{\log_2(k-1) + \sum_i m_i \mathrm{Ent}(S_i)} the most, and stops at a
+#' local optimum of that cost, at \code{max_bins} or at \code{min_bins}.
+#' Further merges then enforce \code{max_bins}, \code{bin_cutoff} and
+#' monotonicity. The search is greedy, not exact, and it is not the recursive
+#' Fayyad-Irani criterion, which \code{\link{ob_numerical_fast_mdlp}}
+#' implements.
 #'
 #' @param feature Numeric vector of feature values to be binned. Missing values (NA)
 #'   Missing values (\code{NA}/\code{NaN}) are excluded from the fit
@@ -134,10 +133,6 @@
 #'   \item \code{max_iterations} is reached
 #' }
 #'
-#' \strong{Theoretical Guarantee} (Fayyad & Irani, 1993): The MDL criterion
-#' provides a **consistent estimator** of the true discretization complexity under
-#' mild regularity conditions, unlike ad-hoc stopping rules.
-#'
 #' \strong{Phase 4: Rare Bin Handling}
 #'
 #' Bins with frequency \eqn{n_i / N < \text{bin\_cutoff}} are merged with adjacent
@@ -183,7 +178,7 @@
 #'
 #' \tabular{lll}{
 #'   \strong{Method} \tab \strong{Stopping Criterion} \tab \strong{Optimality} \cr
-#'   MDLP \tab Information-theoretic (MDL cost) \tab Local optimum with theoretical guarantees \cr
+#'   MDLP \tab Information-theoretic (MDL cost) \tab Local optimum of the MDL cost (greedy) \cr
 #'   LDB \tab Heuristic (density minima) \tab No formal optimality \cr
 #'   MBLP \tab Heuristic (IV loss threshold) \tab Greedy approximation \cr
 #'   ChiMerge \tab Statistical (\eqn{\chi^2} test) \tab Dependent on significance level \cr

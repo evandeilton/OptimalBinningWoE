@@ -2,7 +2,7 @@
 #'
 #' This function fits a logistic regression model to binary classification data.
 #' It supports both dense and sparse matrix inputs for the predictor variables.
-#' The likelihood is maximised by Newton-Raphson (iteratively reweighted least
+#' The likelihood is maximized by Newton-Raphson (iteratively reweighted least
 #' squares) with step halving, the same fixed point as \code{stats::glm}.
 #'
 #' The logistic regression model estimates the probability of the binary outcome

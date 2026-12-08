@@ -2,7 +2,7 @@
 % Please edit documentation in R/obn_mblp.R
 \name{ob_numerical_mblp}
 \alias{ob_numerical_mblp}
-\title{Optimal Binning for Numerical Features Using Monotonic Binning via Linear Programming}
+\title{Greedy IV Merging with Monotonicity for Numerical Features (named mblp)}
 \usage{
 ob_numerical_mblp(
   feature,

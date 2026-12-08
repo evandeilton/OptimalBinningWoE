@@ -1,28 +1,28 @@
-#' @title Optimal Binning for Numerical Variables using Sketch-based Algorithm
+#' @title Exact Dynamic Programming over Quantile-Sketch Candidates for Numerical Variables (sketch)
 #'
 #' @description
-#' Implements optimal binning using the **KLL Sketch** (Karnin, Lang, Liberty, 2016),
-#' a probabilistic data structure for quantile approximation in data streams. This is
-#' the \strong{only method in the package} that uses a fundamentally different algorithmic
-#' approach (streaming algorithms) compared to batch processing methods (MOB, MDLP, etc.).
+#' Bins a numerical feature by exact dynamic programming over candidate cut
+#' points taken from a compactor quantile sketch in the style of the KLL sketch
+#' (Karnin, Lang, Liberty, 2016). For each number of bins between
+#' \code{min_bins} and \code{max_bins}, the dynamic program finds the
+#' contiguous partition of the intervals between consecutive candidates with
+#' the largest smoothed Information Value (with the minimum bin size and,
+#' optionally, monotonicity inside the search); the number of bins is then
+#' chosen by BIC. The search is exact over the candidates, which are up to about 40
+#' sketch quantiles (every boundary between distinct values when N <= 50).
 #'
-#' The sketch-based approach enables:
-#' \itemize{
-#'   \item \strong{Sublinear space complexity}: O(k log N) vs O(N) for batch methods
-#'   \item \strong{Single-pass processing}: Suitable for streaming data
-#'   \item \strong{Provable approximation guarantees}: Quantile error \eqn{\epsilon \approx O(1/k)}
-#' }
-#'
-#' The method combines KLL Sketch for candidate generation (every distinct value for
-#' N <= 50) with an exact Dynamic Programming selection of the cutpoints, followed by
-#' monotonicity enforcement via the Pool Adjacent Violators Algorithm (PAVA).
+#' The sketch only proposes candidates: the whole feature is held in memory
+#' and every bin statistic is computed exactly from the data, so the method
+#' does not reduce memory use. A final pass merges adjacent bins that violate
+#' monotonicity or \code{bin_cutoff}; it changes the result only when the
+#' search could not meet those constraints.
 #'
 #' @param feature Numeric vector of feature values. Missing values (NA/NaN) are
 #'   dropped silently: those rows are counted in no bin and the counts add up to the
 #'   number of non-missing rows. \code{-Inf} and \code{+Inf} are kept as extreme values
 #'   in the first and last bin and never become cutpoints. A feature whose values are all
 #'   missing is an error. The sketch
-#'   summarises the finite values; with fewer than two distinct finite values a single
+#'   summarizes the finite values; with fewer than two distinct finite values a single
 #'   bin is returned.
 #' @param target Integer vector of binary target values (must contain only 0 and 1).
 #'   Must have the same length as \code{feature}. Missing values are not permitted.

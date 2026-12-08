@@ -76,8 +76,10 @@ features.
 }
 \details{
 The Information Value Binning (IVB) algorithm uses dynamic programming to
-find the globally optimal binning solution that maximizes total IV subject
-to constraints on bin count and monotonicity.
+find the contiguous partition of the event-rate-ordered pre-bins that
+maximizes total IV subject to constraints on bin count. The search is exact
+over the pre-bins; the pooling of rare categories and the limit of
+\code{max_n_prebins} pre-bins are greedy steps.
 
 \strong{Algorithm Workflow:}
 \enumerate{
@@ -140,14 +142,14 @@ After finding the optimal bins, the algorithm enforces WoE monotonicity by:
 
 \strong{Computational Complexity:}
 \itemize{
-  \item Time: \eqn{O(k^2 \cdot n)} where \eqn{k} = max_bins, \eqn{n} = categories
+  \item Time: \eqn{O(k \cdot n^2)} where \eqn{k} = max_bins, \eqn{n} = pre-bins
   \item Space: \eqn{O(k \cdot n)} for DP tables and cumulative caches
   \item IV calculations are \eqn{O(1)} due to cumulative statistics caching
 }
 
 \strong{Advantages over Alternative Methods:}
 \itemize{
-  \item \strong{Global optimality}: Guaranteed maximum IV (within constraint space)
+  \item \strong{Exact search}: maximum IV over contiguous partitions of the ordered pre-bins
   \item \strong{Bayesian regularization}: Robust to sparse bins and class imbalance
   \item \strong{Efficient caching}: Cumulative stats and IV memoization
   \item \strong{Adaptive monotonicity}: Context-aware threshold for enforcement

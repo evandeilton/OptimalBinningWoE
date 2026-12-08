@@ -83,7 +83,7 @@ MDLP algorithm with modern monotonicity constraints.
     \item Recursively evaluates the binary splits of the sorted data. Only
           boundary points (cuts that do not fall between two values holding
           observations of a single, common class) are candidates: the
-          entropy-minimising cut is always one of them (Fayyad & Irani, 1992).
+          entropy-minimizing cut is always one of them (Fayyad & Irani, 1992).
     \item For each candidate split, calculates the Information Gain (IG).
     \item Applies the MDLP stopping criterion to the best split \eqn{T} of a
           set \eqn{S} into \eqn{S_1} and \eqn{S_2}:

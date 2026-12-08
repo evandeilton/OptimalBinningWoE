@@ -1,9 +1,10 @@
-#' Optimal Binning using K-means Inspired Initialization (KMB)
+#' Equal-Width Initialization with Greedy Merging for Numerical Variables (named kmb)
 #'
-#' Performs supervised discretization of continuous numerical variables using a
-#' K-means inspired binning strategy. Initial bin boundaries are determined by placing
-#' centroids uniformly across the feature range and defining cuts at midpoints.
-#' The algorithm then optimizes these bins using statistical constraints.
+#' Performs supervised discretization of continuous numerical variables from an
+#' equal-width start: centroids are placed uniformly across the feature range
+#' and cuts at their midpoints, which gives equal-width bins. No k-means
+#' (Lloyd) iteration is run. The initial bins are then merged greedily under
+#' rare-bin, monotonicity and bin-count constraints.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
 #'   Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
@@ -52,11 +53,10 @@
 #'   }
 #'
 #' @details
-#' The KMB algorithm offers a unique initialization strategy compared to standard
-#' binning methods:
+#' The KMB algorithm proceeds in two steps:
 #'
 #' \enumerate{
-#'   \item \strong{Initialization (K-means Style):}
+#'   \item \strong{Initialization (evenly spaced centroids):}
 #'   Instead of using quantiles, \eqn{m} centroids are placed uniformly, where
 #'   \eqn{m} is the smaller of \code{max_n_prebins} and the number of distinct
 #'   values, clamped to \code{[min_bins, max_bins]},

@@ -2,7 +2,7 @@
 % Please edit documentation in R/obc_milp.R
 \name{ob_categorical_milp}
 \alias{ob_categorical_milp}
-\title{Optimal Binning for Categorical Variables using Heuristic Algorithm}
+\title{Greedy IV-Loss Merging for Categorical Variables (named milp)}
 \usage{
 ob_categorical_milp(
   feature,
@@ -68,8 +68,8 @@ A list containing the results of the optimal binning procedure:
 }
 }
 \description{
-This function performs optimal binning for categorical variables using a
-heuristic merging approach to maximize Information Value (IV) while
+This function performs binning for categorical variables by greedy
+merging to maximize Information Value (IV) while
 maintaining monotonic Weight of Evidence (WoE). Despite its name containing
 "MILP", it does NOT use Mixed Integer Linear Programming but rather a greedy
 optimization algorithm.

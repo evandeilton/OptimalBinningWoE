@@ -2,7 +2,7 @@
 % Please edit documentation in R/obc_udt.R
 \name{ob_categorical_udt}
 \alias{ob_categorical_udt}
-\title{Optimal Binning for Categorical Variables using a User-Defined Technique (UDT)}
+\title{Jensen-Shannon Divergence Merging for Categorical Variables (named udt)}
 \usage{
 ob_categorical_udt(
   feature,
@@ -67,10 +67,10 @@ A list containing the results of the optimal binning procedure:
 }
 }
 \description{
-This function performs optimal binning for categorical variables using a
-User-Defined Technique (UDT) that combines frequency-based grouping with
-statistical similarity measures to create meaningful bins for predictive
-modeling.
+This function performs binning for categorical variables by greedy
+divergence-driven merging: rare categories are pooled, then the pair of
+bins with the smallest Jensen-Shannon divergence is merged until
+\code{max_bins} remain. The search is not exact.
 }
 \details{
 The UDT algorithm follows these steps:

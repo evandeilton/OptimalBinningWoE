@@ -1,9 +1,11 @@
-#' Optimal Binning for Multiclass Targets using JEDI M-WOE
+#' Greedy Multiclass IV-Loss Merging for Numerical Variables (named jedi_mwoe)
 #'
 #' Performs supervised discretization of continuous numerical variables for
-#' \strong{multiclass} target variables (e.g., 0, 1, 2). It extends the Joint
-#' Entropy-Driven Interval (JEDI) discretization framework to calculate and optimize
-#' the Multinomial Weight of Evidence (M-WOE) for each class simultaneously.
+#' \strong{multiclass} target variables (e.g., 0, 1, 2) by greedy merging: it
+#' extends \code{\link{ob_numerical_jedi}} to the one-vs-rest Multinomial
+#' Weight of Evidence (M-WOE) of each class, merging the adjacent pair that
+#' loses the least IV summed over classes. No entropy is computed and the
+#' search is not exact.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
 #'   Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
@@ -57,7 +59,7 @@
 #'         monotonicity is imposed: the one-vs-rest WoE of a middle class of an
 #'         ordinal target is typically unimodal, and forcing all \eqn{K} curves to
 #'         be monotone at once would merge bins until one held most of the data.
-#'   \item \strong{Global IV Optimization:} When reducing the number of bins to \code{max_bins},
+#'   \item \strong{Greedy IV Merging:} When reducing the number of bins to \code{max_bins},
 #'         the algorithm repeatedly merges the adjacent pair of bins whose fusion
 #'         loses the least IV summed over all classes,
 #'         \eqn{\sum_{k=0}^{K-1} (IV_{i,k} + IV_{i+1,k} - IV_{i \cup i+1,k})}.

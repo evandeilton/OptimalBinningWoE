@@ -1,10 +1,11 @@
-#' Optimal Binning using Joint Entropy-Driven Interval Discretization (JEDI)
+#' Greedy IV-Loss Merging for Numerical Variables (named jedi)
 #'
-#' Performs supervised discretization of continuous numerical variables using a
-#' holistic approach that balances entropy reduction (information gain) with
-#' statistical stability. The JEDI algorithm combines quantile-based initialization
-#' with an iterative optimization process that enforces monotonicity and minimizes
-#' Information Value (IV) loss.
+#' Performs supervised discretization of continuous numerical variables by
+#' greedy merging: pre-bins at evenly spaced ranks of the distinct values are
+#' merged under rare-bin and monotonicity constraints, then the adjacent pair
+#' whose fusion loses the least Information Value (IV) is merged until
+#' \code{max_bins} is met. Despite the name (Joint Entropy-Driven Interval
+#' discretization), no entropy is computed and the search is not exact.
 #'
 #' @param feature A numeric vector representing the continuous predictor variable.
 #'   Rows whose value is missing (\code{NA}/\code{NaN}) are excluded from the
@@ -61,8 +62,7 @@
 #'
 #'   \item \strong{Monotonicity Enforcement:} The algorithm heuristically determines
 #'   the dominant trend (increasing or decreasing) of the Weight of Evidence (WoE)
-#'   and iteratively merges adjacent bins that violate this trend. This step effectively
-#'   reduces the conditional entropy of the binning sequence with respect to the target.
+#'   and iteratively merges adjacent bins that violate this trend.
 #'
 #'   \item \strong{IV Optimization:} If the number of bins exceeds \code{max_bins},
 #'   the algorithm repeatedly merges the pair of adjacent bins whose fusion loses
@@ -74,7 +74,7 @@
 #'   and IV are not shrunk.
 #' }
 #'
-#' This joint approach (Entropy/IV + Stability constraints) makes JEDI particularly
+#' The combination of IV-driven merging and stability constraints makes JEDI
 #' effective for datasets with noise or non-monotonic initial distributions that
 #' require smoothing.
 #'

@@ -2,7 +2,7 @@
 % Please edit documentation in R/obn_mrblp.R
 \name{ob_numerical_mrblp}
 \alias{ob_numerical_mrblp}
-\title{Optimal Binning for Numerical Features using Monotonic Risk Binning with Likelihood Ratio Pre-binning}
+\title{Greedy IV Merging with Monotonicity for Numerical Features (named mrblp)}
 \usage{
 ob_numerical_mrblp(
   feature,
@@ -200,7 +200,7 @@ Identical to MOB: \eqn{O(N \log N + k^2 \times \text{max\_iterations})}
   \item \strong{Use MRBLP}: If you specifically need majority-vote direction detection.
   \item \strong{Use MOB}: For simplicity and slightly faster direction detection.
   \item \strong{Use MBLP}: For more robust direction detection via correlation.
-  \item \strong{Use MDLP}: For information-theoretic optimality without mandatory
+  \item \strong{Use MDLP}: For merging by an MDL cost without mandatory
     monotonicity.
 }
 }

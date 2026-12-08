@@ -253,54 +253,59 @@
 #'
 #' \subsection{Algorithm Taxonomy}{
 #'
-#' The package provides 29 algorithms (39 implementations: 22 numerical and 17
-#' categorical) organized by supported feature types. The last column says what
-#' the code does, which is not always what the name suggests; the algorithm
-#' reference vignette (\code{vignette("algorithms", package = "OptimalBinningWoE")})
-#' gives the mechanism of each engine.
+#' The package provides 29 algorithm identifiers (22 numerical and 17
+#' categorical implementations). Several engines are named after methods they
+#' do not run; the Mechanism column states what the code does, in the
+#' vocabulary of the \code{mechanism_numerical} and
+#' \code{mechanism_categorical} columns of \code{\link{obwoe_algorithms}},
+#' and "exact" marks the searches that find the best contiguous partition of
+#' the ordered pre-bins under the engine's own objective. The algorithm
+#' reference vignette
+#' (\code{vignette("algorithms", package = "OptimalBinningWoE")}) describes
+#' each engine.
 #'
 #' \strong{Universal Algorithms} (both numerical and categorical):
 #' \tabular{lll}{
-#'   \strong{ID} \tab \strong{Full Name} \tab \strong{Method} \cr
-#'   \code{jedi} \tab Joint Entropy-Driven Information \tab Heuristic + IV optimization \cr
-#'   \code{jedi_mwoe} \tab JEDI Multinomial WoE \tab Extension for K>2 classes \cr
-#'   \code{cm} \tab ChiMerge \tab Bottom-up chi-squared merging \cr
-#'   \code{dp} \tab Dynamic Programming \tab Exact DP over event-rate-ordered levels (categorical); greedy merging, no DP table (numerical) \cr
-#'   \code{dmiv} \tab Metric Divergence Measures \tab Divergence-based merging (nine measures) \cr
-#'   \code{fetb} \tab Fisher's Exact Test \tab Statistical significance-based \cr
-#'   \code{mob} \tab Monotonic Optimal Binning \tab Greedy IV-loss merging with monotonicity \cr
-#'   \code{orbe} \tab Order-Restricted Bayesian Evidence \tab Exact DP on an additive Beta-Binomial score (predictive or evidence); selects the number of bins; shape constraint inside the search (numerical) \cr
-#'   \code{sketch} \tab Sketching \tab Probabilistic data structures \cr
-#'   \code{udt} \tab Unsupervised Decision Tree (misnomer) \tab Supervised: entropy-ranked cuts, then bottom-up merging; no tree
+#'   \strong{ID} \tab \strong{Name} \tab \strong{Mechanism} \cr
+#'   \code{jedi} \tab JEDI (no entropy is computed) \tab Greedy merging under an IV criterion \cr
+#'   \code{jedi_mwoe} \tab JEDI for K > 2 classes \tab Greedy merging under a one-vs-rest IV criterion summed over classes \cr
+#'   \code{cm} \tab ChiMerge \tab Statistical merging (chi-square) \cr
+#'   \code{dp} \tab Dynamic Programming \tab Exact dynamic programming over levels ordered by event rate (categorical); greedy merging under a WoE criterion, no DP table (numerical) \cr
+#'   \code{dmiv} \tab Metric Divergence Measures \tab Divergence-driven merging (nine measures) \cr
+#'   \code{fetb} \tab Fisher's Exact Test \tab Statistical merging (Fisher p-value) \cr
+#'   \code{mob} \tab Monotonic Optimal Binning \tab Greedy merging under an IV (numerical) or WoE (categorical) criterion \cr
+#'   \code{orbe} \tab Order-Restricted Bayesian Evidence \tab Exact Bayesian score maximization (Beta-Binomial evidence or predictive score); selects the number of bins; shape constraint inside the search (numerical) \cr
+#'   \code{sketch} \tab Sketching \tab Exact dynamic programming over quantile-sketch candidate cuts (numerical); Count-Min heavy hitters, then greedy IV merging (categorical) \cr
+#'   \code{udt} \tab UDT (no tree) \tab Recursive entropy partitioning into candidate cuts, then greedy merging (numerical); Jensen-Shannon divergence-driven merging (categorical)
 #' }
 #'
 #' \strong{Numerical-Only Algorithms}:
 #' \tabular{ll}{
-#'   \strong{ID} \tab \strong{Description} \cr
-#'   \code{bb} \tab Branch and Bound (greedy: merges the lowest-IV bin repeatedly; no search tree) \cr
-#'   \code{ewb} \tab Equal Width Binning (equal-width start, supervised merging) \cr
-#'   \code{fast_mdlp} \tab Fayyad-Irani MDLP (recursive entropy partitioning) \cr
-#'   \code{ir} \tab Isotonic Regression \cr
-#'   \code{kmb} \tab K-Means inspired Binning (evenly spaced centroids; no k-means iteration) \cr
-#'   \code{ldb} \tab Local Density Binning \cr
-#'   \code{lpdb} \tab Local Polynomial Density (Gaussian KDE; no polynomial is fitted) \cr
-#'   \code{mblp} \tab Monotonic Binning LP (greedy; no linear program is solved) \cr
-#'   \code{mdlp} \tab Minimum Description Length (greedy bottom-up merging by MDL cost) \cr
-#'   \code{mrblp} \tab Monotonic Risk Binning (greedy; no LP, no likelihood-ratio pre-binning) \cr
-#'   \code{oslp} \tab Optimal Supervised LP (greedy; no linear program is solved) \cr
-#'   \code{ubsd} \tab Unsupervised Std-Dev Based (unsupervised start, supervised refinement)
+#'   \strong{ID} \tab \strong{Mechanism} \cr
+#'   \code{bb} \tab Greedy minimum-IV merging (named Branch and Bound; no search tree) \cr
+#'   \code{ewb} \tab Distribution-based initialization: equal-width start, then greedy IV merging \cr
+#'   \code{fast_mdlp} \tab Recursive entropy partitioning (Fayyad-Irani MDLP) \cr
+#'   \code{ir} \tab Isotonic regression (PAVA) on pre-bin event rates \cr
+#'   \code{kmb} \tab Distribution-based initialization: evenly spaced centroids, i.e. equal width (named K-Means; no k-means iteration) \cr
+#'   \code{ldb} \tab Density-based: cuts at local minima of a kernel density \cr
+#'   \code{lpdb} \tab Density-based: cuts at extrema and inflection points of a kernel density (no polynomial is fitted) \cr
+#'   \code{mblp} \tab Greedy merging under an IV criterion with monotonicity (named LP; no linear program is solved) \cr
+#'   \code{mdlp} \tab Bottom-up merging by an MDL cost \cr
+#'   \code{mrblp} \tab Greedy merging under an IV criterion with monotonicity (no likelihood-ratio pre-binning) \cr
+#'   \code{oslp} \tab Greedy merging under an IV criterion (named LP; no linear program is solved) \cr
+#'   \code{ubsd} \tab Distribution-based initialization: mean and standard-deviation edges, then greedy IV merging
 #' }
 #'
 #' \strong{Categorical-Only Algorithms}:
 #' \tabular{ll}{
-#'   \strong{ID} \tab \strong{Description} \cr
-#'   \code{gmb} \tab Greedy Monotonic Binning \cr
-#'   \code{ivb} \tab Information Value DP (exact over levels ordered by event rate) \cr
-#'   \code{mba} \tab Modified Binning Algorithm \cr
-#'   \code{milp} \tab Mixed Integer LP (greedy merging; no integer program is solved) \cr
-#'   \code{sab} \tab Simulated Annealing \cr
-#'   \code{sblp} \tab Similarity-Based LP (exact DP over levels ordered by event rate) \cr
-#'   \code{swb} \tab Sliding Window Binning (greedy Jensen-Shannon merging)
+#'   \strong{ID} \tab \strong{Mechanism} \cr
+#'   \code{gmb} \tab Greedy merging under an IV criterion \cr
+#'   \code{ivb} \tab Exact dynamic programming over levels ordered by event rate \cr
+#'   \code{mba} \tab Greedy merging under an IV criterion \cr
+#'   \code{milp} \tab Greedy merging under an IV criterion (named MILP; no integer program is solved) \cr
+#'   \code{sab} \tab Exact dynamic programming over levels ordered by shrunk event rate (named simulated annealing; no annealing is run) \cr
+#'   \code{sblp} \tab Exact dynamic programming over levels ordered by event rate, with its own smoothing \cr
+#'   \code{swb} \tab Divergence-driven merging (Jensen-Shannon; no sliding window)
 #' }
 #' }
 #'
@@ -2695,6 +2700,70 @@ obwoe <- function(data,
   )
 }
 
+# Search mechanism of each engine, per feature type, and whether that search
+# is exact: c(mechanism, exact) for each supported type, NULL otherwise.
+# "Exact" means the engine finds the best contiguous partition of its ordered
+# pre-bins under its own objective for each number of bins it considers.
+.ob_algorithm_mechanisms <- function() {
+  exact_dp <- "exact dynamic programming"
+  bayes <- "exact Bayesian score maximization"
+  entropy <- "recursive entropy partitioning"
+  stat <- "statistical merging"
+  init <- "distribution-based initialization"
+  density <- "density-based"
+  diverg <- "divergence-driven merging"
+  greedy <- "greedy merging under an IV or WoE criterion"
+  e <- function(m) list(mechanism = m, exact = TRUE)
+  g <- function(m) list(mechanism = m, exact = FALSE)
+  list(
+    numerical = list(
+      bb = g(greedy),
+      cm = g(stat),
+      dmiv = g(diverg),
+      dp = g(greedy),
+      ewb = g(init),
+      fast_mdlp = g(entropy),
+      fetb = g(stat),
+      ir = g("isotonic regression"),
+      jedi = g(greedy),
+      jedi_mwoe = g(greedy),
+      kmb = g(init),
+      ldb = g(density),
+      lpdb = g(density),
+      mblp = g(greedy),
+      mdlp = g("bottom-up MDL cost"),
+      mob = g(greedy),
+      mrblp = g(greedy),
+      orbe = e(bayes),
+      oslp = g(greedy),
+      # Exact DP over the slots between quantile-sketch candidate cuts.
+      sketch = e(exact_dp),
+      ubsd = g(init),
+      udt = g(entropy)
+    ),
+    categorical = list(
+      cm = g(stat),
+      dmiv = g(diverg),
+      dp = e(exact_dp),
+      fetb = g(stat),
+      gmb = g(greedy),
+      ivb = e(exact_dp),
+      jedi = g(greedy),
+      jedi_mwoe = g(greedy),
+      mba = g(greedy),
+      milp = g(greedy),
+      mob = g(greedy),
+      orbe = e(bayes),
+      sab = e(exact_dp),
+      sblp = e(exact_dp),
+      # Count-Min sketch picks the heavy hitters; greedy IV merging follows.
+      sketch = g("streaming summaries"),
+      swb = g(diverg),
+      udt = g(diverg)
+    )
+  )
+}
+
 
 #' @title Control Parameters for Optimal Binning Algorithms
 #'
@@ -3156,9 +3225,38 @@ control.obwoe <- function(bin_cutoff = 0.05,
 #'   \code{\link{obwoe}} that resolves to one of the listed ids and is not
 #'   listed itself.
 #'
-#' @return A data frame with one row per algorithm id and the logical columns
-#'   \code{numerical}, \code{categorical} and \code{multinomial} (supported
-#'   feature and target types).
+#' @return A data frame with one row per algorithm id and the columns:
+#' \describe{
+#'   \item{\code{algorithm}}{The id passed to \code{obwoe(algorithm = )}.}
+#'   \item{\code{numerical}, \code{categorical}, \code{multinomial}}{Logical:
+#'     supported feature and target types.}
+#'   \item{\code{mechanism_numerical}, \code{mechanism_categorical}}{The
+#'     search that decides the partition, \code{NA} when the feature type is
+#'     unsupported: \code{"exact dynamic programming"},
+#'     \code{"exact Bayesian score maximization"},
+#'     \code{"recursive entropy partitioning"}, \code{"bottom-up MDL cost"},
+#'     \code{"statistical merging"} (chi-square or Fisher test),
+#'     \code{"isotonic regression"}, \code{"density-based"} (kernel density
+#'     cut points), \code{"distribution-based initialization"} (unsupervised
+#'     initial bins, then supervised merging),
+#'     \code{"divergence-driven merging"}, \code{"streaming summaries"}
+#'     (sketch-based candidates) or
+#'     \code{"greedy merging under an IV or WoE criterion"}. Several engines
+#'     are named after methods they do not run; this column states what the
+#'     code does.}
+#'   \item{\code{exact_numerical}, \code{exact_categorical}}{Logical,
+#'     \code{NA} when the feature type is unsupported. \code{TRUE} when the
+#'     engine finds, for each number of bins it considers, the best partition
+#'     of its ordered pre-bins into contiguous groups under its own objective;
+#'     the pre-bins themselves may come from a heuristic step, and the
+#'     objective is the engine's own, not the IV that \code{\link{obwoe}}
+#'     reports.}
+#'   \item{\code{monotonic_control_numerical},
+#'     \code{monotonic_control_categorical}}{The engine argument that
+#'     \code{control.obwoe(monotonic_trend = )} sets, \code{NA} when the
+#'     engine has none for that feature type (it then honors only
+#'     \code{"engine"}).}
+#' }
 #'
 #' @examples
 #' obwoe_algorithms()
@@ -3169,6 +3267,10 @@ control.obwoe <- function(bin_cutoff = 0.05,
 #' # Ids to tune over for numerical features only
 #' obwoe_algorithms(type = "numerical")$algorithm
 #'
+#' # Engines whose search is exact for categorical features
+#' alg <- obwoe_algorithms(type = "categorical")
+#' alg$algorithm[alg$exact_categorical]
+#'
 #' @export
 obwoe_algorithms <- function(type = c(
                                "all", "numerical", "categorical", "universal",
@@ -3178,11 +3280,28 @@ obwoe_algorithms <- function(type = c(
   type <- match.arg(type)
   reg <- .get_algorithm_registry()
 
+  mech <- .ob_algorithm_mechanisms()
+  mono <- .ob_monotonic_map()
+  # One value per algorithm id for a feature type; NA when the type is
+  # unsupported or the entry is absent.
+  per_type <- function(tbl, type, field, na) {
+    vapply(names(reg), function(a) {
+      entry <- tbl[[type]][[a]]
+      if (isTRUE(reg[[a]][[type]]) && !is.null(entry)) entry[[field]] else na
+    }, na, USE.NAMES = FALSE)
+  }
+
   out <- data.frame(
     algorithm = names(reg),
     numerical = sapply(reg, `[[`, "numerical"),
     categorical = sapply(reg, `[[`, "categorical"),
     multinomial = sapply(reg, `[[`, "multinomial"),
+    mechanism_numerical = per_type(mech, "numerical", "mechanism", NA_character_),
+    mechanism_categorical = per_type(mech, "categorical", "mechanism", NA_character_),
+    exact_numerical = per_type(mech, "numerical", "exact", NA),
+    exact_categorical = per_type(mech, "categorical", "exact", NA),
+    monotonic_control_numerical = per_type(mono, "numerical", "argument", NA_character_),
+    monotonic_control_categorical = per_type(mono, "categorical", "argument", NA_character_),
     row.names = NULL,
     stringsAsFactors = FALSE
   )

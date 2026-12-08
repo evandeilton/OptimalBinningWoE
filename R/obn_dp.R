@@ -1,9 +1,10 @@
-#' @title Optimal Binning for Numerical Variables using Dynamic Programming
+#' @title Greedy WoE Merging for Numerical Variables (named dp)
 #'
 #' @description
-#' Performs supervised discretization of continuous numerical variables using a
-#' greedy heuristic approach that resembles Dynamic Programming. This method is
-#' particularly effective at strictly enforcing monotonic trends (ascending or
+#' Performs supervised discretization of continuous numerical variables by
+#' greedy merging of adjacent bins with the closest Weight of Evidence. Despite
+#' the name, no dynamic program is solved and the search is not exact. This
+#' method is particularly effective at strictly enforcing monotonic trends (ascending or
 #' descending) in the Weight of Evidence (WoE), which is critical for the
 #' interpretability of logistic regression models in credit scoring.
 #'
@@ -59,9 +60,10 @@
 #'   }
 #'
 #' @details
-#' Although named "DP" (Dynamic Programming) in some contexts, this implementation
-#' primarily uses a \strong{greedy heuristic} to optimize the Information Value (IV)
-#' while satisfying constraints.
+#' Although named "DP" (Dynamic Programming), this implementation uses a
+#' \strong{greedy heuristic}: it builds no dynamic-programming table. The exact
+#' dynamic program of this package for categorical features is
+#' \code{\link{ob_categorical_dp}}.
 #'
 #' \strong{Algorithm Steps:}
 #' \enumerate{

@@ -83,16 +83,18 @@ A list containing:
 }
 }
 \description{
-Implements Monotonic Optimal Binning (MOB), a supervised discretization algorithm
-that enforces strict monotonicity in Weight of Evidence (WoE) values. MOB is
+Implements Monotonic Optimal Binning (MOB), a greedy supervised discretization
+algorithm that merges adjacent bins by Information Value loss and enforces
+monotonicity in Weight of Evidence (WoE) values; the search is not exact. MOB is
 designed for credit scoring and risk modeling applications where monotonicity is
 a \strong{regulatory requirement} or essential for model interpretability and
 stakeholder acceptance.
 
 Unlike heuristic methods that treat monotonicity as a post-processing step, MOB
-integrates monotonicity constraints into the core optimization loop, ensuring
-that the final binning satisfies: \eqn{\text{WoE}_1 \le \text{WoE}_2 \le \cdots \le \text{WoE}_k}
-(or the reverse for decreasing patterns).
+integrates monotonicity constraints into the merge loop, aiming for
+\eqn{\text{WoE}_1 \le \text{WoE}_2 \le \cdots \le \text{WoE}_k}
+(or the reverse for decreasing patterns); the monotonicity merges stop at
+\code{min_bins} and \code{max_iterations}, so a violation can remain.
 }
 \details{
 \strong{Algorithm Overview}
@@ -209,7 +211,7 @@ This greedy approach continues until \eqn{k \le \text{max\_bins}}.
 
 \tabular{llll}{
   \strong{Method} \tab \strong{Monotonicity} \tab \strong{Enforcement} \tab \strong{Use Case} \cr
-  MOB \tab Guaranteed \tab During optimization \tab Regulatory scorecards \cr
+  MOB \tab Enforced (down to min_bins) \tab During optimization \tab Regulatory scorecards \cr
   MBLP \tab Target \tab Iterative post-process \tab General credit models \cr
   MDLP \tab Optional \tab Post-hoc merging \tab Exploratory analysis \cr
   LDB \tab Optional \tab Post-hoc merging \tab Research/prototyping \cr
@@ -288,7 +290,7 @@ oldpar <- par(mfrow = c(1, 2))
 plot(result$woe,
   type = "b", col = "darkgreen", pch = 19, lwd = 2,
   xlab = "Bin", ylab = "WoE",
-  main = "Guaranteed Monotonic WoE"
+  main = "Monotonic WoE"
 )
 grid()
 

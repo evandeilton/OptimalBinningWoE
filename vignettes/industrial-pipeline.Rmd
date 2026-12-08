@@ -57,7 +57,7 @@ that shape the pipeline are not statistical:
 - **It must be monitored.** A scorecard that was excellent last year and is
   never re-checked is a liability.
 
-The pipeline below is organised around those five facts.
+The pipeline below is organized around those five facts.
 
 # A realistic origination base
 
@@ -317,7 +317,7 @@ head(train_woe, 3)
 # The model
 
 On WoE predictors, logistic regression is the natural choice: the transform has
-already linearised each variable against the log-odds, so what remains is
+already linearized each variable against the log-odds, so what remains is
 weighting.
 
 ```{r model}
