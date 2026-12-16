@@ -85,7 +85,7 @@ A list containing binning results with the following components:
         \item \code{unique_categories}: Number of unique input categories
         \item \code{total_obs}: Total number of observations processed
         \item \code{execution_time_ms}: Processing time in milliseconds
-        \item \code{monotonic}: Direction of WoE monotonicity ("increasing"/"decreasing")
+        \item \code{monotonic}: Direction of the WoE over the bins, always "increasing"
       }
   }
 }
@@ -110,7 +110,7 @@ The algorithm implements two main approaches:
 Key features include:
 \itemize{
   \item Rare category handling through pre-merging
-  \item Monotonicity enforcement of Weight of Evidence
+  \item Bins returned in ascending order of their Weight of Evidence
   \item Numerical stability with underflow protection
   \item Efficient chi-square caching for performance
   \item Comprehensive input validation and error handling
