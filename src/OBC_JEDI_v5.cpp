@@ -3,15 +3,18 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 // Include shared headers
 #include "common/bin_structures.h"
+#include "common/fast_prebin.h"
 #include "common/optimal_binning_common.h"
 
 using namespace Rcpp;
@@ -21,14 +24,82 @@ using namespace OptimalBinning;
 static constexpr double EPS = 1e-10;
 static constexpr double NEG_INFINITY = -std::numeric_limits<double>::infinity();
 
+// A bin. Its categories are a chain of level indices from `first` to `last`,
+// linked by OBC_JEDI::next_level_, so joining two bins is O(1) and copying a
+// bin copies no string.
+struct LevelBin {
+  int first = -1;
+  int last = -1;
+  int count = 0;
+  int count_pos = 0;
+  int count_neg = 0;
+  double woe = 0.0;
+  double iv = 0.0;
+
+  // WoE and IV with the package's Bayesian smoothing.
+  void calculate_metrics(int total_pos, int total_neg) {
+    CategoricalBin b;
+    b.count_pos = count_pos;
+    b.count_neg = count_neg;
+    b.calculate_metrics(total_pos, total_neg);
+    woe = b.woe;
+    iv = b.iv;
+  }
+};
+
+// Position tree over the IV loss of every adjacent pair: the minimum in O(1),
+// an update in O(log k), and the pairs below a bound in position order.
+class LossTree {
+  std::vector<double> min_; // node 1 is the root; leaves start at leaves_
+  size_t leaves_;
+
+  void collect(size_t node, double bound, std::vector<size_t> &out) const {
+    if (!(min_[node] <= bound))
+      return;
+    if (node >= leaves_) {
+      out.push_back(node - leaves_);
+      return;
+    }
+    collect(2 * node, bound, out);
+    collect(2 * node + 1, bound, out);
+  }
+
+public:
+  explicit LossTree(const std::vector<double> &loss) : leaves_(1) {
+    while (leaves_ < loss.size())
+      leaves_ *= 2;
+    min_.assign(2 * leaves_, std::numeric_limits<double>::infinity());
+    std::copy(loss.begin(), loss.end(),
+              min_.begin() + static_cast<std::ptrdiff_t>(leaves_));
+    for (size_t node = leaves_ - 1; node > 0; --node)
+      min_[node] = std::min(min_[2 * node], min_[2 * node + 1]);
+  }
+
+  double min() const { return min_[1]; }
+
+  void set(size_t i, double loss) {
+    size_t node = i + leaves_;
+    min_[node] = loss;
+    for (node /= 2; node > 0; node /= 2)
+      min_[node] = std::min(min_[2 * node], min_[2 * node + 1]);
+  }
+
+  // Positions with a finite loss <= bound, ascending.
+  void at_most(double bound, std::vector<size_t> &out) const {
+    out.clear();
+    collect(1, std::min(bound, std::numeric_limits<double>::max()), out);
+  }
+};
+
 // Main class. All merge decisions compare the total IV of the binning that a
 // candidate merge would produce, summed bin by bin in bin order exactly as
 // calculate_iv() does; the fast paths below reproduce that value bit for bit
-// (see find_min_loss_pair()).
+// (see reduce_bins()).
 class OBC_JEDI {
 private:
-  std::vector<std::string> feature_;
-  std::vector<int> target_;
+  std::vector<CategoryCount> levels_; // distinct categories, in name order
+  std::vector<int> next_level_;       // chains of LevelBin, by level index
+  bool binary_target_;
   int min_bins_;
   int max_bins_;
   double bin_cutoff_;
@@ -37,27 +108,14 @@ private:
   double convergence_threshold_;
   int max_iterations_;
 
-  std::vector<CategoricalBin> bins_;
+  std::vector<LevelBin> bins_;
   int total_pos_;
   int total_neg_;
   bool converged_;
   int iterations_run_;
 
-  // Per-category counts, built once in the constructor (it also yields the
-  // number of categories). Read only through bins_by_name(), so its
-  // iteration order never reaches the result.
-  std::unordered_map<std::string, CategoricalBin> bin_map_;
-  int ncat_;
-
   // Enhanced input validation with comprehensive checks
   void validate_inputs() {
-    if (feature_.size() != target_.size()) {
-      throw std::invalid_argument(
-          "Feature and target vectors must have the same length");
-    }
-    if (feature_.empty()) {
-      throw std::invalid_argument("Feature and target cannot be empty");
-    }
     // min_bins is cast to size_t in the merge loops, so a non-positive value
     // would become a huge bound that blocks every merge.
     if (min_bins_ < 1) {
@@ -65,26 +123,17 @@ private:
     }
 
     // Check for empty strings in feature
-    if (std::any_of(feature_.begin(), feature_.end(),
-                    [](const std::string &s) { return s.empty(); })) {
+    if (std::any_of(levels_.begin(), levels_.end(),
+                    [](const CategoryCount &l) { return *l.name == '\0'; })) {
       throw std::invalid_argument("Feature cannot contain empty strings. "
                                   "Consider preprocessing your data.");
     }
 
-    // Every value is checked: stopping once both 0 and 1 are seen would let
-    // a later 2 (or -1) through and produce negative counts.
-    bool has_zero = false;
-    bool has_one = false;
-    for (int t : target_) {
-      if (t == 0)
-        has_zero = true;
-      else if (t == 1)
-        has_one = true;
-      else
-        throw std::invalid_argument("Target must be binary (0/1)");
+    if (!binary_target_) {
+      throw std::invalid_argument("Target must be binary (0/1)");
     }
 
-    if (!has_zero || !has_one) {
+    if (total_pos_ == 0 || total_neg_ == 0) {
       throw std::invalid_argument("Target must contain both 0 and 1 values");
     }
   }
@@ -113,7 +162,7 @@ private:
   }
 
   // Total IV with Bayesian smoothing, summed in bin order.
-  double calculate_iv(const std::vector<CategoricalBin> &current_bins) const {
+  double calculate_iv(const std::vector<LevelBin> &current_bins) const {
     double iv = 0.0;
     for (const auto &bin : current_bins) {
       iv += iv_term(bin.count_pos, bin.count_neg);
@@ -122,14 +171,14 @@ private:
   }
 
   // Enhanced WoE and IV calculation for all bins
-  void compute_woe_iv(std::vector<CategoricalBin> &current_bins) {
+  void compute_woe_iv(std::vector<LevelBin> &current_bins) {
     for (auto &bin : current_bins) {
       bin.calculate_metrics(total_pos_, total_neg_);
     }
   }
 
   // Enhanced monotonicity check with adaptive threshold
-  bool is_monotonic(const std::vector<CategoricalBin> &current_bins) const {
+  bool is_monotonic(const std::vector<LevelBin> &current_bins) const {
     if (current_bins.size() <= 2)
       return true;
 
@@ -163,61 +212,77 @@ private:
     return true;
   }
 
-  // Optimized category name joining with pre-allocation
-  static std::string join_categories(const std::vector<std::string> &cats,
-                                     const std::string &sep) {
-    if (cats.empty())
-      return "";
-    if (cats.size() == 1)
-      return cats[0];
-
-    size_t total_size = 0;
-    for (const auto &cat : cats) {
-      total_size += cat.size();
-    }
-    total_size += sep.size() * (cats.size() - 1);
-
-    std::string result;
-    result.reserve(total_size);
-    result = cats[0];
-    for (size_t i = 1; i < cats.size(); ++i) {
-      result += sep;
-      result += cats[i];
+  // Names of a bin's categories joined by the separator.
+  std::string join_categories(const LevelBin &bin) const {
+    std::string result = levels_[static_cast<size_t>(bin.first)].name;
+    for (int l = bin.first; l != bin.last;) {
+      l = next_level_[static_cast<size_t>(l)];
+      result += bin_separator_;
+      result += levels_[static_cast<size_t>(l)].name;
     }
     return result;
   }
 
-  // Count every category in one pass (single hash lookup per row).
-  void count_categories() {
-    size_t est_cats = std::min(feature_.size() / 4, static_cast<size_t>(1024));
-    bin_map_.reserve(est_cats);
-
-    for (size_t i = 0; i < feature_.size(); ++i) {
-      const std::string &cat = feature_[i];
-      const int val = target_[i];
-
-      auto it = bin_map_.find(cat);
-      if (it == bin_map_.end()) {
-        it = bin_map_.emplace(cat, CategoricalBin()).first;
-        it->second.categories.push_back(cat);
-      }
-      CategoricalBin &bin = it->second;
-      bin.count++;
-      bin.count_pos += val;
-      bin.count_neg += (1 - val);
+  // Append the categories and counts of src to dst.
+  void append_bin(LevelBin &dst, const LevelBin &src) {
+    if (dst.first < 0) {
+      dst.first = src.first;
+    } else {
+      next_level_[static_cast<size_t>(dst.last)] = src.first;
     }
-    ncat_ = static_cast<int>(bin_map_.size());
+    dst.last = src.last;
+    dst.count += src.count;
+    dst.count_pos += src.count_pos;
+    dst.count_neg += src.count_neg;
+  }
+
+  // Order the levels by name (bytes) and add up levels with equal names: the
+  // same bytes under two encodings, or NA and the string "NA".
+  //
+  // Names are compared by the eight bytes that follow the prefix common to all
+  // of them, packed into an integer; the strings are read only on ties.
+  void sort_levels() {
+    if (levels_.empty())
+      return;
+    size_t prefix = std::strlen(levels_[0].name);
+    for (const auto &l : levels_) {
+      size_t k = 0;
+      while (k < prefix && l.name[k] == levels_[0].name[k])
+        ++k;
+      prefix = k;
+    }
+    std::vector<std::pair<std::uint64_t, CategoryCount>> keyed;
+    keyed.reserve(levels_.size());
+    for (const auto &l : levels_) {
+      std::uint64_t key = 0;
+      const char *c = l.name + prefix;
+      for (int shift = 56; shift >= 0 && *c != '\0'; shift -= 8, ++c)
+        key |= static_cast<std::uint64_t>(static_cast<unsigned char>(*c)) << shift;
+      keyed.emplace_back(key, l);
+    }
+    std::sort(keyed.begin(), keyed.end(), [](const auto &a, const auto &b) {
+      if (a.first != b.first)
+        return a.first < b.first;
+      return std::strcmp(a.second.name, b.second.name) < 0;
+    });
+    for (size_t j = 0; j < levels_.size(); ++j)
+      levels_[j] = keyed[j].second;
+
+    size_t kept = 0;
+    for (size_t j = 0; j < levels_.size(); ++j) {
+      if (kept > 0 && std::strcmp(levels_[kept - 1].name, levels_[j].name) == 0) {
+        levels_[kept - 1].count_pos += levels_[j].count_pos;
+        levels_[kept - 1].count_neg += levels_[j].count_neg;
+      } else {
+        levels_[kept++] = levels_[j];
+      }
+    }
+    levels_.resize(kept);
+    next_level_.assign(kept, -1);
   }
 
   // Enhanced bin initialization with improved statistical handling
   void initial_binning() {
-    total_pos_ = 0;
-    total_neg_ = 0;
-    for (int val : target_) {
-      total_pos_ += val;
-      total_neg_ += (1 - val);
-    }
-
     // Check for extremely imbalanced datasets
     if (total_pos_ < 5 || total_neg_ < 5) {
       Rcpp::warning("Dataset has fewer than 5 samples in one class. Results "
@@ -227,20 +292,17 @@ private:
     bins_by_name();
   }
 
-  // Move the per-category bins into bins_ in name order. Hash-map iteration
-  // order depends on the row order and on the C++ library; the stable sorts
-  // below keep the name order for ties.
+  // One bin per category, in name order: the stable sorts below keep the name
+  // order for ties.
   void bins_by_name() {
-    bins_.clear();
-    bins_.reserve(bin_map_.size());
-    for (auto &kv : bin_map_) {
-      bins_.push_back(std::move(kv.second));
+    bins_.resize(levels_.size());
+    for (size_t j = 0; j < levels_.size(); ++j) {
+      LevelBin &b = bins_[j];
+      b.first = b.last = static_cast<int>(j);
+      b.count_pos = levels_[j].count_pos;
+      b.count_neg = levels_[j].count_neg;
+      b.count = b.count_pos + b.count_neg;
     }
-    bin_map_.clear();
-    std::sort(bins_.begin(), bins_.end(),
-              [](const CategoricalBin &a, const CategoricalBin &b) {
-                return a.categories.front() < b.categories.front();
-              });
   }
 
   // Enhanced rare category merging with improved handling
@@ -253,7 +315,7 @@ private:
 
     // Sort by frequency (rarest first); equal counts keep name order.
     std::stable_sort(bins_.begin(), bins_.end(),
-                     [](const CategoricalBin &a, const CategoricalBin &b) {
+                     [](const LevelBin &a, const LevelBin &b) {
                        return a.count < b.count;
                      });
 
@@ -268,23 +330,17 @@ private:
     const size_t keep_rare =
         std::min(n_rare, static_cast<size_t>(std::max(min_bins_, 0)));
 
-    std::vector<CategoricalBin> new_bins;
+    std::vector<LevelBin> new_bins;
     new_bins.reserve(bins_.size());
 
-    CategoricalBin others;
+    LevelBin others;
 
     for (size_t pos = 0; pos < bins_.size(); ++pos) {
       auto &b = bins_[pos];
       if (b.count >= cutoff_count || pos >= n_rare - keep_rare) {
         new_bins.push_back(std::move(b));
       } else {
-        others.categories.insert(others.categories.end(),
-                                 std::make_move_iterator(b.categories.begin()),
-                                 std::make_move_iterator(b.categories.end()));
-        others.count += b.count;
-        others.count_pos += b.count_pos;
-        others.count_neg += b.count_neg;
-        others.update_count();
+        append_bin(others, b);
       }
     }
 
@@ -300,7 +356,7 @@ private:
     compute_woe_iv(bins_);
     // Ascending WoE; ties by ascending count, then the current order.
     std::stable_sort(bins_.begin(), bins_.end(),
-                     [](const CategoricalBin &a, const CategoricalBin &b) {
+                     [](const LevelBin &a, const LevelBin &b) {
                        if (a.woe != b.woe) return a.woe < b.woe;
                        return a.count < b.count;
                      });
@@ -310,15 +366,8 @@ private:
   // bin's metrics depend on its own counts and the fixed totals), so it is the
   // only one recomputed.
   void merge_bins(size_t idx) {
-    CategoricalBin &dst = bins_[idx];
-    CategoricalBin &src = bins_[idx + 1];
-    dst.categories.insert(dst.categories.end(),
-                          std::make_move_iterator(src.categories.begin()),
-                          std::make_move_iterator(src.categories.end()));
-    dst.count += src.count;
-    dst.count_pos += src.count_pos;
-    dst.count_neg += src.count_neg;
-    dst.update_count();
+    LevelBin &dst = bins_[idx];
+    append_bin(dst, bins_[idx + 1]);
     dst.calculate_metrics(total_pos_, total_neg_);
     bins_.erase(bins_.begin() + static_cast<std::ptrdiff_t>(idx) + 1);
   }
@@ -337,78 +386,134 @@ private:
     return acc;
   }
 
-  // Adjacent pair whose merge loses the least IV: the first i minimizing
-  // calculate_iv(bins) - calculate_iv(bins with i, i+1 merged).
+  // Greedy minimum-IV-loss merging of WoE-adjacent bins while the bin count
+  // is above `target` (and above `floor_bins`). Each step merges the first pair
+  // i minimizing calculate_iv(bins) - calculate_iv(bins with i, i+1 merged).
   //
   // Evaluating that exact difference for every pair is O(B^2) per merge, so
-  // the local form terms[i] + terms[i+1] - merged, which equals it
-  // up to rounding, screens the candidates first and only those within a
-  // rigorous rounding bound of the best are evaluated exactly. The exact
-  // values decide, with the same strict "<" in index order, so the chosen
-  // pair is the one the full evaluation would choose.
-  size_t find_min_loss_pair(const std::vector<double> &terms) const {
-    const size_t nb = bins_.size();
-    std::vector<double> merged(nb - 1);
-    std::vector<double> local(nb - 1);
-    double max_merged = 0.0;
-    double min_local = std::numeric_limits<double>::infinity();
-    for (size_t i = 0; i + 1 < nb; ++i) {
-      merged[i] = iv_term(bins_[i].count_pos + bins_[i + 1].count_pos,
-                          bins_[i].count_neg + bins_[i + 1].count_neg);
-      local[i] = (terms[i] + terms[i + 1]) - merged[i];
-      max_merged = std::max(max_merged, std::fabs(merged[i]));
-      min_local = std::min(min_local, local[i]);
-    }
-
-    std::vector<double> prefix(nb + 1);
-    prefix[0] = 0.0;
-    double abs_sum = 0.0;
-    for (size_t j = 0; j < nb; ++j) {
-      prefix[j + 1] = prefix[j] + terms[j];
-      abs_sum += std::fabs(terms[j]);
-    }
-    const double original_iv = prefix[nb];
-
-    // |exact - local| is bounded by the rounding of two length-nb sums plus
-    // a few operations; 4x that bound on each side keeps every pair that
-    // could be the exact minimizer.
-    const double bound = 4.0 * static_cast<double>(2 * nb + 8) * DBL_EPSILON *
-                         (abs_sum + max_merged);
-    const double cut = min_local + 2.0 * bound;
-
-    double min_iv_loss = std::numeric_limits<double>::max();
-    size_t merge_index = 0;
-    for (size_t i = 0; i + 1 < nb; ++i) {
-      if (!(local[i] <= cut))
-        continue;
-      const double iv_loss =
-          original_iv - iv_after_merge(prefix, terms, i, merged[i]);
-      if (iv_loss < min_iv_loss) {
-        min_iv_loss = iv_loss;
-        merge_index = i;
-      }
-    }
-    return merge_index;
-  }
-
-  // Greedy minimum-IV-loss merging of WoE-adjacent bins while the bin count
-  // is above `target` (and above `floor_bins`).
+  // the local form terms[i] + terms[i+1] - merged, which equals it up to
+  // rounding, is kept in a tree; only the pairs within a rigorous rounding
+  // bound of the best can be the exact minimizer. A single such pair is the
+  // answer; several are told apart by their exact values (first_exact_min()).
   void reduce_bins(size_t target, size_t floor_bins) {
-    if (bins_.size() <= target || bins_.size() <= floor_bins ||
-        bins_.size() < 2)
+    const size_t stop = std::max(std::max(target, floor_bins), size_t(1));
+    const size_t nb = bins_.size();
+    if (nb <= stop)
       return;
-    std::vector<double> terms(bins_.size());
-    for (size_t j = 0; j < bins_.size(); ++j) {
-      terms[j] = iv_term(bins_[j].count_pos, bins_[j].count_neg);
+
+    // Linked list over the initial positions; next[i] == nb after the last.
+    std::vector<size_t> next(nb), prev(nb);
+    std::vector<double> terms(nb), merged(nb, 0.0);
+    std::vector<double> loss(nb, std::numeric_limits<double>::infinity());
+    double abs_sum = 0.0, max_merged = 0.0;
+    for (size_t i = 0; i < nb; ++i) {
+      next[i] = i + 1;
+      prev[i] = i > 0 ? i - 1 : nb;
+      terms[i] = iv_term(bins_[i].count_pos, bins_[i].count_neg);
+      abs_sum += std::fabs(terms[i]);
     }
-    while (bins_.size() > target && bins_.size() > floor_bins &&
-           bins_.size() >= 2) {
-      const size_t idx = find_min_loss_pair(terms);
-      merge_bins(idx);
-      terms.erase(terms.begin() + static_cast<std::ptrdiff_t>(idx) + 1);
-      terms[idx] = iv_term(bins_[idx].count_pos, bins_[idx].count_neg);
+    auto pair_loss = [&](size_t i) {
+      const LevelBin &a = bins_[i], &b = bins_[next[i]];
+      merged[i] = iv_term(a.count_pos + b.count_pos, a.count_neg + b.count_neg);
+      max_merged = std::max(max_merged, std::fabs(merged[i]));
+      return (terms[i] + terms[next[i]]) - merged[i];
+    };
+    for (size_t i = 0; i + 1 < nb; ++i)
+      loss[i] = pair_loss(i);
+    LossTree tree(loss);
+
+    std::vector<size_t> near_min;
+    for (size_t alive = nb; alive > stop; --alive) {
+      // |exact - local| is bounded by the rounding of two length-nb sums plus
+      // a few operations; 4x that bound on each side keeps every pair that
+      // could be the exact minimizer. nb, abs_sum and max_merged never
+      // decrease, so they bound the current values from above.
+      const double bound = 4.0 * static_cast<double>(2 * nb + 8) *
+                           DBL_EPSILON * (abs_sum + max_merged);
+      tree.at_most(tree.min() + 2.0 * bound, near_min);
+      const size_t i = near_min.size() == 1
+                           ? near_min[0]
+                           : first_exact_min(near_min, terms, merged, next);
+
+      const size_t j = next[i];
+      append_bin(bins_[i], bins_[j]);
+      abs_sum += std::max(0.0, std::fabs(merged[i]) - std::fabs(terms[i]) -
+                                   std::fabs(terms[j]));
+      terms[i] = merged[i];
+      next[i] = next[j];
+      if (next[j] < nb)
+        prev[next[j]] = i;
+      tree.set(j, std::numeric_limits<double>::infinity());
+      tree.set(i, next[i] < nb ? pair_loss(i)
+                               : std::numeric_limits<double>::infinity());
+      if (prev[i] < nb)
+        tree.set(prev[i], pair_loss(prev[i]));
       Rcpp::checkUserInterrupt();
     }
+
+    size_t kept = 0;
+    for (size_t i = 0; i < nb; i = next[i]) {
+      bins_[kept] = bins_[i];
+      bins_[kept].calculate_metrics(total_pos_, total_neg_);
+      ++kept;
+    }
+    bins_.resize(kept);
+  }
+
+  // First of the ascending pairs whose exact IV loss is minimal: the total IV
+  // minus the total after the merge, both summed in bin order.
+  //
+  // The sums of all the pairs advance together over the bins, sorted by value;
+  // adding the same term keeps the order. Sums that become equal stay equal, so
+  // they are followed as one, and the scan stops when a single value is left.
+  static size_t first_exact_min(const std::vector<size_t> &pairs,
+                                const std::vector<double> &terms,
+                                const std::vector<double> &merged,
+                                const std::vector<size_t> &next) {
+    const size_t nb = terms.size();
+    std::vector<std::pair<double, size_t>> sums; // partial sum, first pair
+    std::pair<double, size_t> started(0.0, nb);  // already holds the next bin
+    size_t q = 0;
+    double prefix = 0.0; // sum of the bins before i
+    for (size_t i = 0; i < nb; i = next[i]) {
+      size_t kept = 0;
+      for (const auto &s : sums) {
+        const double sum = s.first + terms[i];
+        if (kept > 0 && sums[kept - 1].first == sum) {
+          sums[kept - 1].second = std::min(sums[kept - 1].second, s.second);
+        } else {
+          sums[kept++] = {sum, s.second};
+        }
+      }
+      sums.resize(kept);
+      if (started.second < nb) {
+        const auto at = std::lower_bound(
+            sums.begin(), sums.end(), started.first,
+            [](const std::pair<double, size_t> &s, double v) { return s.first < v; });
+        // An equal sum belongs to an earlier pair, which wins the tie.
+        if (at == sums.end() || at->first != started.first)
+          sums.insert(at, started);
+        started.second = nb;
+      }
+      if (q < pairs.size() && pairs[q] == i) {
+        started = {prefix + merged[i], i};
+        ++q;
+      } else if (q == pairs.size() && sums.size() == 1) {
+        return sums[0].second;
+      }
+      prefix += terms[i];
+    }
+
+    double min_loss = std::numeric_limits<double>::infinity();
+    size_t best = nb;
+    for (const auto &s : sums) {
+      const double loss = prefix - s.first;
+      if (loss < min_loss || (loss == min_loss && s.second < best)) {
+        min_loss = loss;
+        best = s.second;
+      }
+    }
+    return best;
   }
 
   // Enhanced pre-bin merging with improved IV consideration
@@ -480,7 +585,7 @@ private:
 
     // Track best solution seen so far
     double best_iv = prev_iv;
-    std::vector<CategoricalBin> best_bins = bins_;
+    std::vector<LevelBin> best_bins = bins_;
 
     while (iterations_run_ < max_iterations_) {
       if (is_monotonic(bins_) &&
@@ -539,22 +644,26 @@ private:
   }
 
 public:
-  OBC_JEDI(std::vector<std::string> feature, std::vector<int> target,
+  OBC_JEDI(std::vector<CategoryCount> levels, bool binary_target,
            int min_bins, int max_bins, double bin_cutoff, int max_n_prebins,
            std::string bin_separator, double convergence_threshold,
            int max_iterations)
-      : feature_(std::move(feature)), target_(std::move(target)),
+      : levels_(std::move(levels)), binary_target_(binary_target),
         min_bins_(min_bins), max_bins_(max_bins), bin_cutoff_(bin_cutoff),
         max_n_prebins_(max_n_prebins),
         bin_separator_(std::move(bin_separator)),
         convergence_threshold_(convergence_threshold),
         max_iterations_(max_iterations), bins_(), total_pos_(0),
-        total_neg_(0), converged_(false), iterations_run_(0), ncat_(0) {
+        total_neg_(0), converged_(false), iterations_run_(0) {
+    for (const auto &l : levels_) {
+      total_pos_ += l.count_pos;
+      total_neg_ += l.count_neg;
+    }
     validate_inputs();
 
     // Adjust parameters based on unique category count
-    count_categories();
-    const int ncat = ncat_;
+    sort_levels();
+    const int ncat = static_cast<int>(levels_.size());
 
     if (ncat < min_bins_) {
       min_bins_ = std::max(1, ncat);
@@ -568,17 +677,9 @@ public:
   }
 
   void fit() {
-    if (ncat_ <= 2) {
+    if (levels_.size() <= 2) {
       // Trivial case: <= 2 categories, one bin each, in name order.
       bins_by_name();
-      int total_pos = 0, total_neg = 0;
-      for (const auto &bin : bins_) {
-        total_pos += bin.count_pos;
-        total_neg += bin.count_neg;
-      }
-
-      total_pos_ = total_pos;
-      total_neg_ = total_neg;
       compute_woe_iv(bins_);
       converged_ = true;
       iterations_run_ = 0;
@@ -612,7 +713,7 @@ public:
     double total_iv = 0.0;
 
     for (size_t i = 0; i < n_bins; ++i) {
-      bin_names[i] = join_categories(bins_[i].categories, bin_separator_);
+      bin_names[i] = join_categories(bins_[i]);
       woes[i] = bins_[i].woe;
       ivs[i] = bins_[i].iv;
       counts[i] = bins_[i].count;
@@ -647,31 +748,32 @@ Rcpp::List optimal_binning_categorical_jedi(
     stop("Feature and target vectors must have the same length");
   }
 
-  std::vector<std::string> feature_vec;
-  std::vector<int> target_vec;
+  const R_xlen_t n = target.size();
+  const int *y = INTEGER(target);
+  int other_bits = 0;
+  for (R_xlen_t i = 0; i < n; ++i) {
+    other_bits |= y[i] & ~1; // NA_INTEGER also sets a bit
+  }
+  const bool binary_target = other_bits == 0;
 
-  feature_vec.reserve(static_cast<size_t>(feature.size()));
-  target_vec.reserve(static_cast<size_t>(target.size()));
-
-  int na_feature_count = 0;
-
-  for (R_xlen_t i = 0; i < feature.size(); ++i) {
-    // NA handling in feature
-    SEXP s = STRING_ELT(feature, i);
-    if (s == NA_STRING) {
-      feature_vec.emplace_back("NA");
-      na_feature_count++;
-    } else {
-      feature_vec.emplace_back(CHAR(s));
-    }
-
-    // NA handling in target
-    if (IntegerVector::is_na(target[i])) {
+  // Any other class is an error raised below; only the levels matter then.
+  std::vector<int> no_events;
+  if (!binary_target) {
+    const int *na = std::find(y, y + n, NA_INTEGER);
+    if (na != y + n) {
       stop("Target cannot contain NA values at position %d",
-           static_cast<long long>(i) + 1);
-    } else {
-      target_vec.push_back(target[i]);
+           static_cast<long long>(na - y) + 1);
     }
+    no_events.assign(static_cast<size_t>(n), 0);
+    y = no_events.data();
+  }
+  std::vector<CategoryCount> levels = count_categories(feature, y);
+
+  // NA is counted as the category "NA".
+  int na_feature_count = 0;
+  for (const auto &l : levels) {
+    if (l.name == CHAR(NA_STRING))
+      na_feature_count = l.count_pos + l.count_neg;
   }
 
   // Warn about NA values in feature
@@ -682,8 +784,8 @@ Rcpp::List optimal_binning_categorical_jedi(
   }
 
   try {
-    OBC_JEDI jedi(std::move(feature_vec), std::move(target_vec), min_bins,
-                  max_bins, bin_cutoff, max_n_prebins, bin_separator,
+    OBC_JEDI jedi(std::move(levels), binary_target, min_bins, max_bins,
+                  bin_cutoff, max_n_prebins, bin_separator,
                   convergence_threshold, max_iterations);
     jedi.fit();
     return jedi.get_results();

@@ -115,6 +115,11 @@ levels, except for ORBE, which defaults to the predictive score.
     7 times on a character feature of that size with 20 levels, and over 50
     times with 20,000 levels, where the cost no longer grows with the square of
     the number of levels.
+*   `ob_numerical_jedi()` and `ob_categorical_jedi()` (the default algorithm for
+    a binary target) return the same bins faster. With one million rows: about
+    3 to 4 times on a continuous feature, 9 times on a feature with few distinct
+    values, and 11 times on a character feature with 20 levels. With 5,000
+    levels and a tiny `bin_cutoff`, about 60 times on 100,000 rows.
 
 ## Bug fixes
 
