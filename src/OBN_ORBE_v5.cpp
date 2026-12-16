@@ -7,7 +7,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <vector>
 
 /**
@@ -20,6 +19,7 @@
  * constraint on the posterior WoE.
  */
 
+#include "common/orbe_atoms.h"
 #include "common/orbe_core.h"
 
 using namespace OptimalBinning;
@@ -110,44 +110,48 @@ Rcpp::List optimal_binning_numerical_orbe(
     parse_trend(monotonic_trend, shapes);
 
     // ---- Rows with a non-missing feature (NA / NaN rows are excluded) -----
-    std::vector<std::pair<double, int>> rows;
-    rows.reserve(static_cast<size_t>(len));
-    double tot_e = 0.0;
-    for (R_xlen_t i = 0; i < len; ++i) {
-      const int t = target[i];
-      if (t == NA_INTEGER) throw std::invalid_argument("Target contains missing values (NA).");
-      if (t != 0 && t != 1) throw std::invalid_argument("Target must be binary (0 or 1).");
-      const double x = feature[i];
-      if (std::isnan(x)) continue;
-      rows.emplace_back(x + 0.0, t);  // -0.0 == +0.0
-      tot_e += t;
+    const int* y = INTEGER(target);
+    const double* x = REAL(feature);
+    const size_t len_s = static_cast<size_t>(len);
+    unsigned not_binary = 0;
+    size_t events = 0, finite = 0;
+    for (size_t i = 0; i < len_s; ++i) {
+      not_binary |= static_cast<unsigned>(y[i]) & ~1u;
+      events += static_cast<size_t>(y[i] & 1);
+      finite += static_cast<size_t>(x[i] - x[i] == 0.0);
     }
-    if (rows.empty()) throw std::invalid_argument("Feature has no non-missing values.");
-    const double tot_n = static_cast<double>(rows.size());
+    if (not_binary != 0) {
+      // NA_INTEGER is not binary either; the first invalid row gives the error
+      for (size_t i = 0; i < len_s; ++i) {
+        if (y[i] == NA_INTEGER) throw std::invalid_argument("Target contains missing values (NA).");
+        if (y[i] != 0 && y[i] != 1) {
+          throw std::invalid_argument("Target must be binary (0 or 1).");
+        }
+      }
+    }
+    // Infinite values are counted apart, so the rows below are finite
+    orbe::InfiniteRows inf;
+    size_t n_rows = len_s;
+    std::vector<double> finite_x;
+    std::vector<int> finite_y;
+    if (finite < len_s) {
+      finite_x.reserve(finite);
+      finite_y.reserve(finite);
+      for (size_t i = 0; i < len_s; ++i) {
+        const size_t e = static_cast<size_t>(y[i]);
+        if (std::isnan(x[i])) { --n_rows; events -= e; }
+        else if (x[i] == R_PosInf) { ++inf.pos_n; inf.pos_e += e; }
+        else if (x[i] == R_NegInf) { ++inf.neg_n; inf.neg_e += e; }
+        else { finite_x.push_back(x[i]); finite_y.push_back(y[i]); }
+      }
+      x = finite_x.data();
+      y = finite_y.data();
+    }
+    if (n_rows == 0) throw std::invalid_argument("Feature has no non-missing values.");
+    const double tot_n = static_cast<double>(n_rows), tot_e = static_cast<double>(events);
     if (tot_e == 0.0 || tot_e == tot_n) {
       throw std::invalid_argument(
         "Target must contain both classes (0 and 1) among the non-missing feature values.");
-    }
-    std::sort(rows.begin(), rows.end());
-
-    // ---- Distinct values --------------------------------------------------
-    std::vector<double> d_val, d_n, d_e;
-    for (size_t i = 0; i < rows.size();) {
-      size_t j = i;
-      double e = 0.0;
-      while (j < rows.size() && rows[j].first == rows[i].first) { e += rows[j].second; ++j; }
-      d_val.push_back(rows[i].first);
-      d_n.push_back(static_cast<double>(j - i));
-      d_e.push_back(e);
-      i = j;
-    }
-    // -Inf cannot be a cutpoint: it joins the smallest finite value
-    if (d_val.size() > 1 && std::isinf(d_val[0]) && d_val[0] < 0) {
-      d_n[1] += d_n[0];
-      d_e[1] += d_e[0];
-      d_val.erase(d_val.begin());
-      d_n.erase(d_n.begin());
-      d_e.erase(d_e.begin());
     }
 
     // ---- Atoms: distinct values, grouped by frequency above the cap -------
@@ -158,17 +162,8 @@ Rcpp::List optimal_binning_numerical_orbe(
     const size_t cap = static_cast<size_t>(orbe::atom_cap(max_n_prebins, max_bins, unimodal));
     // Enough atoms for min_bins bins, within the cap
     const size_t min_atoms = std::min(static_cast<size_t>(min_bins), cap);
-    const std::vector<size_t> atom_end = orbe::group_atoms(d_n, cap, min_atoms);
-    std::vector<double> upper, cum_n(1, 0.0), cum_e(1, 0.0);
-    size_t from = 0;
-    for (size_t end : atom_end) {
-      double run_n = cum_n.back(), run_e = cum_e.back();
-      for (size_t i = from; i < end; ++i) { run_n += d_n[i]; run_e += d_e[i]; }
-      upper.push_back(d_val[end - 1]);
-      cum_n.push_back(run_n);
-      cum_e.push_back(run_e);
-      from = end;
-    }
+    const orbe::Atoms atoms = orbe::AtomBuilder(x, y, finite, inf, cap, min_atoms).build();
+    const std::vector<double>& upper = atoms.upper, &cum_n = atoms.cum_n, &cum_e = atoms.cum_e;
     const int u = static_cast<int>(upper.size());
 
     // ---- Prior ------------------------------------------------------------
@@ -178,10 +173,13 @@ Rcpp::List optimal_binning_numerical_orbe(
 
     // ---- Fit --------------------------------------------------------------
     const double n_min = orbe::min_bin_rows(bin_cutoff, tot_n);
-    // Prior over partitions: each partition with k bins has weight inversely
-    // proportional to the number of partitions of the atoms into at most k bins
+    // Prior over partitions (evidence only): each partition with k bins has
+    // weight inversely proportional to the number of partitions of the atoms
+    // into at most k bins
     std::vector<double> log_prior_k;
-    if (partition_prior == "bins") log_prior_k = orbe::log_partitions_at_most(u, kmax, true);
+    if (partition_prior == "bins" && criterion == "evidence") {
+      log_prior_k = orbe::log_partitions_at_most(u, kmax, true);
+    }
     const orbe::Fit fit = orbe::fit(cum_n, cum_e, min_bins, max_bins, n_min, a, b,
                                     shapes, true, bin_penalty,
                                     criterion == "predictive", se_rule, log_prior_k);

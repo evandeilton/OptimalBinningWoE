@@ -4,7 +4,8 @@
 #include <Rcpp.h>
 #include <algorithm>
 #include <cmath>
-#include <map>
+#include <cstdint>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -23,6 +24,7 @@
  * groups are returned in increasing order of posterior WoE.
  */
 
+#include "common/fast_prebin.h"
 #include "common/orbe_core.h"
 
 using namespace OptimalBinning;
@@ -30,11 +32,18 @@ using namespace OptimalBinning;
 namespace {
 
 struct Level {
-  std::string name;
-  double n = 0.0;
-  double e = 0.0;
-  bool missing = false;  // the missing-value category, labeled "NA"
+  const char* name;      // bytes of a string of the feature
+  double n;
+  double e;
+  bool missing;          // the missing-value category, labeled "NA"
+  std::uint64_t prefix;  // first 8 bytes of the name, in byte-wise order
 };
+
+// Byte-wise order of the names, as strcmp(); the prefix settles most pairs.
+int compare_names(const Level& x, const Level& y) {
+  if (x.prefix != y.prefix) return x.prefix < y.prefix ? -1 : 1;
+  return std::strcmp(x.name, y.name);
+}
 
 // Observed event rate order, compared exactly as e_x n_y < e_y n_x; ties by
 // count, then by name (byte-wise), then the missing category last.
@@ -42,8 +51,50 @@ bool rate_less(const Level& x, const Level& y) {
   const double lhs = x.e * y.n, rhs = y.e * x.n;
   if (lhs != rhs) return lhs < rhs;
   if (x.n != y.n) return x.n < y.n;
-  if (x.name != y.name) return x.name < y.name;
+  const int c = compare_names(x, y);
+  if (c != 0) return c < 0;
   return !x.missing && y.missing;
+}
+
+// First 8 bytes as a big-endian integer, zero-padded: ordered as strcmp().
+std::uint64_t name_prefix(const char* s) {
+  std::uint64_t p = 0;
+  for (int i = 0; i < 8; ++i) {
+    p = (p << 8) | static_cast<unsigned char>(*s);
+    if (*s) ++s;
+  }
+  return p;
+}
+
+bool is_ascii(const char* s) {
+  for (; *s; ++s) {
+    if (static_cast<unsigned char>(*s) > 127) return false;
+  }
+  return true;
+}
+
+// Rows and events of each category. Equal bytes in two encodings are one
+// category; R keeps a single copy of every ASCII string, so only the other
+// names can repeat.
+std::vector<Level> count_levels(SEXP feature, const int* y) {
+  std::vector<Level> levels, other;
+  for (const CategoryCount& c : count_categories(feature, y)) {
+    const double e = c.count_pos, n = e + c.count_neg;
+    const Level lv = {c.name, n, e, c.name == CHAR(NA_STRING), name_prefix(c.name)};
+    (is_ascii(c.name) ? levels : other).push_back(lv);
+  }
+  std::sort(other.begin(), other.end(), [](const Level& p, const Level& q) {
+    return compare_names(p, q) < 0;
+  });
+  for (size_t i = 0; i < other.size(); ++i) {
+    if (i > 0 && compare_names(other[i], other[i - 1]) == 0) {
+      levels.back().n += other[i].n;
+      levels.back().e += other[i].e;
+    } else {
+      levels.push_back(other[i]);
+    }
+  }
+  return levels;
 }
 
 } // namespace
@@ -99,27 +150,25 @@ Rcpp::List optimal_binning_categorical_orbe(
     // ---- Counts per category ----------------------------------------------
     // Missing values form their own category, kept apart from a category
     // named "NA"; it is labeled "NA" in the output, as in the other engines.
-    std::map<std::string, Level> table;
-    Level na_level;
-    na_level.name = "NA";
-    na_level.missing = true;
-    double tot_e = 0.0;
+    const int* y = INTEGER(target);
+    unsigned not_binary = 0;
+    R_xlen_t events = 0;
     for (R_xlen_t i = 0; i < len; ++i) {
-      const int t = target[i];
-      if (t == NA_INTEGER) throw std::invalid_argument("Target cannot contain missing values.");
-      if (t != 0 && t != 1) throw std::invalid_argument("Target must contain only values 0 and 1.");
-      Level* lv;
-      if (feature[i] == NA_STRING) {
-        lv = &na_level;
-      } else {
-        const std::string key = Rcpp::as<std::string>(feature[i]);
-        lv = &table[key];
-        lv->name = key;
-      }
-      lv->n += 1.0;
-      lv->e += t;
-      tot_e += t;
+      not_binary |= static_cast<unsigned>(y[i]) & ~1u;
+      events += y[i] & 1;
     }
+    if (not_binary != 0) {
+      // NA_INTEGER is not binary either; the first invalid row gives the error
+      for (R_xlen_t i = 0; i < len; ++i) {
+        if (y[i] == NA_INTEGER) {
+          throw std::invalid_argument("Target cannot contain missing values.");
+        }
+        if (y[i] != 0 && y[i] != 1) {
+          throw std::invalid_argument("Target must contain only values 0 and 1.");
+        }
+      }
+    }
+    const double tot_e = static_cast<double>(events);
     const double tot_n = static_cast<double>(len);
     if (tot_e == 0.0 || tot_e == tot_n) {
       throw std::invalid_argument("Target must contain both values 0 and 1.");
@@ -128,17 +177,17 @@ Rcpp::List optimal_binning_categorical_orbe(
     // ---- Order by observed event rate -------------------------------------
     double a, b;
     orbe::prior_parameters(tot_e / tot_n, prior_strength, a, b);
-    std::vector<Level> levels;
-    levels.reserve(table.size() + 1);
-    for (const auto& kv : table) levels.push_back(kv.second);
-    if (na_level.n > 0.0) {
-      if (table.count("NA") > 0) {
-        Rcpp::warning("The feature has missing values and a category named \"NA\". They "
-                      "are fitted as separate categories, but both are labeled \"NA\", so "
-                      "applying the bins scores missing rows with the WoE of the first bin "
-                      "labeled \"NA\". Recode the category \"NA\" before fitting.");
-      }
-      levels.push_back(na_level);
+    std::vector<Level> levels = count_levels(feature, INTEGER(target));
+    bool missing = false, named_na = false;
+    for (const Level& lv : levels) {
+      if (lv.missing) missing = true;
+      else if (std::strcmp(lv.name, "NA") == 0) named_na = true;
+    }
+    if (missing && named_na) {
+      Rcpp::warning("The feature has missing values and a category named \"NA\". They "
+                    "are fitted as separate categories, but both are labeled \"NA\", so "
+                    "applying the bins scores missing rows with the WoE of the first bin "
+                    "labeled \"NA\". Recode the category \"NA\" before fitting.");
     }
     std::sort(levels.begin(), levels.end(), rate_less);
     const size_t n_levels = levels.size();
@@ -147,8 +196,8 @@ Rcpp::List optimal_binning_categorical_orbe(
     size_t hits = 0;
     std::string example;
     for (const Level& lv : levels) {
-      if (!bin_separator.empty() && lv.name.find(bin_separator) != std::string::npos) {
-        if (hits == 0 || lv.name < example) example = lv.name;
+      if (!bin_separator.empty() && std::strstr(lv.name, bin_separator.c_str()) != nullptr) {
+        if (hits == 0 || example.compare(lv.name) > 0) example = lv.name;
         ++hits;
       }
     }
@@ -186,11 +235,11 @@ Rcpp::List optimal_binning_categorical_orbe(
     // would only exclude groupings.
     const double n_min = orbe::min_bin_rows(bin_cutoff, tot_n);
     const std::vector<orbe::Shape> shapes = {orbe::Shape::None};
-    // Prior over groupings: each grouping into k groups has weight inversely
+    // Prior over groupings (evidence only): each grouping into k groups has weight inversely
     // proportional to the number of set partitions of the categories into at
     // most k; counted on the categories because the pooled atoms depend on y
     std::vector<double> log_prior_k;
-    if (partition_prior == "bins") {
+    if (partition_prior == "bins" && criterion == "evidence") {
       log_prior_k = orbe::log_partitions_at_most(static_cast<int>(n_levels), kmax, false);
     }
     const orbe::Fit fit = orbe::fit(cum_n, cum_e, min_bins, max_bins, n_min, a, b,
@@ -207,11 +256,11 @@ Rcpp::List optimal_binning_categorical_orbe(
       grp_n[i] = cum_n[static_cast<size_t>(hi)] - cum_n[static_cast<size_t>(lo)];
       grp_e[i] = cum_e[static_cast<size_t>(hi)] - cum_e[static_cast<size_t>(lo)];
       grp_logit[i] = orbe::posterior_logit(grp_n[i], grp_e[i], a, b);
-      const size_t from = lo == 0 ? 0 : atom_end[static_cast<size_t>(lo) - 1];
+      const size_t first = lo == 0 ? 0 : atom_end[static_cast<size_t>(lo) - 1];
       const size_t to = atom_end[static_cast<size_t>(hi) - 1];
       std::string label;
-      for (size_t l = from; l < to; ++l) {
-        if (l > from) label += bin_separator;
+      for (size_t l = first; l < to; ++l) {
+        if (l > first) label += bin_separator;
         label += levels[l].name;
       }
       grp_label[i] = label;
@@ -219,8 +268,8 @@ Rcpp::List optimal_binning_categorical_orbe(
     }
     std::vector<size_t> perm(k);
     for (size_t i = 0; i < k; ++i) perm[i] = i;
-    std::stable_sort(perm.begin(), perm.end(), [&](size_t x, size_t y) {
-      return grp_logit[x] < grp_logit[y];
+    std::stable_sort(perm.begin(), perm.end(), [&](size_t p, size_t q) {
+      return grp_logit[p] < grp_logit[q];
     });
 
     // ---- Output -----------------------------------------------------------
