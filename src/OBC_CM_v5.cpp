@@ -159,7 +159,6 @@ private:
   int total_pos;
   int total_neg;
   int unique_categories;
-  bool is_increasing;
   bool converged;
   int iterations_run;
   std::vector<std::string> warnings;
@@ -194,7 +193,6 @@ public:
   total_pos(0),
   total_neg(0),
   unique_categories(0),
-  is_increasing(true),
   converged(false),
   iterations_run(0)
   {
@@ -229,6 +227,7 @@ public:
       
       // 4. Calculate final metrics
       calculate_woe_iv();
+      order_bins_by_woe();
       
       // 5. Validate final bins
       validate_final_bins();
@@ -448,9 +447,6 @@ private:
     // Step 3: Main ChiMerge loop. Every step stops at min_bins, so the bin
     // count never falls below it.
     merge_bins_chimerge();
-    
-    // Step 4: Enforce monotonicity
-    enforce_monotonicity();
   }
   
   /**
@@ -483,8 +479,6 @@ private:
       }
       // # nocov end
     }
-    
-    enforce_monotonicity();
   }
   
   /**
@@ -593,71 +587,17 @@ private:
   }
   
   /**
-   * @brief Enforce monotonicity of WoE
+   * @brief Put the bins in ascending order of their WoE
+   *
+   * Smoothing shrinks the WoE of small bins the most, so the pooled WoE of
+   * merged levels can pass the WoE of a neighboring bin. Levels have no order of
+   * their own, so the bins are reordered, not merged. Equal WoE keeps its order.
    */
-  void enforce_monotonicity() {
-    if (bins.size() <= 1) return;
-    
-    determine_monotonicity_direction();
-    
-    bool changed = true;
-    int mono_iterations = 0;
-    const int max_mono_iterations = static_cast<int>(bins.size()) * 2;
-    
-    while (changed && mono_iterations < max_mono_iterations) {
-      changed = false;
-      
-      for (size_t i = 0; i < bins.size() - 1; ++i) {
-        bool violation = is_increasing ? 
-        (bins[i].woe > bins[i + 1].woe + EPSILON) :
-        (bins[i].woe < bins[i + 1].woe - EPSILON);
-        
-        if (violation && bins.size() > static_cast<size_t>(min_bins)) {
-          absorb(bins[i], bins[i + 1]);
-          bins.erase(bins.begin() + static_cast<std::ptrdiff_t>(i) + 1);
-          bins[i].woe = calculate_woe(bins[i].count_pos, bins[i].count_neg);
-          changed = true;
-          break; // Restart
-        }
-      }
-      
-      mono_iterations++;
-    }
-    
-    if (mono_iterations >= max_mono_iterations) {
-      warnings.push_back("Monotonicity enforcement reached iteration limit");
-    }
-  }
-  
-  /**
-   * @brief Determine monotonicity direction using regression
-   */
-  void determine_monotonicity_direction() {
-    if (bins.size() < 2) {
-      is_increasing = true;
-      return;
-    }
-    
-    // Use simple linear regression
-    double sum_x = 0, sum_y = 0, sum_xy = 0, sum_x2 = 0;
-    for (size_t i = 0; i < bins.size(); ++i) {
-      double x = static_cast<double>(i);
-      double y = bins[i].woe;
-      sum_x += x;
-      sum_y += y;
-      sum_xy += x * y;
-      sum_x2 += x * x;
-    }
-    
-    double n = static_cast<double>(bins.size());
-    double denom = n * sum_x2 - sum_x * sum_x;
-    
-    if (std::abs(denom) < EPSILON) {
-      is_increasing = (bins.back().woe >= bins.front().woe);
-    } else {
-      double slope = (n * sum_xy - sum_x * sum_y) / denom;
-      is_increasing = (slope >= 0);
-    }
+  void order_bins_by_woe() {
+    std::stable_sort(bins.begin(), bins.end(),
+                     [](const CategoryRangeBin& a, const CategoryRangeBin& b) {
+                       return a.woe < b.woe;
+                     });
   }
   
   /**
@@ -698,20 +638,6 @@ private:
       if (bins[i].first >= bins[i].last) {
         Rcpp::stop("Empty bin detected at position " + std::to_string(i));
       }
-    }
-    
-    // Check monotonicity
-    bool mono_violated = false;
-    for (size_t i = 0; i < bins.size() - 1; ++i) {
-      if (is_increasing && bins[i].woe > bins[i + 1].woe + EPSILON) {
-        mono_violated = true;
-      } else if (!is_increasing && bins[i].woe < bins[i + 1].woe - EPSILON) {
-        mono_violated = true;
-      }
-    }
-    
-    if (mono_violated) {
-      warnings.push_back("Monotonicity not perfectly achieved");
     }
   }
   
@@ -824,7 +750,7 @@ private:
         Rcpp::Named("unique_categories") = unique_categories,
         Rcpp::Named("total_obs") = total_pos + total_neg,
         Rcpp::Named("execution_time_ms") = duration_ms,
-        Rcpp::Named("monotonic") = is_increasing ? "increasing" : "decreasing"
+        Rcpp::Named("monotonic") = "increasing"
       )
     );
   }

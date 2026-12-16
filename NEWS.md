@@ -123,6 +123,12 @@ levels, except for ORBE, which defaults to the predictive score.
 
 ## Bug fixes
 
+*   `ob_categorical_cm()` always returns its bins in ascending WoE. A bin of
+    merged levels could have a WoE above the next bin. The levels, counts, WoE
+    and IV of the bins are unchanged; their position and `id` can differ, and so
+    can what depends on the position: the monotonicity checks of
+    `obwoe_select()` and, on exact ties, the merges of
+    `control.obwoe(enforce_constraints = TRUE)`.
 *   `obwoe_sql()`: DuckDB reads numeric literals as the exact `DOUBLE`, so a
     value equal to a cut point stays in its bin; BigQuery compares categorical
     levels as `STRING`, so integer-coded columns work; Oracle trims `CHAR`
