@@ -426,15 +426,14 @@ cmp
 row <- function(a) cmp[cmp$algorithm == a, ]
 ```
 
-`amount` is a hard case, and the spread is the point. `jedi`, `mdlp` and `dp`
-find partitions worth an IV of `r row("jedi")$iv`, `r row("mdlp")$iv` and
-`r row("dp")$iv`; `mob` stops at `r row("mob")$n_bins` bins and finds almost
-nothing (IV `r row("mob")$iv`). `ir` lands in between with
-`r row("ir")$n_bins` bins and an IV of `r row("ir")$iv`: enforcing
-monotonicity on a variable whose empirical rate violates it can only be done by
-pooling, so the shape constraint is paid for in resolution. Running four or
-five algorithms on the awkward variables and reading this table is cheap and
-usually decisive.
+`amount` is a hard case. `mob`, `dp`, `mdlp` and `jedi` find partitions worth an
+IV of `r row("mob")$iv`, `r row("dp")$iv`, `r row("mdlp")$iv` and
+`r row("jedi")$iv`, with `r row("mob")$n_bins`, `r row("dp")$n_bins`,
+`r row("mdlp")$n_bins` and `r row("jedi")$n_bins` bins: `mdlp` gets there with
+one cut. `ir` has `r row("ir")$n_bins` bins and an IV of `r row("ir")$iv`:
+isotonic regression pools every value that breaks the order, which here leaves
+fewer bins than `mob`, `dp` and `jedi` keep. Running four or five algorithms on
+the awkward variables and reading this table is cheap and usually decisive.
 
 # Applying the transformation
 

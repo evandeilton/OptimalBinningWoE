@@ -54,7 +54,7 @@ inline double mob_safe_cut(double a, double b) {
  * Key features:
  * 1. Creates initial pre-bins based on frequency distribution
  * 2. Merges rare bins to ensure statistical stability
- * 3. Enforces monotonicity in WoE values
+ * 3. Enforces monotonicity in WoE values, trying both directions
  * 4. Optimizes bin boundaries to maximize information value
  * 5. Handles special cases (few unique values, extreme values)
  * 6. Applies Laplace smoothing for robust WoE calculation
@@ -338,9 +338,44 @@ private:
     merge_rare_bins();
     calculate_woe_iv();
 
-    if (!is_monotonic_woe()) {
-      enforce_monotonicity();
+    // Noise can mislead the count of WoE increments, so both directions are
+    // merged from the same bins and the better result is kept. The direction of
+    // the majority of the increments goes first and wins ties.
+    const std::vector<NumericalBin> start = bins;
+    const int start_iterations = iterations;
+    const bool increasing = majority_increases();
+    merge_towards(increasing);
+
+    const std::vector<NumericalBin> first = bins;
+    const int first_iterations = iterations;
+    const int first_rank = trend_rank(increasing);
+    const double first_iv = get_total_iv();
+
+    bins = start;
+    iterations = start_iterations;
+    merge_towards(!increasing);
+
+    // The better trend wins; at equal rank, the larger total IV decides. The
+    // margin keeps rounding from breaking a tie.
+    const int second_rank = trend_rank(!increasing);
+    const bool better = second_rank != first_rank ? second_rank > first_rank
+                                                  : get_total_iv() > first_iv * (1.0 + 1e-12);
+    if (!better) {
+      bins = first;
+      iterations = first_iterations;
     }
+
+    // Reported through `converged` (no R warning).
+    if (iterations >= max_iterations) {
+      converged = false;
+    }
+  }
+
+  /**
+   * @brief Monotonicity in the given direction, then reduction to max_bins.
+   */
+  void merge_towards(bool increasing) {
+    enforce_monotonicity(increasing);
 
     while (static_cast<int>(bins.size()) > max_bins && iterations < max_iterations) {
       merge_bins(find_optimal_merge());
@@ -350,14 +385,7 @@ private:
     // With Laplace smoothing the WoE of a merged bin is not necessarily between
     // the WoE of its two parts, so the max_bins reduction above can re-create
     // a violation. Enforce again (merging only lowers the bin count).
-    if (!is_monotonic_woe()) {
-      enforce_monotonicity();
-    }
-
-    // Reported through `converged` (no R warning).
-    if (iterations >= max_iterations) {
-      converged = false;
-    }
+    enforce_monotonicity(increasing);
   }
 
   void merge_rare_bins() {
@@ -435,67 +463,55 @@ private:
    * "increasing", reported it as a violation and merged bins needlessly.
    */
   bool is_monotonic_woe() const {
-    bool non_decreasing = true;
-    bool non_increasing = true;
-    for (size_t i = 1; i < bins.size(); i++) {
-      if (bins[i].woe < bins[i - 1].woe) non_decreasing = false;
-      if (bins[i].woe > bins[i - 1].woe) non_increasing = false;
-    }
-    return non_decreasing || non_increasing;
+    return follows(true) || follows(false);
   }
 
-  void enforce_monotonicity() {
-    // Direction by majority vote over adjacent pairs. Taking it from the first
-    // two bins alone let sampling noise in the two lowest pre-bins decide, and
-    // on a clearly increasing feature the "decreasing" guess merged everything
-    // above them into one bin, stopping at min_bins with non-monotonic WoE.
+  // Whether the WoE never moves against the given direction.
+  bool follows(bool increasing) const {
+    for (size_t i = 1; i < bins.size(); i++) {
+      if (increasing ? bins[i].woe < bins[i - 1].woe : bins[i].woe > bins[i - 1].woe) return false;
+    }
+    return true;
+  }
+
+  // 2 when the bins reached the direction they were merged towards, 1 when
+  // they are only monotone the other way, else 0.
+  int trend_rank(bool increasing) const {
+    if (follows(increasing)) return 2;
+    return follows(!increasing) ? 1 : 0;
+  }
+
+  // Direction of the majority of the WoE increments.
+  bool majority_increases() const {
     int n_inc = 0;
     int n_dec = 0;
     for (size_t k = 1; k < bins.size(); k++) {
       if (bins[k].woe > bins[k - 1].woe) n_inc++;
       else if (bins[k].woe < bins[k - 1].woe) n_dec++;
     }
-    const bool should_increase = n_inc >= n_dec;
+    return n_inc >= n_dec;
+  }
 
+  /**
+   * @brief Merge violations of the given direction until the WoE is monotonic,
+   * min_bins is reached, or max_iterations is exhausted.
+   *
+   * The two bins of the first violation are always the ones merged. If the
+   * merged bin violates the order with the bin before it, the next pass merges
+   * those two; merging bin i + 1 instead would keep the violation and pool a
+   * bin that is in order.
+   */
+  void enforce_monotonicity(bool increasing) {
     while (!is_monotonic_woe() && iterations < max_iterations && static_cast<int>(bins.size()) > min_bins) {
-      // First violation of the direction fixed on entry. The loop is entered
-      // only for a sequence that is neither non-decreasing nor non-increasing,
-      // so a violation of either direction exists; the bound is defensive.
+      // The WoE is not monotonic in either direction, so a violation exists;
+      // the bound is defensive.
       size_t i = 1;
       while (i < bins.size() &&
-             ((should_increase && !(bins[i].woe < bins[i - 1].woe)) ||
-              (!should_increase && !(bins[i].woe > bins[i - 1].woe)))) {
+             !(increasing ? bins[i].woe < bins[i - 1].woe : bins[i].woe > bins[i - 1].woe)) {
         ++i;
       }
       if (i >= bins.size()) break;
-
-      // Would merging i-1 and i fix the violation with both neighbors?
-      NumericalBin merged_bin = bins[i - 1];
-      merged_bin.upper_bound = bins[i].upper_bound;
-      merged_bin.count += bins[i].count;
-      merged_bin.count_pos += bins[i].count_pos;
-      merged_bin.count_neg += bins[i].count_neg;
-      const double merged_woe = calculate_bin_woe(merged_bin);
-
-      bool merge_fixes = true;
-      if (i > 1) {
-        if ((should_increase && merged_woe < bins[i - 2].woe) ||
-            (!should_increase && merged_woe > bins[i - 2].woe)) {
-          merge_fixes = false;
-        }
-      }
-      if (i < bins.size() - 1) {
-        if ((should_increase && bins[i + 1].woe < merged_woe) ||
-            (!should_increase && bins[i + 1].woe > merged_woe)) {
-          merge_fixes = false;
-        }
-      }
-
-      if (!merge_fixes && i < bins.size() - 1) {
-        merge_bins(i);        // merge i and i+1 instead
-      } else {
-        merge_bins(i - 1);    // merge i-1 and i
-      }
+      merge_bins(i - 1);
       iterations++;
     }
   }

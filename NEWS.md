@@ -5,7 +5,8 @@ and engine options reachable from `obwoe()`. **Reported WoE and IV change for
 every algorithm.** With the default settings of `obwoe()`, the cut points and
 level groups that the engines find are unchanged on complete data without rare
 levels, except for ORBE, which defaults to the predictive score, and for
-numerical JEDI, which chooses the direction of the trend better.
+numerical JEDI, MOB, MRBLP and OSLP, which choose the direction of the trend
+better.
 
 ## Breaking changes and numerical results
 
@@ -87,6 +88,10 @@ numerical JEDI, which chooses the direction of the trend better.
     target) merges toward an increasing and a decreasing trend and keeps the
     better result, so noise rarely makes it follow the wrong trend and lose much
     of the IV. Cut points change for some features.
+*   `ob_numerical_mob()`, `ob_numerical_mrblp()` and `ob_numerical_oslp()` also
+    try both trends, and merge only the bins that break the order of the WoE.
+    They keep much more of the IV on features with a noisy trend, and cut points
+    change for many features.
 *   ORBE: grouping many distinct values into atoms keeps at least `min_bins`
     atoms when one value holds most of the rows.
 

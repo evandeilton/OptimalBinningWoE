@@ -75,8 +75,8 @@ inline double pure_bin_pvalue(double pos, double neg, double tp, double tn) {
  * Algorithm Overview:
  * 1. Pre-binning on quantiles of the distinct values
  * 2. Greedy merging of bins below bin_cutoff (IV-loss based direction)
- * 3. Monotonicity enforcement in WoE values (direction by majority vote)
- * 4. Reduction to max_bins (smallest combined IV), then monotonicity again
+ * 3. Monotonicity enforcement in WoE values (both directions are tried)
+ * 4. Reduction to max_bins (least IV loss), then monotonicity again
  *
  * Bins are right-closed, (lower, upper].
  *
@@ -415,6 +415,11 @@ private:
    * @brief Merge monotonicity violations until the WoE is monotonic in the
    * given direction, min_bins is reached, or max_iterations is exhausted.
    *
+   * The two bins of the first violation are always the ones merged. If the
+   * merged bin violates the order with the bin before it, the next pass merges
+   * those two; merging bin i + 1 instead would keep the violation and pool a
+   * bin that is in order.
+   *
    * There is no IV-convergence exit, which could return a WoE that is still
    * not monotonic; the documented algorithm merges violations until none is
    * left.
@@ -430,29 +435,60 @@ private:
         ++i;
       }
 
-      if (i > 1) {
-        // If merging i-1 and i would cause a new violation with i-2, merge
-        // i and i+1 instead when possible.
-        const double test_woe = estimateMergedWoE(i - 1, i);
-        const bool new_violation = (increasing && test_woe < woe_values[i - 2]) ||
-                                   (!increasing && test_woe > woe_values[i - 2]);
-        if (new_violation && i < woe_values.size() - 1) {
-          mergeBins(i);
-        } else {
-          mergeBins(i - 1);
-        }
-      } else {
-        mergeBins(0);
-      }
-
+      mergeBins(i - 1);
       calculateBins();
       iterations_run++;
     }
   }
 
   void enforceMonotonicity() {
+    // Noise can mislead the count of WoE increments, so both directions are
+    // merged from the same bins and the better result is kept. The direction of
+    // the majority of the increments goes first and wins ties.
+    const std::vector<double> start = bin_edges;
+    const int start_iterations = iterations_run;
     const bool increasing = guessTrend();
+    mergeTowards(increasing);
 
+    const std::vector<double> first = bin_edges;
+    const bool first_converged = converged;
+    const int first_iterations = iterations_run;
+    const int first_rank = trendRank(increasing);
+    const double first_iv = total_iv;
+
+    bin_edges = start;
+    calculateBins();
+    iterations_run = start_iterations;
+    mergeTowards(!increasing);
+
+    // The better trend wins; at equal rank, the larger total IV decides. The
+    // margin keeps rounding from breaking a tie.
+    const int second_rank = trendRank(!increasing);
+    const bool better = second_rank != first_rank ? second_rank > first_rank
+                                                  : total_iv > first_iv * (1.0 + 1e-12);
+    if (!better) {
+      bin_edges = first;
+      calculateBins();
+      converged = first_converged;
+      iterations_run = first_iterations;
+    }
+  }
+
+  // 2 when the bins reached the direction they were merged towards, 1 when
+  // they are only monotone the other way, else 0.
+  int trendRank(bool increasing) const {
+    if (isMonotonic(increasing)) return 2;
+    return isMonotonic(!increasing) ? 1 : 0;
+  }
+
+  /**
+   * @brief Monotonicity in the given direction, then reduction to max_bins.
+   *
+   * The reduction can itself re-create a violation (the smoothed WoE of a
+   * merged bin need not lie between its parts), so monotonicity is enforced
+   * again afterwards.
+   */
+  void mergeTowards(bool increasing) {
     mergeViolations(increasing);
 
     // If too many bins, merge the adjacent pair whose fusion loses the least IV.
@@ -462,7 +498,6 @@ private:
       iterations_run++;
     }
 
-    // The max_bins reduction can re-create a violation: enforce again.
     mergeViolations(increasing);
 
     // converged == false only when max_iterations stopped work that remained.
@@ -471,6 +506,7 @@ private:
     converged = !(iterations_run >= max_iterations && pending);
   }
 
+  // Direction of the majority of the WoE increments.
   bool guessTrend() const {
     int inc = 0, dec = 0;
     for (size_t i = 1; i < woe_values.size(); i++) {
@@ -549,25 +585,6 @@ private:
    */
   double computeIVLoss(size_t i, size_t /*j*/) const {
     return total_iv - ivAfterMerge(i);
-  }
-
-  /**
-   * @brief WoE of the bin that merging bins i and j would produce.
-   */
-  double estimateMergedWoE(size_t i, size_t j) const {
-    const double merged_pos = count_pos_values[i] + count_pos_values[j];
-    const double merged_neg = count_neg_values[i] + count_neg_values[j];
-    const double total_pos = std::accumulate(count_pos_values.begin(), count_pos_values.end(), 0.0);
-    const double total_neg = std::accumulate(count_neg_values.begin(), count_neg_values.end(), 0.0);
-
-    const double k_after = static_cast<double>(bin_edges.size() - 2);
-    const double dist_pos = (merged_pos + laplace_smoothing) / (total_pos + k_after * laplace_smoothing);
-    const double dist_neg = (merged_neg + laplace_smoothing) / (total_neg + k_after * laplace_smoothing);
-
-    if (dist_pos <= 0.0 || dist_neg <= 0.0) {
-      return 0.0;
-    }
-    return std::log(dist_pos / dist_neg);
   }
 
   /**

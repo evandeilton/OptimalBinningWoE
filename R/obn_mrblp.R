@@ -2,9 +2,9 @@
 #'
 #' @description
 #' Implements a greedy binning algorithm with monotonicity enforcement and
-#' \strong{majority-vote direction detection}. \emph{Important Note}: Despite the
-#' "Likelihood Ratio Pre-binning" designation in the name, the algorithm
-#' uses \strong{equal-frequency pre-binning} without likelihood ratio statistics.
+#' a \strong{trend chosen by merging in both directions}.
+#' \emph{Important Note}: Despite the "Likelihood Ratio Pre-binning"
+#' designation in the name, the algorithm uses \strong{equal-frequency pre-binning} without likelihood ratio statistics.
 #' The algorithm is functionally a variant of Monotonic Optimal Binning (MOB) with
 #' minor differences in merge strategies.
 #'
@@ -111,20 +111,24 @@
 #'
 #' \strong{Phase 4: Monotonicity Enforcement}
 #'
-#' The algorithm determines the desired monotonicity direction via \strong{majority vote}:
+#' The bins are merged twice from the same starting point, once toward an
+#' increasing and once toward a decreasing WoE, and the better result is kept: the
+#' one whose WoE reached its own direction; otherwise one that is monotone the
+#' other way; at equal rank, the one with the larger total IV. The direction of the
+#' majority of the WoE increments goes first and wins ties. A vote alone is easily
+#' misled by noise, because many small increments can outnumber one large change.
 #'
-#' \deqn{\text{increasing} = \begin{cases} \text{TRUE} & \text{if } \#\{\text{WoE}_i > \text{WoE}_{i-1}\} \ge \#\{\text{WoE}_i < \text{WoE}_{i-1}\} \\ \text{FALSE} & \text{otherwise} \end{cases}}
-#'
-#' This is also the rule used by MOB. It differs from:
-#' \itemize{
-#'   \item \strong{MBLP}: Uses Pearson correlation between bin indices and WoE
-#' }
+#' MOB and OSLP choose between the two results in the same way. \strong{MBLP} uses the Pearson correlation
+#' between bin indices and WoE instead.
 #'
 #' Violations are detected as:
 #' \deqn{\text{violation} = \begin{cases} \text{WoE}_i < \text{WoE}_{i-1} & \text{if increasing} \\ \text{WoE}_i > \text{WoE}_{i-1} & \text{if decreasing} \end{cases}}
 #'
-#' Violating bins are merged iteratively until monotonicity is achieved or
-#' \code{min_bins} is reached.
+#' The bins \eqn{i-1} and \eqn{i} of the first violation are merged. If the merged
+#' bin violates the order with the bin before it, those two are merged next, so
+#' only bins that break the order are pooled.
+#'
+#' Merging stops when the WoE is monotonic or \code{min_bins} is reached.
 #'
 #' \strong{Phase 5: Bin Count Reduction}
 #'
@@ -150,15 +154,15 @@
 #'     binning, cutpoints maximizing LR would theoretically yield optimal class
 #'     separation. \strong{However, this is not implemented}.
 #'   \item \strong{Practical Equivalence}: The algorithm is functionally equivalent to
-#'     MOB with minor differences in direction detection and merge strategies.
+#'     MOB with minor differences in how rare and pure bins are merged.
 #' }
 #'
 #' \strong{Comparison with Related Methods}
 #'
 #' \tabular{llll}{
 #'   \strong{Method} \tab \strong{Pre-binning} \tab \strong{Direction Detection} \tab \strong{Merge Criterion} \cr
-#'   MRBLP \tab Equal-frequency \tab Majority vote \tab Min IV loss \cr
-#'   MOB \tab Equal-frequency \tab Majority vote \tab Min IV loss \cr
+#'   MRBLP \tab Equal-frequency \tab Both tried \tab Min IV loss \cr
+#'   MOB \tab Equal-frequency \tab Both tried \tab Min IV loss \cr
 #'   MBLP \tab Quantile-based \tab Pearson correlation \tab Min IV loss \cr
 #'   MDLP \tab Equal-frequency \tab N/A (optional) \tab MDL cost \cr
 #' }
@@ -170,9 +174,10 @@
 #' \strong{When to Use MRBLP vs Alternatives}
 #'
 #' \itemize{
-#'   \item \strong{Use MRBLP}: If you specifically need majority-vote direction detection.
-#'   \item \strong{Use MOB}: For simplicity and slightly faster direction detection.
-#'   \item \strong{Use MBLP}: For more robust direction detection via correlation.
+#'   \item \strong{Use MRBLP}: If bins without events or without non-events should
+#'     stay apart only when the data support them.
+#'   \item \strong{Use MOB}: For the base algorithm without that rule.
+#'   \item \strong{Use MBLP}: For a direction taken from the correlation.
 #'   \item \strong{Use MDLP}: For merging by an MDL cost without mandatory
 #'     monotonicity.
 #' }
