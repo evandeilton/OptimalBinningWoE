@@ -426,10 +426,10 @@ cmp
 row <- function(a) cmp[cmp$algorithm == a, ]
 ```
 
-`amount` is a hard case, and the spread is the point. `mdlp` and `dp` find
-partitions worth an IV of `r row("mdlp")$iv` and `r row("dp")$iv`; `jedi` and
-`mob` stop at `r row("jedi")$n_bins` bins and find almost nothing (IV
-`r row("jedi")$iv` and `r row("mob")$iv`). `ir` lands in between with
+`amount` is a hard case, and the spread is the point. `jedi`, `mdlp` and `dp`
+find partitions worth an IV of `r row("jedi")$iv`, `r row("mdlp")$iv` and
+`r row("dp")$iv`; `mob` stops at `r row("mob")$n_bins` bins and finds almost
+nothing (IV `r row("mob")$iv`). `ir` lands in between with
 `r row("ir")$n_bins` bins and an IV of `r row("ir")$iv`: enforcing
 monotonicity on a variable whose empirical rate violates it can only be done by
 pooling, so the shape constraint is paid for in resolution. Running four or

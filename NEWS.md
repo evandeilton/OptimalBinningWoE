@@ -4,7 +4,8 @@ One reporting convention for every algorithm, missing values in their own bin,
 and engine options reachable from `obwoe()`. **Reported WoE and IV change for
 every algorithm.** With the default settings of `obwoe()`, the cut points and
 level groups that the engines find are unchanged on complete data without rare
-levels, except for ORBE, which defaults to the predictive score.
+levels, except for ORBE, which defaults to the predictive score, and for
+numerical JEDI, which chooses the direction of the trend better.
 
 ## Breaking changes and numerical results
 
@@ -82,6 +83,10 @@ levels, except for ORBE, which defaults to the predictive score.
     `criterion = "evidence"` alone does not reproduce 1.15.0 partitions where
     `bin_cutoff` or the atoms left fewer than `min_bins` bins. `min_bins = 1`
     is unaffected.
+*   `ob_numerical_jedi()` (the default for a numerical feature and a binary
+    target) merges toward an increasing and a decreasing trend and keeps the
+    better result, so noise rarely makes it follow the wrong trend and lose much
+    of the IV. Cut points change for some features.
 *   ORBE: grouping many distinct values into atoms keeps at least `min_bins`
     atoms when one value holds most of the rows.
 
@@ -116,7 +121,7 @@ levels, except for ORBE, which defaults to the predictive score.
     times with 20,000 levels, where the cost no longer grows with the square of
     the number of levels.
 *   `ob_numerical_jedi()` and `ob_categorical_jedi()` (the default algorithm for
-    a binary target) return the same bins faster. With one million rows: about
+    a binary target) are faster. With one million rows: about
     3 to 4 times on a continuous feature, 9 times on a feature with few distinct
     values, and 11 times on a character feature with 20 levels. With 5,000
     levels and a tiny `bin_cutoff`, about 60 times on 100,000 rows.
