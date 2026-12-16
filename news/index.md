@@ -179,6 +179,14 @@ the predictive score.
 
 ### Bug fixes
 
+- [`ob_categorical_cm()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_cm.md)
+  always returns its bins in ascending WoE. A bin of merged levels could
+  have a WoE above the next bin. The levels, counts, WoE and IV of the
+  bins are unchanged; their position and `id` can differ, and so can
+  what depends on the position: the monotonicity checks of
+  [`obwoe_select()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_select.md)
+  and, on exact ties, the merges of
+  `control.obwoe(enforce_constraints = TRUE)`.
 - [`obwoe_sql()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe_sql.md):
   DuckDB reads numeric literals as the exact `DOUBLE`, so a value equal
   to a cut point stays in its bin; BigQuery compares categorical levels

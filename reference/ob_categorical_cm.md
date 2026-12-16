@@ -131,8 +131,7 @@ A list containing binning results with the following components:
 
   - `execution_time_ms`: Processing time in milliseconds
 
-  - `monotonic`: Direction of WoE monotonicity
-    ("increasing"/"decreasing")
+  - `monotonic`: Direction of the WoE over the bins, always "increasing"
 
 ## Details
 
@@ -150,7 +149,7 @@ Key features include:
 
 - Rare category handling through pre-merging
 
-- Monotonicity enforcement of Weight of Evidence
+- Bins returned in ascending order of their Weight of Evidence
 
 - Numerical stability with underflow protection
 

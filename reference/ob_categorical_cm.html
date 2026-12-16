@@ -165,7 +165,7 @@ Defaults to FALSE.</p></dd>
 <li><p><code>unique_categories</code>: Number of unique input categories</p></li>
 <li><p><code>total_obs</code>: Total number of observations processed</p></li>
 <li><p><code>execution_time_ms</code>: Processing time in milliseconds</p></li>
-<li><p><code>monotonic</code>: Direction of WoE monotonicity ("increasing"/"decreasing")</p></li>
+<li><p><code>monotonic</code>: Direction of the WoE over the bins, always "increasing"</p></li>
 </ul></li>
 </ul></div>
     <div class="section level2">
@@ -178,7 +178,7 @@ Defaults to FALSE.</p></dd>
    multiple passes with decreasing significance thresholds (0.5 → 0.001),
    creating more robust binning structures particularly for noisy data.</p>
 <p>Key features include:</p><ul><li><p>Rare category handling through pre-merging</p></li>
-<li><p>Monotonicity enforcement of Weight of Evidence</p></li>
+<li><p>Bins returned in ascending order of their Weight of Evidence</p></li>
 <li><p>Numerical stability with underflow protection</p></li>
 <li><p>Efficient chi-square caching for performance</p></li>
 <li><p>Comprehensive input validation and error handling</p></li>

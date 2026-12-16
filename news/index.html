@@ -112,6 +112,8 @@
 <div class="section level3">
 <h3 id="bug-fixes-1-16-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-16-0"></a></h3>
 <ul><li>
+<code><a href="../reference/ob_categorical_cm.html">ob_categorical_cm()</a></code> always returns its bins in ascending WoE. A bin of merged levels could have a WoE above the next bin. The levels, counts, WoE and IV of the bins are unchanged; their position and <code>id</code> can differ, and so can what depends on the position: the monotonicity checks of <code><a href="../reference/obwoe_select.html">obwoe_select()</a></code> and, on exact ties, the merges of <code>control.obwoe(enforce_constraints = TRUE)</code>.</li>
+<li>
 <code><a href="../reference/obwoe_sql.html">obwoe_sql()</a></code>: DuckDB reads numeric literals as the exact <code>DOUBLE</code>, so a value equal to a cut point stays in its bin; BigQuery compares categorical levels as <code>STRING</code>, so integer-coded columns work; Oracle trims <code>CHAR</code> padding and gets the subquery alias it requires; <code>style = "view"</code> writes statements that SQLite, Hive and SQL Server accept; <code>indent</code> is validated.</li>
 <li>Features whose binning fails are named, with the reason, in one warning from <code><a href="../reference/obwoe.html">obwoe()</a></code> and <code><a href="../reference/step_obwoe.html">step_obwoe()</a></code>.</li>
 <li>
