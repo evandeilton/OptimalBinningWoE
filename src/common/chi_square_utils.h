@@ -10,6 +10,8 @@
 
 #include "optimal_binning_common.h"
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace OptimalBinning {
 
@@ -120,57 +122,81 @@ inline double calculate_chi_square(
 }
 
 /**
- * @brief Linear cache for adjacent bin chi-square values
+ * @brief Adjacent-pair chi-square merging over a fixed sequence of bins
+ *
+ * The bins form a linked list over their initial positions, and a tournament
+ * tree holds the statistic of each pair (bin, next bin), stored at the position
+ * of the left bin. The minimum is read in O(1), leftmost pair first on ties; a
+ * merge updates at most three leaves in O(log k).
  */
-class ChiSquareCache {
+class ChiMergeList {
 private:
-  std::vector<double> cache_;
-  size_t num_bins_;
-  static constexpr double INVALID_VALUE = -1.0;
-  
+  static constexpr double kNoPair = std::numeric_limits<double>::infinity();
+
+  std::vector<int> pos_, neg_;
+  std::vector<size_t> prev_, next_; // next_ == k: last bin
+  std::vector<double> chi_;         // padded with kNoPair to leaves_ entries
+  std::vector<size_t> tree_;        // position of the minimum of each node
+  size_t leaves_;
+  size_t alive_;
+
+  size_t winner(size_t node) const {
+    const size_t l = tree_[2 * node], r = tree_[2 * node + 1];
+    return chi_[r] < chi_[l] ? r : l; // ties go to the left
+  }
+
+  void refresh(size_t i) {
+    chi_[i] = next_[i] < pos_.size()
+                  ? calculate_chi_square(pos_[i], neg_[i], pos_[next_[i]], neg_[next_[i]])
+                  : kNoPair;
+    climb(i);
+  }
+
+  void climb(size_t i) {
+    for (size_t node = (i + leaves_) / 2; node > 0; node /= 2) tree_[node] = winner(node);
+  }
+
 public:
-  ChiSquareCache() : num_bins_(0) {}
-  
-  explicit ChiSquareCache(size_t n) : num_bins_(n) {
-    resize(n);
-  }
-  
-  void resize(size_t n) {
-    num_bins_ = n;
-    size_t cache_size = (n > 1) ? (n - 1) : 0;
-    cache_.assign(cache_size, INVALID_VALUE);
-  }
-  
-  double get(size_t i) const {
-    if (i >= cache_.size()) return INVALID_VALUE;
-    return cache_[i];
-  }
-  
-  void set(size_t i, double value) {
-    if (i < cache_.size() && value >= 0) {
-      cache_[i] = value;
+  ChiMergeList(std::vector<int> pos, std::vector<int> neg)
+      : pos_(std::move(pos)), neg_(std::move(neg)), prev_(pos_.size()),
+        next_(pos_.size()), leaves_(2), alive_(pos_.size()) {
+    const size_t k = pos_.size();
+    while (leaves_ < k) leaves_ *= 2;
+    chi_.assign(leaves_, kNoPair);
+    tree_.resize(2 * leaves_);
+    for (size_t i = 0; i < k; ++i) {
+      prev_[i] = i > 0 ? i - 1 : 0;
+      next_[i] = i + 1;
+      if (i + 1 < k) chi_[i] = calculate_chi_square(pos_[i], neg_[i], pos_[i + 1], neg_[i + 1]);
     }
+    for (size_t i = 0; i < leaves_; ++i) tree_[leaves_ + i] = i;
+    for (size_t node = leaves_ - 1; node > 0; --node) tree_[node] = winner(node);
   }
-  
-  void invalidate(size_t i) {
-    if (i < cache_.size()) cache_[i] = INVALID_VALUE;
-  }
-  
-  void invalidate_after_merge(size_t merge_idx) {
-    if (merge_idx > 0 && merge_idx - 1 < cache_.size()) {
-      cache_[merge_idx - 1] = INVALID_VALUE;
-    }
-    if (merge_idx < cache_.size()) {
-      cache_[merge_idx] = INVALID_VALUE;
-    }
-  }
-  
-  void clear() {
-    std::fill(cache_.begin(), cache_.end(), INVALID_VALUE);
-  }
-  
-  static bool is_valid(double value) {
-    return value >= 0;
+
+  /// Number of bins left
+  size_t size() const { return alive_; }
+  /// Position of the left bin of the most similar pair
+  size_t best() const { return tree_[1]; }
+  /// Chi-square of the most similar pair (+Inf when one bin is left)
+  double min_chi() const { return chi_[best()]; }
+  /// Position following bin i, or the initial number of bins after the last one
+  size_t next(size_t i) const { return next_[i]; }
+  int count_pos(size_t i) const { return pos_[i]; }
+  int count_neg(size_t i) const { return neg_[i]; }
+
+  /// Merge bin i with the bin that follows it
+  void merge(size_t i) {
+    const size_t j = next_[i];
+    if (j >= pos_.size()) return;
+    pos_[i] += pos_[j];
+    neg_[i] += neg_[j];
+    next_[i] = next_[j];
+    if (next_[i] < pos_.size()) prev_[next_[i]] = i;
+    chi_[j] = kNoPair;
+    climb(j);
+    refresh(i);
+    if (i > 0) refresh(prev_[i]);
+    --alive_;
   }
 };
 

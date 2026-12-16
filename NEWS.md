@@ -108,6 +108,14 @@ levels, except for ORBE, which defaults to the predictive score.
     feature (`iv_oof`); `iv_use = "oof"` screens on it.
 *   `obwoe_algorithm()` gains `outcome_type`.
 
+## Performance
+
+*   `ob_numerical_cm()` and `ob_categorical_cm()` return the same bins much
+    faster: about 16 times on a continuous feature with one million rows, about
+    7 times on a character feature of that size with 20 levels, and over 50
+    times with 20,000 levels, where the cost no longer grows with the square of
+    the number of levels.
+
 ## Bug fixes
 
 *   `obwoe_sql()`: DuckDB reads numeric literals as the exact `DOUBLE`, so a
