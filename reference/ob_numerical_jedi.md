@@ -114,14 +114,16 @@ stages:
     below `bin_cutoff` are merged into the smaller of their two
     neighbors (the outermost bins into their only neighbor).
 
-3.  **Monotonicity Enforcement:** The algorithm heuristically determines
-    the dominant trend (increasing or decreasing) of the Weight of
-    Evidence (WoE) and iteratively merges adjacent bins that violate
-    this trend. Merging stops at `min_bins`, which takes precedence over
-    the trend, so the reported WoE can be non-monotone, for example when
-    the feature carries little signal or its relationship with the
-    target is not monotone. A smaller `min_bins` leaves more room for a
-    monotone result.
+3.  **Monotonicity Enforcement:** Adjacent bins that violate a trend of
+    the Weight of Evidence (WoE) are merged iteratively. Stages 3 and 4
+    run once for an increasing and once for a decreasing trend, and one
+    result is kept: the one that reaches its trend, else a monotone one
+    over a non-monotone one; the larger empirical-Bayes IV (defined in
+    stage 4) decides between equals. Merging stops at `min_bins`, which
+    takes precedence over the trend, so the reported WoE can be
+    non-monotone, for example when the feature carries little signal or
+    its relationship with the target is not monotone. A smaller
+    `min_bins` leaves more room for a monotone result.
 
 4.  **IV Optimization:** If the number of bins exceeds `max_bins`, the
     algorithm repeatedly merges the pair of adjacent bins whose fusion

@@ -124,13 +124,10 @@ feature with only missing values is <code>"all values missing"</code>).</p></dd>
 <p>Read as a floor, but it frequently behaves as the binding constraint rather
   than a safety net. Several algorithms stop merging as soon as their own
   criterion is satisfied, which can be well before <code>max_bins</code>, so
-  <code>min_bins</code> ends up setting the partition. On the German Credit
-  <code>amount</code> variable with <code>max_bins = 5</code>, the default binning
-  returns two bins and an IV of 0.0016; requesting <code>min_bins = 4</code>
-  returns an IV of 0.0824 on the same data and the same algorithm. Raising it
-  is a legitimate way to ask for a finer partition, and worth trying when a
-  continuous predictor collapses to two bins under a larger
-  <code>max_bins</code>.</p></dd>
+  <code>min_bins</code> ends up setting the partition. Raising it is a legitimate
+  way to ask for a finer partition, and worth trying when a continuous
+  predictor collapses to two bins under a larger <code>max_bins</code>; the extra
+  bins need not be monotone.</p></dd>
 
 
 <dt id="arg-max-bins">max_bins<a class="anchor" aria-label="anchor" href="#arg-max-bins"></a></dt>
@@ -680,21 +677,21 @@ WoE transformations to new data.</p>
 <span class="r-in"><span><span class="co"># View detailed summary</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">result</span><span class="op">$</span><span class="va">summary</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                 feature        type algorithm n_bins    total_iv converged</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   age   numerical      jedi      3 0.002419865      TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                   age   numerical      jedi      2 0.003445518      TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2                income   numerical      jedi      4 0.008873185      TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 3            debt_ratio   numerical      jedi      4 0.008295600      TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 4 credit_history_months   numerical      jedi      4 0.018382398      TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 5             education categorical      jedi      4 0.005116611      TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 6            employment categorical      jedi      4 0.025964426      TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   iterations error n_obs n_na na_pct n_special total_iv_engine min_bin_count</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1          2 FALSE  2000    0      0         0     0.002240807           306</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1          2 FALSE  2000    0      0         0     0.003300819           550</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2          2 FALSE  2000    0      0         0     0.009202297           100</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 3          2 FALSE  2000    0      0         0     0.009121470           100</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 4          2 FALSE  2000    0      0         0     0.019333587           214</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 5          0 FALSE  2000    0      0         0     0.004793127           103</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 6          0 FALSE  2000    0      0         0     0.026934398           185</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   min_bin_pct n_bins_below_cutoff n_empty_cells monotonic</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1      0.1530                   0             0      TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      0.2750                   0             0      TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2      0.0500                   0             0      TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 3      0.0500                   0             0      TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 4      0.1070                   0             0      TRUE</span>
@@ -716,10 +713,9 @@ WoE transformations to new data.</p>
 <span class="r-in"><span>  iv <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="va">age_bins</span><span class="op">$</span><span class="va">iv</span>, <span class="fl">4</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  count <span class="op">=</span> <span class="va">age_bins</span><span class="op">$</span><span class="va">count</span></span></span>
 <span class="r-in"><span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                                  bin    woe    iv count</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             (-Inf;40.127922993223] -0.022 2e-04   741</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 (40.127922993223;59.8565377908643] -0.021 2e-04   953</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3            (59.8565377908643;+Inf]  0.113 2e-03   306</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                       bin    woe     iv count</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 (-Inf;35.9616829120093]  0.093 0.0025   550</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 (35.9616829120093;+Inf] -0.037 0.0010  1450</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># =============================================================================</span></span></span>
 <span class="r-in"><span><span class="co"># Example 2: Using a Specific Algorithm</span></span></span>

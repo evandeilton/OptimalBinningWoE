@@ -951,7 +951,7 @@ and which IV or WoE expression selects the merge.
 
 | Engine | Types | Ordering / direction rule | Merge criterion |
 |----|----|----|----|
-| `jedi` | both | Numerical: majority vote over WoE increments. Categorical: bins ordered by WoE | Numerical: least loss of empirical-Bayes total IV. Categorical: least IV loss |
+| `jedi` | both | Numerical: both directions merged, the one whose trend is reached wins, else a monotone one, then the higher empirical-Bayes IV. Categorical: bins ordered by WoE | Numerical: least loss of empirical-Bayes total IV. Categorical: least IV loss |
 | `jedi_mwoe` | both | Numerical: monotonicity only for two classes. Categorical: alternating divergence and IV-loss merges | Least one-vs-rest IV loss summed over classes |
 | `mob` | both | Numerical: majority vote over adjacent WoE steps. Categorical: bins ordered by WoE | Numerical: minimum IV loss after merge. Categorical: event-rate similarity, then smallest adjacent WoE difference |
 | `mrblp` | numerical | Majority vote | Minimum IV loss after merge |
@@ -971,17 +971,19 @@ Own parameters: `laplace_smoothing` for numerical `mob`, `mrblp`,
 combining adjacent published techniques rather than implementing a named
 method — there is no paper to cite and none is claimed. The numerical
 heuristic is: pre-binning at evenly spaced ranks of the distinct values;
-merge bins below `bin_cutoff` into the smaller neighbor; infer trend
-direction by majority vote over pairwise WoE increments; merge violating
-adjacent pairs until the WoE is monotone or `min_bins` is reached; then
-merge until `max_bins`, each time taking the adjacent pair whose merge
-loses the least empirical-Bayes IV (each bin’s rate shrunk toward the
-overall rate by 50 pseudo-observations); iterate until total IV stops
-changing by more than `convergence_threshold` (`fit()`,
-`find_min_iv_merge()`). Numerical `jedi_mwoe` is the same procedure with
-one-vs-rest IV per class, imposing monotonicity only for a two-class
-target. *Name note:* despite “Joint Entropy-Driven” in the name, no
-entropy is computed; the merges are entirely WoE/IV-driven.
+merge bins below `bin_cutoff` into the smaller neighbor; for each trend
+direction, merge violating adjacent pairs until the WoE is monotone or
+`min_bins` is reached, then merge until `max_bins`, each time taking the
+adjacent pair whose merge loses the least empirical-Bayes IV (each bin’s
+rate shrunk toward the overall rate by 50 pseudo-observations), and
+iterate until total IV stops changing by more than
+`convergence_threshold`; keep the direction whose trend is reached, else
+a monotone result over a non-monotone one, with the larger
+empirical-Bayes IV deciding between equals (`fit()`,
+`find_min_iv_merge()`). Numerical `jedi_mwoe` is a similar procedure
+with one-vs-rest IV per class, imposing monotonicity only for a
+two-class target. *Name note:* despite “Joint Entropy-Driven” in the
+name, no entropy is computed; the merges are entirely WoE/IV-driven.
 
 **`bb`** is named “Branch and Bound” but neither branches nor bounds:
 each step merges the adjacent pair that keeps the largest total IV and
@@ -1084,7 +1086,7 @@ variable cannot separate engines differing by thousandths. A defensible
 comparison needs held-out data.
 
 On the machine that built this document, the slowest numerical engine
-(udt) binned a 100,000-row feature in 0.04 seconds.
+(udt) binned a 100,000-row feature in 0.03 seconds.
 
 ## Known limitations
 

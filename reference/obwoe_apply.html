@@ -220,17 +220,13 @@ Intelligent Credit Scoring. <em>John Wiley &amp; Sons</em>.
 <span class="r-in"><span><span class="va">scored</span> <span class="op">&lt;-</span> <span class="fu">obwoe_apply</span><span class="op">(</span><span class="va">new_df</span>, <span class="va">model</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">scored</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   age                             age_bin     age_woe income</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1  25             (-Inf;39.8024844557176] -0.08274456  20000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2  45 (41.3474932986862;52.3611094552282]  0.02974065  50000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3  65             (52.3611094552282;+Inf]  0.13848583  80000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                            income_bin  income_woe education education_bin</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 (8069.32981626715;61783.8440342189] -0.04351864        HS            HS</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 (8069.32981626715;61783.8440342189] -0.04351864        MA            MA</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3             (61783.8440342189;+Inf] -0.02975203       PhD           PhD</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   education_woe</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   -0.42333626</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2   -0.09119267</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3    0.19848663</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  25 (23.6722020706421;59.2371379468396] -0.02978595  20000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2  45 (23.6722020706421;59.2371379468396] -0.02978595  50000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3  65             (59.2371379468396;+Inf] -0.37653598  80000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                income_bin income_woe education education_bin education_woe</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 (-Inf;21794.8060873562]  -0.115000        HS            HS   -0.42333626</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 (32921.2554012706;+Inf]   0.168763        MA            MA   -0.09119267</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 (32921.2554012706;+Inf]   0.168763       PhD           PhD    0.19848663</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Use WoE features for downstream modeling</span></span></span>
 <span class="r-in"><span><span class="va">woe_cols</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grep</a></span><span class="op">(</span><span class="st">"_woe$"</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">scored</span><span class="op">)</span>, value <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
@@ -243,14 +239,14 @@ Intelligent Credit Scoring. <em>John Wiley &amp; Sons</em>.
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">scored_compact</span> <span class="op">&lt;-</span> <span class="fu">obwoe_apply</span><span class="op">(</span><span class="va">new_df</span>, <span class="va">model</span>, keep_original <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">scored_compact</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                               age_bin     age_woe</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1             (-Inf;39.8024844557176] -0.08274456</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 (41.3474932986862;52.3611094552282]  0.02974065</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3             (52.3611094552282;+Inf]  0.13848583</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                            income_bin  income_woe education_bin education_woe</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 (8069.32981626715;61783.8440342189] -0.04351864            HS   -0.42333626</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 (8069.32981626715;61783.8440342189] -0.04351864            MA   -0.09119267</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3             (61783.8440342189;+Inf] -0.02975203           PhD    0.19848663</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                               age_bin     age_woe              income_bin</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 (23.6722020706421;59.2371379468396] -0.02978595 (-Inf;21794.8060873562]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 (23.6722020706421;59.2371379468396] -0.02978595 (32921.2554012706;+Inf]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3             (59.2371379468396;+Inf] -0.37653598 (32921.2554012706;+Inf]</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   income_woe education_bin education_woe</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  -0.115000            HS   -0.42333626</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   0.168763            MA   -0.09119267</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3   0.168763           PhD    0.19848663</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

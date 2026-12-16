@@ -10,7 +10,8 @@ settings of
 [`obwoe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/obwoe.md),
 the cut points and level groups that the engines find are unchanged on
 complete data without rare levels, except for ORBE, which defaults to
-the predictive score.
+the predictive score, and for numerical JEDI, which chooses the
+direction of the trend better.
 
 ### Breaking changes and numerical results
 
@@ -119,6 +120,11 @@ the predictive score.
   evidence fits: `criterion = "evidence"` alone does not reproduce
   1.15.0 partitions where `bin_cutoff` or the atoms left fewer than
   `min_bins` bins. `min_bins = 1` is unaffected.
+- [`ob_numerical_jedi()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_jedi.md)
+  (the default for a numerical feature and a binary target) merges
+  toward an increasing and a decreasing trend and keeps the better
+  result, so noise rarely makes it follow the wrong trend and lose much
+  of the IV. Cut points change for some features.
 - ORBE: grouping many distinct values into atoms keeps at least
   `min_bins` atoms when one value holds most of the rows.
 
@@ -171,11 +177,11 @@ the predictive score.
 - [`ob_numerical_jedi()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_jedi.md)
   and
   [`ob_categorical_jedi()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_jedi.md)
-  (the default algorithm for a binary target) return the same bins
-  faster. With one million rows: about 3 to 4 times on a continuous
-  feature, 9 times on a feature with few distinct values, and 11 times
-  on a character feature with 20 levels. With 5,000 levels and a tiny
-  `bin_cutoff`, about 60 times on 100,000 rows.
+  (the default algorithm for a binary target) are faster. With one
+  million rows: about 3 to 4 times on a continuous feature, 9 times on a
+  feature with few distinct values, and 11 times on a character feature
+  with 20 levels. With 5,000 levels and a tiny `bin_cutoff`, about 60
+  times on 100,000 rows.
 
 ### Bug fixes
 

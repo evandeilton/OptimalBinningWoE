@@ -79,12 +79,10 @@ obwoe(
   Read as a floor, but it frequently behaves as the binding constraint
   rather than a safety net. Several algorithms stop merging as soon as
   their own criterion is satisfied, which can be well before `max_bins`,
-  so `min_bins` ends up setting the partition. On the German Credit
-  `amount` variable with `max_bins = 5`, the default binning returns two
-  bins and an IV of 0.0016; requesting `min_bins = 4` returns an IV of
-  0.0824 on the same data and the same algorithm. Raising it is a
+  so `min_bins` ends up setting the partition. Raising it is a
   legitimate way to ask for a finer partition, and worth trying when a
-  continuous predictor collapses to two bins under a larger `max_bins`.
+  continuous predictor collapses to two bins under a larger `max_bins`;
+  the extra bins need not be monotone.
 
 - max_bins:
 
@@ -764,21 +762,21 @@ print(result)
 # View detailed summary
 print(result$summary)
 #>                 feature        type algorithm n_bins    total_iv converged
-#> 1                   age   numerical      jedi      3 0.002419865      TRUE
+#> 1                   age   numerical      jedi      2 0.003445518      TRUE
 #> 2                income   numerical      jedi      4 0.008873185      TRUE
 #> 3            debt_ratio   numerical      jedi      4 0.008295600      TRUE
 #> 4 credit_history_months   numerical      jedi      4 0.018382398      TRUE
 #> 5             education categorical      jedi      4 0.005116611      TRUE
 #> 6            employment categorical      jedi      4 0.025964426      TRUE
 #>   iterations error n_obs n_na na_pct n_special total_iv_engine min_bin_count
-#> 1          2 FALSE  2000    0      0         0     0.002240807           306
+#> 1          2 FALSE  2000    0      0         0     0.003300819           550
 #> 2          2 FALSE  2000    0      0         0     0.009202297           100
 #> 3          2 FALSE  2000    0      0         0     0.009121470           100
 #> 4          2 FALSE  2000    0      0         0     0.019333587           214
 #> 5          0 FALSE  2000    0      0         0     0.004793127           103
 #> 6          0 FALSE  2000    0      0         0     0.026934398           185
 #>   min_bin_pct n_bins_below_cutoff n_empty_cells monotonic
-#> 1      0.1530                   0             0      TRUE
+#> 1      0.2750                   0             0      TRUE
 #> 2      0.0500                   0             0      TRUE
 #> 3      0.0500                   0             0      TRUE
 #> 4      0.1070                   0             0      TRUE
@@ -800,10 +798,9 @@ print(data.frame(
   iv = round(age_bins$iv, 4),
   count = age_bins$count
 ))
-#>                                  bin    woe    iv count
-#> 1             (-Inf;40.127922993223] -0.022 2e-04   741
-#> 2 (40.127922993223;59.8565377908643] -0.021 2e-04   953
-#> 3            (59.8565377908643;+Inf]  0.113 2e-03   306
+#>                       bin    woe     iv count
+#> 1 (-Inf;35.9616829120093]  0.093 0.0025   550
+#> 2 (35.9616829120093;+Inf] -0.037 0.0010  1450
 
 # =============================================================================
 # Example 2: Using a Specific Algorithm

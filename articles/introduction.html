@@ -385,16 +385,16 @@ Numerical and categorical variables are routed automatically.</p>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Aggregate Statistics:</span></span>
 <span><span class="co">#&gt;   Features: 20 total, 20 successful, 0 errors</span></span>
-<span><span class="co">#&gt;   Total IV: 2.1450</span></span>
-<span><span class="co">#&gt;   Mean IV: 0.1073 (SD: 0.1551)</span></span>
-<span><span class="co">#&gt;   Median IV: 0.0516</span></span>
+<span><span class="co">#&gt;   Total IV: 2.2479</span></span>
+<span><span class="co">#&gt;   Mean IV: 0.1124 (SD: 0.1531)</span></span>
+<span><span class="co">#&gt;   Median IV: 0.0711</span></span>
 <span><span class="co">#&gt;   IV Range: [0.0000, 0.6591]</span></span>
-<span><span class="co">#&gt;   Mean Bins: 3.6</span></span>
+<span><span class="co">#&gt;   Mean Bins: 3.8</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; IV Classification (Siddiqi, 2006):</span></span>
-<span><span class="co">#&gt;   Unpredictive: 6 features</span></span>
+<span><span class="co">#&gt;   Unpredictive: 5 features</span></span>
 <span><span class="co">#&gt;   Weak        : 8 features</span></span>
-<span><span class="co">#&gt;   Medium      : 5 features</span></span>
+<span><span class="co">#&gt;   Medium      : 6 features</span></span>
 <span><span class="co">#&gt;   Suspicious  : 1 features</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Feature Details:</span></span>
@@ -405,6 +405,7 @@ Numerical and categorical variables are routed automatically.</p>
 <span><span class="co">#&gt;                  savings categorical      5 1.879e-01       Medium</span></span>
 <span><span class="co">#&gt;                  purpose categorical      6 1.528e-01       Medium</span></span>
 <span><span class="co">#&gt;                 property categorical      4 1.118e-01       Medium</span></span>
+<span><span class="co">#&gt;                   amount   numerical      4 1.046e-01       Medium</span></span>
 <span><span class="co">#&gt;                      age   numerical      5 8.886e-02         Weak</span></span>
 <span><span class="co">#&gt;      employment_duration categorical      5 8.566e-02         Weak</span></span>
 <span><span class="co">#&gt;                  housing categorical      3 8.380e-02         Weak</span></span>
@@ -416,7 +417,6 @@ Numerical and categorical variables are routed automatically.</p>
 <span><span class="co">#&gt;           number_credits   numerical      2 9.918e-03 Unpredictive</span></span>
 <span><span class="co">#&gt;                      job categorical      4 9.001e-03 Unpredictive</span></span>
 <span><span class="co">#&gt;                telephone categorical      2 6.282e-03 Unpredictive</span></span>
-<span><span class="co">#&gt;                   amount   numerical      2 1.646e-03 Unpredictive</span></span>
 <span><span class="co">#&gt;        present_residence   numerical      2 1.645e-03 Unpredictive</span></span>
 <span><span class="co">#&gt;            people_liable   numerical      2 2.256e-05 Unpredictive</span></span></code></pre></div>
 <div class="section level3">
@@ -438,25 +438,24 @@ reason attached.</p>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> savings                 catego…      5   0.188  Medium   0.187  0.198  FALSE     Fair    TRUE    </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> purpose                 catego…      6   0.153  Medium   0.171  0.214  TRUE      Excell… TRUE    </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> property                catego…      4   0.112  Medium   0.117  0.171  TRUE      Excell… TRUE    </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> age                     numeri…      5   0.088<span style="text-decoration: underline;">9</span> Weak     0.131  0.162  TRUE      Fair    TRUE    </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> employment_duration     catego…      5   0.085<span style="text-decoration: underline;">7</span> Weak     0.120  0.162  TRUE      Fair    TRUE    </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> housing                 catego…      3   0.083<span style="text-decoration: underline;">8</span> Weak     0.133  0.134  TRUE      Fair    TRUE    </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> other_installment_plans catego…      3   0.058<span style="text-decoration: underline;">4</span> Weak     0.096<span style="text-decoration: underline;">2</span> 0.096<span style="text-decoration: underline;">4</span> TRUE      Fair    TRUE    </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> personal_status_sex     catego…      4   0.044<span style="text-decoration: underline;">8</span> Weak     0.1    0.105  TRUE      Fair    TRUE</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> amount                  numeri…      4   0.105  Medium   0.132  0.147  TRUE      Excell… TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> age                     numeri…      5   0.088<span style="text-decoration: underline;">9</span> Weak     0.131  0.162  TRUE      Fair    TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> employment_duration     catego…      5   0.085<span style="text-decoration: underline;">7</span> Weak     0.120  0.162  TRUE      Fair    TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> housing                 catego…      3   0.083<span style="text-decoration: underline;">8</span> Weak     0.133  0.134  TRUE      Fair    TRUE    </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> other_installment_plans catego…      3   0.058<span style="text-decoration: underline;">4</span> Weak     0.096<span style="text-decoration: underline;">2</span> 0.096<span style="text-decoration: underline;">4</span> TRUE      Fair    TRUE</span></span></code></pre></div>
 <p>Nothing is ever dropped from the output: the 20 candidates return 20
 rows, so the automatic verdict can be reviewed rather than trusted.</p>
 <div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sel</span><span class="op">[</span><span class="op">!</span><span class="va">sel</span><span class="op">$</span><span class="va">selected</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"feature"</span>, <span class="st">"total_iv"</span>, <span class="st">"iv_class"</span>, <span class="st">"reason"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 7 × 4</span></span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 6 × 4</span></span></span>
 <span><span class="co">#&gt;   feature            total_iv iv_class     reason       </span></span>
 <span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                 <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;fct&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> status            0.659     Suspicious   IV_SUSPICIOUS</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> number_credits    0.009<span style="text-decoration: underline;">92</span>   Unpredictive IV_BELOW_MIN </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> job               0.009<span style="text-decoration: underline;">00</span>   Unpredictive IV_BELOW_MIN </span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span> telephone         0.006<span style="text-decoration: underline;">28</span>   Unpredictive IV_BELOW_MIN </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> amount            0.001<span style="text-decoration: underline;">65</span>   Unpredictive IV_BELOW_MIN </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> present_residence 0.001<span style="text-decoration: underline;">64</span>   Unpredictive IV_BELOW_MIN </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">7</span> people_liable     0.000<span style="text-decoration: underline;">022</span>6 Unpredictive IV_BELOW_MIN</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">5</span> present_residence 0.001<span style="text-decoration: underline;">64</span>   Unpredictive IV_BELOW_MIN </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">6</span> people_liable     0.000<span style="text-decoration: underline;">022</span>6 Unpredictive IV_BELOW_MIN</span></span></code></pre></div>
 <p><code>status</code> — the checking-account balance — is the strongest
 variable in the file and is rejected for it. An IV of 0.66 sits in the
 <em>Suspicious</em> band, where single-variable strength deserves a
@@ -487,10 +486,10 @@ reports both.</p>
 <span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span><span class="va">strict</span><span class="op">$</span><span class="va">reason</span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt;           IV_BELOW_MIN IV_BELOW_MIN;SMALL_BIN          IV_SUSPICIOUS                     OK </span></span>
-<span><span class="co">#&gt;                      5                      1                      1                      8 </span></span>
-<span><span class="co">#&gt;              SMALL_BIN </span></span>
-<span><span class="co">#&gt;                      5</span></span></code></pre></div>
+<span><span class="co">#&gt;           IV_BELOW_MIN IV_BELOW_MIN;SMALL_BIN          IV_SUSPICIOUS           NOT_IN_TOP_N </span></span>
+<span><span class="co">#&gt;                      4                      1                      1                      1 </span></span>
+<span><span class="co">#&gt;                     OK              SMALL_BIN </span></span>
+<span><span class="co">#&gt;                      8                      5</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="the-bin-level-view">The bin-level view<a class="anchor" aria-label="anchor" href="#the-bin-level-view"></a>
@@ -501,7 +500,7 @@ This is the object to hand to a model validation team.</p>
 <div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">detail</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/obwoe_select.html">obwoe_select</a></span><span class="op">(</span><span class="va">model</span>, detail <span class="op">=</span> <span class="st">"full"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/dim.html" class="external-link">dim</a></span><span class="op">(</span><span class="va">detail</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 73 53</span></span>
+<span><span class="co">#&gt; [1] 75 53</span></span>
 <span></span>
 <span><span class="va">detail</span><span class="op">[</span><span class="va">detail</span><span class="op">$</span><span class="va">feature</span> <span class="op">==</span> <span class="st">"savings"</span>,</span>
 <span>       <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"bin"</span>, <span class="st">"n_categories"</span>, <span class="st">"count"</span>, <span class="st">"pos_rate"</span>, <span class="st">"woe"</span>, <span class="st">"iv"</span>, <span class="st">"lift"</span><span class="op">)</span><span class="op">]</span></span>
@@ -712,15 +711,15 @@ searches a fixed grid of at most 36 sketch quantiles whatever
 <span><span class="va">cmp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"jedi"</span>, <span class="st">"mdlp"</span>, <span class="st">"mob"</span>, <span class="st">"ir"</span>, <span class="st">"dp"</span><span class="op">)</span>, <span class="va">compare</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">cmp</span></span>
 <span><span class="co">#&gt;   algorithm n_bins     iv     ks monotonic</span></span>
-<span><span class="co">#&gt; 1      jedi      2 0.0016 0.0162      TRUE</span></span>
+<span><span class="co">#&gt; 1      jedi      4 0.1046 0.1324      TRUE</span></span>
 <span><span class="co">#&gt; 2      mdlp      2 0.1056 0.1443      TRUE</span></span>
 <span><span class="co">#&gt; 3       mob      2 0.0039 0.0143      TRUE</span></span>
 <span><span class="co">#&gt; 4        ir      3 0.0933 0.1152      TRUE</span></span>
 <span><span class="co">#&gt; 5        dp      4 0.1139 0.1443      TRUE</span></span></code></pre></div>
 <p><code>amount</code> is a hard case, and the spread is the point.
-<code>mdlp</code> and <code>dp</code> find partitions worth an IV of
-0.1056 and 0.1139; <code>jedi</code> and <code>mob</code> stop at 2 bins
-and find almost nothing (IV 0.0016 and 0.0039). <code>ir</code> lands in
+<code>jedi</code>, <code>mdlp</code> and <code>dp</code> find partitions
+worth an IV of 0.1046, 0.1056 and 0.1139; <code>mob</code> stops at 2
+bins and finds almost nothing (IV 0.0039). <code>ir</code> lands in
 between with 3 bins and an IV of 0.0933: enforcing monotonicity on a
 variable whose empirical rate violates it can only be done by pooling,
 so the shape constraint is paid for in resolution. Running four or five
@@ -774,12 +773,12 @@ wants:</p>
 <span><span class="va">glm_fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></span><span class="op">(</span><span class="va">default</span> <span class="op">~</span> <span class="va">.</span>, data <span class="op">=</span> <span class="va">train</span>, family <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/family.html" class="external-link">binomial</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Round.html" class="external-link">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">glm_fit</span><span class="op">)</span><span class="op">)</span>, <span class="fl">6</span><span class="op">)</span>, <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="co">#&gt;                    Estimate Std. Error z value Pr(&gt;|z|)</span></span>
-<span><span class="co">#&gt; (Intercept)         -0.8637     0.0803 -10.750   0.0000</span></span>
-<span><span class="co">#&gt; credit_history_woe   0.8313     0.1512   5.496   0.0000</span></span>
-<span><span class="co">#&gt; duration_woe         0.9864     0.1719   5.738   0.0000</span></span>
-<span><span class="co">#&gt; savings_woe          0.9926     0.1948   5.096   0.0000</span></span>
-<span><span class="co">#&gt; purpose_woe          1.1247     0.2082   5.402   0.0000</span></span>
-<span><span class="co">#&gt; property_woe         0.5160     0.2726   1.893   0.0584</span></span></code></pre></div>
+<span><span class="co">#&gt; (Intercept)         -0.8650     0.0807 -10.721   0.0000</span></span>
+<span><span class="co">#&gt; credit_history_woe   0.8213     0.1515   5.421   0.0000</span></span>
+<span><span class="co">#&gt; duration_woe         0.7335     0.1977   3.710   0.0002</span></span>
+<span><span class="co">#&gt; savings_woe          1.0351     0.1974   5.243   0.0000</span></span>
+<span><span class="co">#&gt; purpose_woe          1.1578     0.2091   5.536   0.0000</span></span>
+<span><span class="co">#&gt; property_woe         0.4052     0.2776   1.460   0.1444</span></span></code></pre></div>
 <p>Coefficients on WoE predictors should all come out positive: a WoE of
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>+</mi><mn>1</mn></mrow><annotation encoding="application/x-tex">+1</annotation></semantics></math>
 means one log-odds more risk, so a negative coefficient signals a

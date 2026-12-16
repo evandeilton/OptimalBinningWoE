@@ -448,8 +448,8 @@ sel[, c("feature", "total_iv", "iv_class", "ks", "monotonic", "selected", "reaso
 #>   feature total_iv iv_class         ks monotonic selected reason      
 #>   <chr>      <dbl> <fct>         <dbl> <lgl>     <lgl>    <chr>       
 #> 1 age      0.225   Medium       0.186  TRUE      TRUE     OK          
-#> 2 noise    0.00557 Unpredictive 0.0185 TRUE      FALSE    IV_BELOW_MIN
-#> 3 income   0.00248 Unpredictive 0.0245 TRUE      FALSE    IV_BELOW_MIN
+#> 2 noise    0.0159  Unpredictive 0.0615 TRUE      FALSE    IV_BELOW_MIN
+#> 3 income   0.00294 Unpredictive 0.0194 TRUE      FALSE    IV_BELOW_MIN
 #> 4 region   0.00142 Unpredictive 0.0181 TRUE      FALSE    IV_BELOW_MIN
 
 # Full gains detail for every optimized bin
@@ -471,12 +471,12 @@ oof <- obwoe_select(model,
 )
 oof[, c("feature", "total_iv", "iv_oof", "selected")]
 #> # A tibble: 4 × 4
-#>   feature total_iv    iv_oof selected
-#>   <chr>      <dbl>     <dbl> <lgl>   
-#> 1 age      0.225    0.200    TRUE    
-#> 2 noise    0.00557 -0.000465 FALSE   
-#> 3 income   0.00248 -0.00342  FALSE   
-#> 4 region   0.00142 -0.00727  FALSE   
+#>   feature total_iv   iv_oof selected
+#>   <chr>      <dbl>    <dbl> <lgl>   
+#> 1 age      0.225    0.200   TRUE    
+#> 2 noise    0.0159   0.0133  FALSE   
+#> 3 income   0.00294 -0.00436 FALSE   
+#> 4 region   0.00142 -0.00727 FALSE   
 
 # Stricter policy: monotonic everywhere, 5% minimum bin, top 10 by KS
 strict <- obwoe_select(model,

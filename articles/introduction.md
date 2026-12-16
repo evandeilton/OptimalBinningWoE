@@ -296,16 +296,16 @@ summary(model)
 #> 
 #> Aggregate Statistics:
 #>   Features: 20 total, 20 successful, 0 errors
-#>   Total IV: 2.1450
-#>   Mean IV: 0.1073 (SD: 0.1551)
-#>   Median IV: 0.0516
+#>   Total IV: 2.2479
+#>   Mean IV: 0.1124 (SD: 0.1531)
+#>   Median IV: 0.0711
 #>   IV Range: [0.0000, 0.6591]
-#>   Mean Bins: 3.6
+#>   Mean Bins: 3.8
 #> 
 #> IV Classification (Siddiqi, 2006):
-#>   Unpredictive: 6 features
+#>   Unpredictive: 5 features
 #>   Weak        : 8 features
-#>   Medium      : 5 features
+#>   Medium      : 6 features
 #>   Suspicious  : 1 features
 #> 
 #> Feature Details:
@@ -316,6 +316,7 @@ summary(model)
 #>                  savings categorical      5 1.879e-01       Medium
 #>                  purpose categorical      6 1.528e-01       Medium
 #>                 property categorical      4 1.118e-01       Medium
+#>                   amount   numerical      4 1.046e-01       Medium
 #>                      age   numerical      5 8.886e-02         Weak
 #>      employment_duration categorical      5 8.566e-02         Weak
 #>                  housing categorical      3 8.380e-02         Weak
@@ -327,7 +328,6 @@ summary(model)
 #>           number_credits   numerical      2 9.918e-03 Unpredictive
 #>                      job categorical      4 9.001e-03 Unpredictive
 #>                telephone categorical      2 6.282e-03 Unpredictive
-#>                   amount   numerical      2 1.646e-03 Unpredictive
 #>        present_residence   numerical      2 1.645e-03 Unpredictive
 #>            people_liable   numerical      2 2.256e-05 Unpredictive
 ```
@@ -353,11 +353,11 @@ head(sel[, c("feature", "type", "n_bins", "total_iv", "iv_class",
 #>  3 savings                 catego…      5   0.188  Medium   0.187  0.198  FALSE     Fair    TRUE    
 #>  4 purpose                 catego…      6   0.153  Medium   0.171  0.214  TRUE      Excell… TRUE    
 #>  5 property                catego…      4   0.112  Medium   0.117  0.171  TRUE      Excell… TRUE    
-#>  6 age                     numeri…      5   0.0889 Weak     0.131  0.162  TRUE      Fair    TRUE    
-#>  7 employment_duration     catego…      5   0.0857 Weak     0.120  0.162  TRUE      Fair    TRUE    
-#>  8 housing                 catego…      3   0.0838 Weak     0.133  0.134  TRUE      Fair    TRUE    
-#>  9 other_installment_plans catego…      3   0.0584 Weak     0.0962 0.0964 TRUE      Fair    TRUE    
-#> 10 personal_status_sex     catego…      4   0.0448 Weak     0.1    0.105  TRUE      Fair    TRUE
+#>  6 amount                  numeri…      4   0.105  Medium   0.132  0.147  TRUE      Excell… TRUE    
+#>  7 age                     numeri…      5   0.0889 Weak     0.131  0.162  TRUE      Fair    TRUE    
+#>  8 employment_duration     catego…      5   0.0857 Weak     0.120  0.162  TRUE      Fair    TRUE    
+#>  9 housing                 catego…      3   0.0838 Weak     0.133  0.134  TRUE      Fair    TRUE    
+#> 10 other_installment_plans catego…      3   0.0584 Weak     0.0962 0.0964 TRUE      Fair    TRUE
 ```
 
 Nothing is ever dropped from the output: the 20 candidates return 20
@@ -366,16 +366,15 @@ rows, so the automatic verdict can be reviewed rather than trusted.
 ``` r
 
 sel[!sel$selected, c("feature", "total_iv", "iv_class", "reason")]
-#> # A tibble: 7 × 4
+#> # A tibble: 6 × 4
 #>   feature            total_iv iv_class     reason       
 #>   <chr>                 <dbl> <fct>        <chr>        
 #> 1 status            0.659     Suspicious   IV_SUSPICIOUS
 #> 2 number_credits    0.00992   Unpredictive IV_BELOW_MIN 
 #> 3 job               0.00900   Unpredictive IV_BELOW_MIN 
 #> 4 telephone         0.00628   Unpredictive IV_BELOW_MIN 
-#> 5 amount            0.00165   Unpredictive IV_BELOW_MIN 
-#> 6 present_residence 0.00164   Unpredictive IV_BELOW_MIN 
-#> 7 people_liable     0.0000226 Unpredictive IV_BELOW_MIN
+#> 5 present_residence 0.00164   Unpredictive IV_BELOW_MIN 
+#> 6 people_liable     0.0000226 Unpredictive IV_BELOW_MIN
 ```
 
 `status` — the checking-account balance — is the strongest variable in
@@ -412,10 +411,10 @@ strict <- obwoe_select(
 )
 table(strict$reason)
 #> 
-#>           IV_BELOW_MIN IV_BELOW_MIN;SMALL_BIN          IV_SUSPICIOUS                     OK 
-#>                      5                      1                      1                      8 
-#>              SMALL_BIN 
-#>                      5
+#>           IV_BELOW_MIN IV_BELOW_MIN;SMALL_BIN          IV_SUSPICIOUS           NOT_IN_TOP_N 
+#>                      4                      1                      1                      1 
+#>                     OK              SMALL_BIN 
+#>                      8                      5
 ```
 
 ### The bin-level view
@@ -428,7 +427,7 @@ to a model validation team.
 
 detail <- obwoe_select(model, detail = "full")
 dim(detail)
-#> [1] 73 53
+#> [1] 75 53
 
 detail[detail$feature == "savings",
        c("bin", "n_categories", "count", "pos_rate", "woe", "iv", "lift")]
@@ -567,16 +566,16 @@ compare <- function(alg) {
 cmp <- do.call(rbind, lapply(c("jedi", "mdlp", "mob", "ir", "dp"), compare))
 cmp
 #>   algorithm n_bins     iv     ks monotonic
-#> 1      jedi      2 0.0016 0.0162      TRUE
+#> 1      jedi      4 0.1046 0.1324      TRUE
 #> 2      mdlp      2 0.1056 0.1443      TRUE
 #> 3       mob      2 0.0039 0.0143      TRUE
 #> 4        ir      3 0.0933 0.1152      TRUE
 #> 5        dp      4 0.1139 0.1443      TRUE
 ```
 
-`amount` is a hard case, and the spread is the point. `mdlp` and `dp`
-find partitions worth an IV of 0.1056 and 0.1139; `jedi` and `mob` stop
-at 2 bins and find almost nothing (IV 0.0016 and 0.0039). `ir` lands in
+`amount` is a hard case, and the spread is the point. `jedi`, `mdlp` and
+`dp` find partitions worth an IV of 0.1046, 0.1056 and 0.1139; `mob`
+stops at 2 bins and finds almost nothing (IV 0.0039). `ir` lands in
 between with 3 bins and an IV of 0.0933: enforcing monotonicity on a
 variable whose empirical rate violates it can only be done by pooling,
 so the shape constraint is paid for in resolution. Running four or five
@@ -636,12 +635,12 @@ train <- scored[, c("default", woe_cols)]
 glm_fit <- glm(default ~ ., data = train, family = binomial())
 round(head(coef(summary(glm_fit)), 6), 4)
 #>                    Estimate Std. Error z value Pr(>|z|)
-#> (Intercept)         -0.8637     0.0803 -10.750   0.0000
-#> credit_history_woe   0.8313     0.1512   5.496   0.0000
-#> duration_woe         0.9864     0.1719   5.738   0.0000
-#> savings_woe          0.9926     0.1948   5.096   0.0000
-#> purpose_woe          1.1247     0.2082   5.402   0.0000
-#> property_woe         0.5160     0.2726   1.893   0.0584
+#> (Intercept)         -0.8650     0.0807 -10.721   0.0000
+#> credit_history_woe   0.8213     0.1515   5.421   0.0000
+#> duration_woe         0.7335     0.1977   3.710   0.0002
+#> savings_woe          1.0351     0.1974   5.243   0.0000
+#> purpose_woe          1.1578     0.2091   5.536   0.0000
+#> property_woe         0.4052     0.2776   1.460   0.1444
 ```
 
 Coefficients on WoE predictors should all come out positive: a WoE of

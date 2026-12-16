@@ -146,20 +146,19 @@ summary(result)
 #> 
 #> Aggregate Statistics:
 #>   Features: 3 total, 3 successful, 0 errors
-#>   Total IV: 0.0908
-#>   Mean IV: 0.0303 (SD: 0.0394)
-#>   Median IV: 0.0134
-#>   IV Range: [0.0021, 0.0753]
-#>   Mean Bins: 5.0
+#>   Total IV: 0.1452
+#>   Mean IV: 0.0484 (SD: 0.0270)
+#>   Median IV: 0.0486
+#>   IV Range: [0.0213, 0.0753]
+#>   Mean Bins: 3.7
 #> 
 #> IV Classification (Siddiqi, 2006):
-#>   Unpredictive: 2 features
-#>   Weak        : 1 features
+#>   Weak        : 3 features
 #> 
 #> Feature Details:
-#>  feature      type n_bins    total_iv     iv_class
-#>       x3 numerical      5 0.075345201         Weak
-#>       x1 numerical      5 0.013377673 Unpredictive
-#>       x2 numerical      5 0.002066363 Unpredictive
+#>  feature      type n_bins   total_iv iv_class
+#>       x3 numerical      5 0.07534520     Weak
+#>       x1 numerical      2 0.04862691     Weak
+#>       x2 numerical      4 0.02125959     Weak
 # }
 ```

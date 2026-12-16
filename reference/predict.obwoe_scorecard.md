@@ -63,6 +63,6 @@ sc <- obwoe_scorecard(german, target = "default", seed = 1)
 #> Warning: 210 events for 15 variables (14.0 per variable): below the 20-events-per-variable rule of thumb, so the coefficients are unstable.
 summary(predict(sc, german))
 #>    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-#>   397.9   493.8   519.2   519.7   546.4   632.4 
+#>   397.5   493.6   519.2   519.4   545.9   624.3 
 # }
 ```
