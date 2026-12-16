@@ -884,7 +884,7 @@ sessionInfo()
 #> 
 #> loaded via a namespace (and not attached):
 #>  [1] xfun_0.63           bslib_0.12.0        recipes_1.4.0       lattice_0.23-1     
-#>  [5] vctrs_0.7.3         tools_4.6.2         generics_0.1.4      parallel_4.6.2     
+#>  [5] vctrs_0.7.4         tools_4.6.2         generics_0.1.4      parallel_4.6.2     
 #>  [9] tibble_3.3.1        pkgconfig_2.0.3     Matrix_1.7-6        data.table_1.18.6.1
 #> [13] RColorBrewer_1.1-3  desc_1.4.3          lifecycle_1.0.5     compiler_4.6.2     
 #> [17] farver_2.1.2        textshaping_1.1.0   codetools_0.2-20    DiceDesign_1.10    
@@ -892,13 +892,13 @@ sessionInfo()
 #> [25] prodlim_2026.03.11  pillar_1.11.1       pkgdown_2.2.1       jquerylib_0.1.4    
 #> [29] MASS_7.3-66         cachem_1.1.0        gower_1.0.2         rpart_4.1.27       
 #> [33] parallelly_1.50.0   lava_1.11           dials_1.4.5         tidyselect_1.2.1   
-#> [37] digest_0.6.39       future_1.83.0       dplyr_1.2.1         purrr_1.2.2        
+#> [37] digest_0.6.39       future_1.83.0       dplyr_1.2.1         purrr_1.3.0        
 #> [41] listenv_1.1.0       splines_4.6.2       fastmap_1.2.0       grid_4.6.2         
 #> [45] cli_3.6.6           magrittr_2.0.5      utf8_1.2.6          survival_3.8-12    
 #> [49] future.apply_1.21.0 withr_3.0.3         scales_1.4.0        lubridate_1.9.5    
 #> [53] timechange_0.4.0    rmarkdown_2.32      globals_0.20.0      otel_0.3.0         
-#> [57] nnet_7.3-21         timeDate_4052.112   ragg_1.5.2          evaluate_1.0.5     
+#> [57] nnet_7.3-21         timeDate_4052.112   ragg_1.6.0          evaluate_1.0.5     
 #> [61] knitr_1.52          hardhat_1.4.4       rlang_1.3.0         Rcpp_1.1.2         
 #> [65] glue_1.8.1          modeldata_1.6.0     ipred_0.9-16        jsonlite_2.0.0     
-#> [69] R6_2.6.1            systemfonts_1.3.5   fs_2.1.0
+#> [69] R6_2.6.1            systemfonts_1.3.6   fs_2.1.0
 ```

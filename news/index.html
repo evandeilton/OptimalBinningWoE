@@ -103,6 +103,11 @@
 <code><a href="../reference/obwoe_algorithm.html">obwoe_algorithm()</a></code> gains <code>outcome_type</code>.</li>
 </ul></div>
 <div class="section level3">
+<h3 id="performance-1-16-0">Performance<a class="anchor" aria-label="anchor" href="#performance-1-16-0"></a></h3>
+<ul><li>
+<code><a href="../reference/ob_numerical_cm.html">ob_numerical_cm()</a></code> and <code><a href="../reference/ob_categorical_cm.html">ob_categorical_cm()</a></code> return the same bins much faster: about 16 times on a continuous feature with one million rows, about 7 times on a character feature of that size with 20 levels, and over 50 times with 20,000 levels, where the cost no longer grows with the square of the number of levels.</li>
+</ul></div>
+<div class="section level3">
 <h3 id="bug-fixes-1-16-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-16-0"></a></h3>
 <ul><li>
 <code><a href="../reference/obwoe_sql.html">obwoe_sql()</a></code>: DuckDB reads numeric literals as the exact <code>DOUBLE</code>, so a value equal to a cut point stays in its bin; BigQuery compares categorical levels as <code>STRING</code>, so integer-coded columns work; Oracle trims <code>CHAR</code> padding and gets the subquery alias it requires; <code>style = "view"</code> writes statements that SQLite, Hive and SQL Server accept; <code>indent</code> is validated.</li>
