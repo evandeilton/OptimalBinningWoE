@@ -89,7 +89,10 @@ A list containing the binning results:
 
 - `cutpoints`: Numeric vector of upper boundaries (excluding Inf).
 
-- `converged`: Logical indicating if the algorithm converged.
+- `converged`: Logical. `TRUE` when the total IV changed by less than
+  `convergence_threshold` between two iterations, or when the feature
+  has at most two distinct values. It does not mean that the WoE is
+  monotone.
 
 - `iterations`: Integer count of iterations performed.
 
@@ -114,7 +117,11 @@ stages:
 3.  **Monotonicity Enforcement:** The algorithm heuristically determines
     the dominant trend (increasing or decreasing) of the Weight of
     Evidence (WoE) and iteratively merges adjacent bins that violate
-    this trend.
+    this trend. Merging stops at `min_bins`, which takes precedence over
+    the trend, so the reported WoE can be non-monotone, for example when
+    the feature carries little signal or its relationship with the
+    target is not monotone. A smaller `min_bins` leaves more room for a
+    monotone result.
 
 4.  **IV Optimization:** If the number of bins exceeds `max_bins`, the
     algorithm repeatedly merges the pair of adjacent bins whose fusion

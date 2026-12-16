@@ -973,15 +973,15 @@ method — there is no paper to cite and none is claimed. The numerical
 heuristic is: pre-binning at evenly spaced ranks of the distinct values;
 merge bins below `bin_cutoff` into the smaller neighbor; infer trend
 direction by majority vote over pairwise WoE increments; merge violating
-adjacent pairs until monotone; then merge until `max_bins`, each time
-taking the adjacent pair whose merge loses the least empirical-Bayes IV
-(each bin’s rate shrunk toward the overall rate by 50
-pseudo-observations); iterate until total IV stops changing by more than
-`convergence_threshold` (`fit()`, `find_min_iv_merge()`). Numerical
-`jedi_mwoe` is the same procedure with one-vs-rest IV per class,
-imposing monotonicity only for a two-class target. *Name note:* despite
-“Joint Entropy-Driven” in the name, no entropy is computed; the merges
-are entirely WoE/IV-driven.
+adjacent pairs until the WoE is monotone or `min_bins` is reached; then
+merge until `max_bins`, each time taking the adjacent pair whose merge
+loses the least empirical-Bayes IV (each bin’s rate shrunk toward the
+overall rate by 50 pseudo-observations); iterate until total IV stops
+changing by more than `convergence_threshold` (`fit()`,
+`find_min_iv_merge()`). Numerical `jedi_mwoe` is the same procedure with
+one-vs-rest IV per class, imposing monotonicity only for a two-class
+target. *Name note:* despite “Joint Entropy-Driven” in the name, no
+entropy is computed; the merges are entirely WoE/IV-driven.
 
 **`bb`** is named “Branch and Bound” but neither branches nor bounds:
 each step merges the adjacent pair that keeps the largest total IV and
@@ -1084,7 +1084,7 @@ variable cannot separate engines differing by thousandths. A defensible
 comparison needs held-out data.
 
 On the machine that built this document, the slowest numerical engine
-(orbe) binned a 100,000-row feature in 0.04 seconds.
+(udt) binned a 100,000-row feature in 0.03 seconds.
 
 ## Known limitations
 

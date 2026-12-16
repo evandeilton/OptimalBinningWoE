@@ -483,8 +483,8 @@ cat("  Final bins:", length(result_jedi_viol$bin), "\n")
 #>   Final bins: 5 
 cat("  Iterations to convergence:", result_jedi_viol$iterations, "\n")
 #>   Iterations to convergence: 0 
-cat("  Monotonicity achieved:", result_jedi_viol$converged, "\n\n")
-#>   Monotonicity achieved: TRUE 
+cat("  Converged:", result_jedi_viol$converged, "\n\n")
+#>   Converged: TRUE 
 #> 
 
 # Check final WoE monotonicity
