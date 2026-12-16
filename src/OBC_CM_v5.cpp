@@ -6,19 +6,15 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
-#include <unordered_map>
-#include <unordered_set>
+#include <cstring>
 #include <numeric>
-#include <memory>
-#include <sstream>
-#include <iomanip>
 #include <chrono>
 
 
 // Include shared headers
 #include "common/optimal_binning_common.h"
-#include "common/bin_structures.h"
 #include "common/chi_square_utils.h"
+#include "common/fast_prebin.h"
 
 using namespace Rcpp;
 using namespace OptimalBinning;
@@ -31,21 +27,14 @@ namespace {
 // categories (and a piece equal to another category claims it too). The
 // binning itself is unaffected; the caller is warned that its labels are
 // ambiguous. Checked over the distinct categories only, so the cost is O(k).
-template <typename T>
-inline const std::string& separator_key(const std::pair<const std::string, T>& kv) {
-  return kv.first;
-}
-
-template <typename Container>
-std::size_t count_separator_hits(const Container& categories, const std::string& sep,
-                                 std::string& example) {
+std::size_t count_separator_hits(const std::vector<CategoryCount>& categories,
+                                 const std::string& sep, std::string& example) {
   std::size_t hits = 0;
   if (sep.empty()) return 0;
   for (const auto& item : categories) {
-    const std::string& cat = separator_key(item);
-    if (cat.find(sep) != std::string::npos) {
-      // Smallest name, so the warning text does not depend on hash order.
-      if (hits == 0 || cat < example) example = cat;
+    if (std::strstr(item.name, sep.c_str()) != nullptr) {
+      // Smallest name, so the warning text does not depend on the order.
+      if (hits == 0 || std::strcmp(item.name, example.c_str()) < 0) example = item.name;
       ++hits;
     }
   }
@@ -69,9 +58,7 @@ inline void warn_separator_hits(const std::string& sep, std::size_t hits,
 // NUMERICAL STABILITY UTILITIES
 // =============================================================================
 //
-// Kept in an unnamed namespace: OBN_CM_v5.cpp defines global functions with the
-// same signatures, and two external-linkage definitions that ever drift apart
-// would be an ODR violation the linker resolves silently.
+// Unnamed namespace: OBN_CM_v5.cpp defines helpers with the same signatures.
 namespace {
 
 /**
@@ -114,11 +101,27 @@ inline double clamp(double value, double min_val, double max_val) {
 // BIN STRUCTURE
 // =============================================================================
 
-/**
- * @brief Structure representing a bin of categorical values with full statistics
- */
-// CategoricalBin is defined in common/bin_structures.h
+namespace {
 
+/**
+ * @brief Bin of a categorical feature
+ *
+ * Only neighbors in the initial WoE order are merged, so a bin is always a
+ * contiguous range [first, last) of the ordered categories and a merge copies
+ * no category name.
+ */
+struct CategoryRangeBin {
+  size_t first;
+  size_t last;
+  int count_pos;
+  int count_neg;
+  double woe;
+  double iv;
+
+  int total() const { return count_pos + count_neg; }
+};
+
+} // namespace
 
 // =============================================================================
 // OPTIMAL BINNING CATEGORICAL CLASS (ENHANCED)
@@ -130,14 +133,14 @@ inline double clamp(double value, double min_val, double max_val) {
  * Implements the ChiMerge algorithm (Kerber, 1992) with optional Chi2 
  * enhancement (Liu & Setiono, 1995) for categorical variable discretization.
  * 
- * Time Complexity: O(n log n + k²m) where n = observations, k = categories, m = iterations
- * Space Complexity: O(k) for bins and cache
+ * Time Complexity: O(n + k log k) where n = observations, k = categories
+ * Space Complexity: O(k)
  */
 class OBC_ {
 private:
   // Input parameters (const references)
-  const std::vector<std::string>& feature;
-  const std::vector<int>& target;
+  const Rcpp::CharacterVector feature;
+  const Rcpp::IntegerVector target;
   
   // Configuration parameters
   int min_bins;
@@ -151,28 +154,23 @@ private:
   const bool use_chi2_algorithm;
   
   // Internal state
-  std::vector<CategoricalBin> bins;
+  std::vector<CategoryCount> categories; // ascending WoE once initialized
+  std::vector<CategoryRangeBin> bins;
   int total_pos;
   int total_neg;
-  std::unordered_map<std::string, int> count_pos_map;
-  std::unordered_map<std::string, int> count_neg_map;
-  std::unordered_map<std::string, int> total_count_map;
   int unique_categories;
   bool is_increasing;
   bool converged;
   int iterations_run;
   std::vector<std::string> warnings;
   
-  // Chi-square cache
-  std::unique_ptr<ChiSquareCache> chi_cache;
-  
 public:
   /**
    * @brief Constructor with comprehensive parameter validation
    */
   OBC_(
-    const std::vector<std::string>& feature_,
-    const std::vector<int>& target_,
+    const Rcpp::CharacterVector& feature_,
+    const Rcpp::IntegerVector& target_,
     int min_bins_,
     int max_bins_,
     double bin_cutoff_,
@@ -198,23 +196,14 @@ public:
   unique_categories(0),
   is_increasing(true),
   converged(false),
-  iterations_run(0),
-  chi_cache(std::make_unique<ChiSquareCache>())
+  iterations_run(0)
   {
-    // Reserve memory based on heuristics
-    size_t estimated_categories = std::min(
-      static_cast<size_t>(feature.size() / 10), // Assume ~10 obs per category
-      static_cast<size_t>(1000)                  // Cap at 1000 for memory
-    );
-    count_pos_map.reserve(estimated_categories);
-    count_neg_map.reserve(estimated_categories);
-    total_count_map.reserve(estimated_categories);
     warnings.reserve(10);
   }
   
   /// Number of categories whose name contains bin_separator (and one of them)
   std::size_t separator_hits(std::string& example) const {
-    return count_separator_hits(total_count_map, bin_separator, example);
+    return count_separator_hits(categories, bin_separator, example);
   }
 
   /**
@@ -230,7 +219,6 @@ public:
       
       // 2. Initialize bins
       initialize_bins();
-      chi_cache->resize(bins.size());
       
       // 3. Apply selected algorithm
       if (use_chi2_algorithm) {
@@ -263,7 +251,7 @@ private:
    */
   void validate_inputs() {
     // Size validation
-    if (feature.empty() || target.empty()) {
+    if (feature.size() == 0 || target.size() == 0) {
       Rcpp::stop("OBC_: Feature and target cannot be empty");
     }
     
@@ -318,33 +306,24 @@ private:
   }
   
   /**
-   * @brief Process input data and build frequency maps
+   * @brief Validate the target and count events per category
    */
   void process_input_data() {
-    total_pos = 0;
-    total_neg = 0;
-    count_pos_map.clear();
-    count_neg_map.clear();
-    total_count_map.clear();
-    
-    for (size_t i = 0; i < target.size(); ++i) {
-      // Validate target
-      if (target[i] != 0 && target[i] != 1) {
-        Rcpp::stop("OBC_: Target must be binary (0/1), found " + 
-          std::to_string(target[i]) + " at position " + std::to_string(i));
-      }
-      
-      const std::string& cat = feature[i];
-      
-      if (target[i] == 1) {
-        count_pos_map[cat]++;
-        total_pos++;
-      } else {
-        count_neg_map[cat]++;
-        total_neg++;
-      }
-      total_count_map[cat]++;
+    const int* y = target.begin();
+    const R_xlen_t n = target.size();
+    if (n > std::numeric_limits<int>::max()) {
+      Rcpp::stop("OBC_: more than 2^31 - 1 observations are not supported");
     }
+    
+    total_pos = 0;
+    for (R_xlen_t i = 0; i < n; ++i) {
+      if (y[i] != 0 && y[i] != 1) {
+        Rcpp::stop("OBC_: Target must be binary (0/1), found " + 
+          std::to_string(y[i]) + " at position " + std::to_string(i));
+      }
+      total_pos += y[i];
+    }
+    total_neg = static_cast<int>(n) - total_pos;
     
     // Validate we have both classes
     if (total_pos == 0) {
@@ -354,7 +333,25 @@ private:
       Rcpp::stop("OBC_: No negative cases (target=0) found");
     }
     
-    unique_categories = static_cast<int>(total_count_map.size());
+    // Categories in name order: the hash order depends on memory addresses and
+    // would decide the ties of the WoE sort.
+    categories = count_categories(feature, y);
+    std::sort(categories.begin(), categories.end(),
+              [](const CategoryCount& a, const CategoryCount& b) {
+                return std::strcmp(a.name, b.name) < 0;
+              });
+    // The same bytes stored under two encodings are one category.
+    size_t kept = 0;
+    for (size_t i = 0; i < categories.size(); ++i) {
+      if (kept > 0 && std::strcmp(categories[kept - 1].name, categories[i].name) == 0) {
+        categories[kept - 1].count_pos += categories[i].count_pos;
+        categories[kept - 1].count_neg += categories[i].count_neg;
+      } else {
+        categories[kept++] = categories[i];
+      }
+    }
+    categories.resize(kept);
+    unique_categories = static_cast<int>(kept);
     
     if (unique_categories < 2) {
       Rcpp::stop("OBC_: Need at least 2 unique categories, found " + 
@@ -388,48 +385,54 @@ private:
   }
   
   /**
-   * @brief Initialize bins with one category per bin
+   * @brief Initialize bins with one category per bin, in ascending WoE order
    */
   void initialize_bins() {
+    std::vector<std::pair<double, CategoryCount>> ordered;
+    ordered.reserve(categories.size());
+    for (const auto& cat : categories)
+      ordered.emplace_back(calculate_woe(cat.count_pos, cat.count_neg), cat);
+    
+    // Equal WoE: ascending count, then name order (kept by the stable sort).
+    std::stable_sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
+      if (a.first != b.first) return a.first < b.first;
+      return a.second.count_pos + a.second.count_neg <
+             b.second.count_pos + b.second.count_neg;
+    });
+    
     bins.clear();
-    bins.reserve(unique_categories);
-    
-    // Categories in name order: hash-map iteration order depends on the row
-    // order and on the C++ library, and would decide ties below.
-    std::vector<std::string> names;
-    names.reserve(total_count_map.size());
-    for (const auto& kv : total_count_map) names.push_back(kv.first);
-    std::sort(names.begin(), names.end());
-
-    for (const auto& cat : names) {
-      CategoricalBin bin;
-      bin.categories.push_back(cat);
-      bin.count_pos = count_pos_map[cat];
-      bin.count_neg = count_neg_map[cat];
-      bin.update_count();
-      bins.push_back(std::move(bin));
+    bins.reserve(ordered.size());
+    for (size_t i = 0; i < ordered.size(); ++i) {
+      categories[i] = ordered[i].second;
+      bins.push_back({i, i + 1, categories[i].count_pos, categories[i].count_neg,
+                      ordered[i].first, 0.0});
     }
-    
-    // Initial sort by WoE
-    sort_bins_by_woe();
   }
   
-  /**
-   * @brief Sort bins by Weight of Evidence
-   */
-  void sort_bins_by_woe() {
-    // Calculate WoE for each bin
-    for (auto& bin : bins) {
-      bin.woe = calculate_woe(bin.count_pos, bin.count_neg);
+  /// Merge list over the current bins
+  ChiMergeList make_merge_list() const {
+    std::vector<int> pos, neg;
+    pos.reserve(bins.size());
+    neg.reserve(bins.size());
+    for (const auto& bin : bins) {
+      pos.push_back(bin.count_pos);
+      neg.push_back(bin.count_neg);
     }
-    
-    // Ascending WoE; equal WoE by ascending count, then name order (kept by
-    // the stable sort).
-    std::stable_sort(bins.begin(), bins.end(),
-                     [](const CategoricalBin& a, const CategoricalBin& b) {
-                       if (a.woe != b.woe) return a.woe < b.woe;
-                       return a.total() < b.total();
-                     });
+    return ChiMergeList(std::move(pos), std::move(neg));
+  }
+  
+  /// Write the merges recorded in the list back to bins
+  void apply_merges(const ChiMergeList& merges) {
+    const size_t k = bins.size();
+    size_t kept = 0;
+    for (size_t i = 0; i < k; i = merges.next(i)) {
+      CategoryRangeBin bin = bins[i];
+      bin.last = bins[merges.next(i) - 1].last;
+      bin.count_pos = merges.count_pos(i);
+      bin.count_neg = merges.count_neg(i);
+      bins[kept++] = bin;
+    }
+    bins.resize(kept);
   }
   
   /**
@@ -442,13 +445,11 @@ private:
     // Step 2: Limit to max_n_prebins
     limit_prebins();
     
-    // Step 3: Main ChiMerge loop
+    // Step 3: Main ChiMerge loop. Every step stops at min_bins, so the bin
+    // count never falls below it.
     merge_bins_chimerge();
     
-    // Step 4: Ensure min_bins
-    ensure_min_bins();
-    
-    // Step 5: Enforce monotonicity
+    // Step 4: Enforce monotonicity
     enforce_monotonicity();
   }
   
@@ -483,105 +484,67 @@ private:
       // # nocov end
     }
     
-    ensure_min_bins();
     enforce_monotonicity();
   }
   
   /**
    * @brief Handle rare categories by merging with most similar neighbor
+   *
+   * Leftmost rare bin first. Merging never makes a bin rare, so the bins to
+   * the left of the last merge stay settled and one sweep is enough.
    */
   void handle_rare_categories() {
-    if (bins.size() <= static_cast<size_t>(min_bins)) return;
+    const double n_obs = total_pos + total_neg;
+    size_t alive = bins.size();
+    size_t kept = 0;  // bins[0 .. kept) are settled
+    size_t i = 0;     // bins[i] is the bin under test
     
-    bool merged = true;
-    while (merged && bins.size() > static_cast<size_t>(min_bins)) {
-      merged = false;
+    while (i < bins.size()) {
+      const bool rare = bins[i].total() / n_obs < bin_cutoff;
+      if (!rare || alive <= static_cast<size_t>(min_bins)) {
+        bins[kept++] = bins[i++];
+        continue;
+      }
       
-      for (size_t i = 0; i < bins.size(); ++i) {
-        double freq = static_cast<double>(bins[i].total()) / 
-          (total_pos + total_neg);
-        
-        if (freq < bin_cutoff) {
-          // Find best neighbor to merge with
-          size_t merge_with = find_best_merge_neighbor(i);
-          if (merge_with != i) {
-            merge_bins_at_indices(i, merge_with);
-            merged = true;
-            break; // Restart scan
-          }
-        }
+      const bool has_left = kept > 0, has_right = i + 1 < bins.size();
+      const double chi_left = has_left ? pair_chi_square(bins[kept - 1], bins[i]) : 0.0;
+      const double chi_right = has_right ? pair_chi_square(bins[i], bins[i + 1]) : 0.0;
+      
+      if (has_left && (!has_right || chi_left <= chi_right)) {
+        absorb(bins[kept - 1], bins[i]);
+        ++i;
+      } else {
+        absorb(bins[i], bins[i + 1]);
+        // The merged bin is tested again, in the place of its right half.
+        bins[i + 1] = bins[i];
+        ++i;
       }
+      --alive;
     }
-    
-    if (merged) {
-      chi_cache->clear();
-      chi_cache->resize(bins.size());
-    }
+    bins.resize(kept);
   }
   
-  /**
-   * @brief Find best neighbor for merging based on chi-square
-   */
-  size_t find_best_merge_neighbor(size_t idx) {
-    double min_chi = std::numeric_limits<double>::max();
-    size_t best_neighbor = idx;
-    
-    // Check left neighbor
-    if (idx > 0) {
-      double chi = compute_chi_square(bins[idx - 1], bins[idx]);
-      if (chi < min_chi) {
-        min_chi = chi;
-        best_neighbor = idx - 1;
-      }
-    }
-    
-    // Check right neighbor
-    if (idx < bins.size() - 1) {
-      double chi = compute_chi_square(bins[idx], bins[idx + 1]);
-      if (chi < min_chi) {
-        best_neighbor = idx + 1;
-      }
-    }
-    
-    return best_neighbor;
-  }
-  
-  /**
-   * @brief Merge two bins at given indices
-   */
-  void merge_bins_at_indices(size_t idx1, size_t idx2) {
-    if (idx1 == idx2) return;
-    
-    // Ensure idx1 < idx2
-    if (idx1 > idx2) std::swap(idx1, idx2);
-    
-    // Merge idx2 into idx1
-    bins[idx1].categories.insert(bins[idx1].categories.end(),
-                                 bins[idx2].categories.begin(),
-                                 bins[idx2].categories.end());
-    bins[idx1].count_pos += bins[idx2].count_pos;
-    bins[idx1].count_neg += bins[idx2].count_neg;
-    bins[idx1].update_count();
-    
-    // Remove idx2
-    bins.erase(bins.begin() + idx2);
+  /// Merge a bin with the one to its right; the label keeps the category order
+  static void absorb(CategoryRangeBin& left, const CategoryRangeBin& right) {
+    left.last = right.last;
+    left.count_pos += right.count_pos;
+    left.count_neg += right.count_neg;
   }
   
   /**
    * @brief Limit number of prebins
    */
   void limit_prebins() {
-    while (bins.size() > static_cast<size_t>(max_n_prebins) && 
-           bins.size() > static_cast<size_t>(min_bins)) {
-      auto [min_chi, idx] = find_min_chi_square_pair();
-      
-      if (min_chi > get_chi_square_critical_value()) {
-        break; // Stop if all pairs are significantly different
-      }
-      
-      merge_adjacent_bins(idx);
-      update_cache_after_merge(idx);
+    const size_t limit = static_cast<size_t>(std::max(max_n_prebins, min_bins));
+    if (bins.size() <= limit) return;
+    
+    const double critical_value = get_chi_square_critical_value();
+    ChiMergeList merges = make_merge_list();
+    // Stop early if all pairs are significantly different
+    while (merges.size() > limit && merges.min_chi() <= critical_value) {
+      merges.merge(merges.best());
     }
+    apply_merges(merges);
   }
   
   /**
@@ -590,13 +553,12 @@ private:
   void merge_bins_chimerge() {
     iterations_run = 0;
     converged = false;
-    double critical_value = get_chi_square_critical_value();
+    const double critical_value = get_chi_square_critical_value();
+    ChiMergeList merges = make_merge_list();
     
     // First ensure we're within max_bins
-    while (bins.size() > static_cast<size_t>(max_bins)) {
-      auto [min_chi, idx] = find_min_chi_square_pair();
-      merge_adjacent_bins(idx);
-      update_cache_after_merge(idx);
+    while (merges.size() > static_cast<size_t>(max_bins)) {
+      merges.merge(merges.best());
       iterations_run++;
     }
     
@@ -605,108 +567,30 @@ private:
     // (min chi-square above the critical value) or no merge is left
     // (min_bins). No convergence-threshold stop: with the Yates term clamped at
     // zero many pairs score exactly 0, and categories with equal rates must merge.
-    while (can_merge_further() && iterations_run < max_iterations) {
-      auto [min_chi, idx] = find_min_chi_square_pair();
-      
+    while (merges.size() > static_cast<size_t>(min_bins) &&
+           iterations_run < max_iterations) {
       // Stop if bins are significantly different
-      if (min_chi > critical_value) {
+      if (merges.min_chi() > critical_value) {
         converged = true;
         break;
       }
       
-      merge_adjacent_bins(idx);
-      update_cache_after_merge(idx);
+      merges.merge(merges.best());
       iterations_run++;
     }
+    apply_merges(merges);
     
     if (iterations_run >= max_iterations) {
       warnings.push_back("ChiMerge reached max_iterations (" +
         std::to_string(max_iterations) + ")");
     } else {
       // The loop above can also end because no further merge is possible --
-      // typically because min_bins is already reached, or because the bin-count
-      // target was met by the first loop and can_merge_further() was false from
-      // the start. Those are valid stopping states, not failures; only
+      // typically because min_bins is already reached, possibly by the first
+      // loop. Those are valid stopping states, not failures; only
       // exhausting max_iterations leaves converged == false.
       converged = converged || (bins.size() <= static_cast<size_t>(max_bins));
     }
   }
-  
-  /**
-   * @brief Ensure minimum number of bins by splitting
-   */
-  void ensure_min_bins() {
-    // Unreachable in practice: adjust_constraints() clamps min_bins to the
-    // number of categories, and every merge step (rare handling, pre-bin
-    // limit, ChiMerge, monotonicity) stops at min_bins, so the bin count never
-    // falls below it. Kept as a safeguard.
-    // # nocov start
-    while (bins.size() < static_cast<size_t>(min_bins)) {
-      // Find bin with most categories
-      size_t best_idx = 0;
-      size_t max_cats = 0;
-      
-      for (size_t i = 0; i < bins.size(); ++i) {
-        if (bins[i].categories.size() > max_cats) {
-          max_cats = bins[i].categories.size();
-          best_idx = i;
-        }
-      }
-      
-      if (max_cats <= 1) {
-        warnings.push_back("Cannot split bins further to reach min_bins=" + 
-          std::to_string(min_bins));
-        break;
-      }
-      
-      split_bin(best_idx);
-    }
-    // # nocov end
-  }
-  
-  /**
-   * @brief Split a bin into two parts
-   */
-  // # nocov start
-  void split_bin(size_t idx) {
-    CategoricalBin& bin = bins[idx];
-    if (bin.categories.size() <= 1) return;
-    
-    // Sort categories by individual WoE
-    std::vector<std::pair<std::string, double>> cat_woes;
-    for (const auto& cat : bin.categories) {
-      double woe = calculate_woe(count_pos_map[cat], count_neg_map[cat]);
-      cat_woes.emplace_back(cat, woe);
-    }
-    
-    std::stable_sort(cat_woes.begin(), cat_woes.end(),
-                     [](const auto& a, const auto& b) { return a.second < b.second; });
-    
-    // Split at midpoint
-    size_t split_point = cat_woes.size() / 2;
-    
-    CategoricalBin new_bin1, new_bin2;
-    for (size_t i = 0; i < cat_woes.size(); ++i) {
-      const std::string& cat = cat_woes[i].first;
-      CategoricalBin& target_bin = (i < split_point) ? new_bin1 : new_bin2;
-      
-      target_bin.categories.push_back(cat);
-      target_bin.count_pos += count_pos_map[cat];
-      target_bin.count_neg += count_neg_map[cat];
-    }
-    
-    new_bin1.update_count();
-    new_bin2.update_count();
-    
-    // Replace original bin with two new bins
-    bins[idx] = std::move(new_bin1);
-    bins.insert(bins.begin() + idx + 1, std::move(new_bin2));
-    
-    // Update cache
-    chi_cache->clear();
-    chi_cache->resize(bins.size());
-  }
-  // # nocov end
   
   /**
    * @brief Enforce monotonicity of WoE
@@ -729,7 +613,8 @@ private:
         (bins[i].woe < bins[i + 1].woe - EPSILON);
         
         if (violation && bins.size() > static_cast<size_t>(min_bins)) {
-          merge_adjacent_bins(i);
+          absorb(bins[i], bins[i + 1]);
+          bins.erase(bins.begin() + static_cast<std::ptrdiff_t>(i) + 1);
           bins[i].woe = calculate_woe(bins[i].count_pos, bins[i].count_neg);
           changed = true;
           break; // Restart
@@ -810,7 +695,7 @@ private:
         Rcpp::stop("Invalid bin detected at position " + std::to_string(i));
       }
       
-      if (bins[i].categories.empty()) {
+      if (bins[i].first >= bins[i].last) {
         Rcpp::stop("Empty bin detected at position " + std::to_string(i));
       }
     }
@@ -842,103 +727,10 @@ private:
   }
   
   /**
-   * @brief Compute chi-square statistic between two bins
+   * @brief Yates-corrected chi-square statistic between two bins
    */
-  double compute_chi_square(const CategoricalBin& bin1, const CategoricalBin& bin2) const {
-    // Counts are carried as doubles: the products r * c below overflow a 32-bit
-    // int once two margins exceed ~46,341, giving garbage expected frequencies.
-    const double o11 = bin1.count_pos, o12 = bin1.count_neg;
-    const double o21 = bin2.count_pos, o22 = bin2.count_neg;
-
-    const double r1 = o11 + o12, r2 = o21 + o22;
-    const double c1 = o11 + o21, c2 = o12 + o22;
-    const double n = r1 + r2;
-
-    if (n == 0 || r1 == 0 || r2 == 0 || c1 == 0 || c2 == 0) {
-      return 0.0;
-    }
-
-    // Expected frequencies
-    const double e11 = (r1 * c1) / n;
-    const double e12 = (r1 * c2) / n;
-    const double e21 = (r2 * c1) / n;
-    const double e22 = (r2 * c2) / n;
-
-    // Chi-square with Yates' continuity correction. The correction is
-    // max(0, |O - E| - 1/2), as in R's chisq.test(): without the floor a pair
-    // whose observed counts are within 1/2 of their expectation -- i.e. two
-    // bins more alike than any others -- would score (1/2 - |O - E|)^2 / E > 0, so
-    // a closer pair could look *less* similar than a slightly different one.
-    auto term = [](double o, double e) {
-      if (!(e > EPSILON)) return 0.0;
-      const double d = std::max(0.0, std::abs(o - e) - 0.5);
-      return (d * d) / e;
-    };
-    double chi2 = 0.0;
-    chi2 += term(o11, e11);
-    chi2 += term(o12, e12);
-    chi2 += term(o21, e21);
-    chi2 += term(o22, e22);
-
-    return chi2;
-  }
-  
-  /**
-   * @brief Find pair of adjacent bins with minimum chi-square
-   */
-  std::pair<double, size_t> find_min_chi_square_pair() {
-    double min_chi = std::numeric_limits<double>::max();
-    size_t min_idx = 0;
-    
-    for (size_t i = 0; i < bins.size() - 1; ++i) {
-      double chi = chi_cache->get(i);
-      
-      if (!ChiSquareCache::is_valid(chi)) {
-        chi = compute_chi_square(bins[i], bins[i + 1]);
-        chi_cache->set(i, chi);
-      }
-      
-      if (chi < min_chi) {
-        min_chi = chi;
-        min_idx = i;
-      }
-    }
-    
-    return {min_chi, min_idx};
-  }
-  
-  /**
-   * @brief Merge adjacent bins at index
-   */
-  void merge_adjacent_bins(size_t idx) {
-    if (idx >= bins.size() - 1) return;
-    
-    bins[idx].categories.insert(bins[idx].categories.end(),
-                                bins[idx + 1].categories.begin(),
-                                bins[idx + 1].categories.end());
-    bins[idx].count_pos += bins[idx + 1].count_pos;
-    bins[idx].count_neg += bins[idx + 1].count_neg;
-    bins[idx].update_count();
-    
-    bins.erase(bins.begin() + idx + 1);
-    chi_cache->resize(bins.size());
-  }
-  
-  /**
-   * @brief Update cache after merge
-   */
-  void update_cache_after_merge(size_t idx) {
-    chi_cache->invalidate_after_merge(idx);
-    
-    if (idx > 0) {
-      double chi = compute_chi_square(bins[idx - 1], bins[idx]);
-      chi_cache->set(idx - 1, chi);
-    }
-    
-    if (idx < bins.size() - 1) {
-      double chi = compute_chi_square(bins[idx], bins[idx + 1]);
-      chi_cache->set(idx, chi);
-    }
+  static double pair_chi_square(const CategoryRangeBin& a, const CategoryRangeBin& b) {
+    return calculate_chi_square(a.count_pos, a.count_neg, b.count_pos, b.count_neg);
   }
   
   /**
@@ -954,13 +746,6 @@ private:
   // Any alpha in (0, 1) is used exactly; there is no table of tabulated levels.
   double get_chi_square_critical_value() const {
     return R::qchisq(chi_merge_threshold, 1.0, /*lower_tail=*/0, /*log_p=*/0);
-  }
-  
-  /**
-   * @brief Check if further merging is possible
-   */
-  bool can_merge_further() const {
-    return bins.size() > static_cast<size_t>(min_bins) && bins.size() > 1;
   }
   
   /**
@@ -982,16 +767,13 @@ private:
   /**
    * @brief Join categories with separator
    */
-  std::string join_categories(const std::vector<std::string>& cats) const {
-    if (cats.empty()) return "";
-    if (cats.size() == 1) return cats[0];
-    
-    std::ostringstream oss;
-    oss << cats[0];
-    for (size_t i = 1; i < cats.size(); ++i) {
-      oss << bin_separator << cats[i];
+  std::string join_categories(const CategoryRangeBin& bin) const {
+    std::string label = categories[bin.first].name;
+    for (size_t i = bin.first + 1; i < bin.last; ++i) {
+      label += bin_separator;
+      label += categories[i].name;
     }
-    return oss.str();
+    return label;
   }
   
   /**
@@ -1011,7 +793,7 @@ private:
     double total_iv = 0.0;
     for (size_t i = 0; i < n_bins; ++i) {
       ids[i] = static_cast<int>(i + 1);
-      bin_names[i] = join_categories(bins[i].categories);
+      bin_names[i] = join_categories(bins[i]);
       woe_values[i] = bins[i].woe;
       iv_values[i] = bins[i].iv;
       counts[i] = bins[i].total();
@@ -1067,32 +849,17 @@ Rcpp::List optimal_binning_categorical_cm(
    Rcpp::stop("OBC_: target and feature must have same length");
  }
  
- // Convert to C++ vectors with NA handling
- std::vector<std::string> feature_vec;
- std::vector<int> target_vec;
- 
- feature_vec.reserve(feature.size());
- target_vec.reserve(target.size());
- 
- for (R_xlen_t i = 0; i < feature.size(); ++i) {
-   // Handle NA in feature
-   if (CharacterVector::is_na(feature[i])) {
-     feature_vec.push_back("NA");
-   } else {
-     feature_vec.push_back(Rcpp::as<std::string>(feature[i]));
-   }
-   
-   // Check for NA in target
-   if (IntegerVector::is_na(target[i])) {
+ // Missing targets are rejected; a missing feature counts as the level "NA".
+ for (int y : target) {
+   if (y == NA_INTEGER) {
      Rcpp::stop("OBC_: target cannot contain NA values");
    }
-   target_vec.push_back(target[i]);
  }
  
  // Create and run the binning algorithm
  try {
    OBC_ binner(
-       feature_vec, target_vec,
+       feature, target,
        min_bins, max_bins,
        bin_cutoff, max_n_prebins,
        bin_separator,

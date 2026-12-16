@@ -13,7 +13,8 @@
 
 
 // Include shared headers
-#include "common/bin_structures.h"
+#include "common/chi_square_utils.h"
+#include "common/fast_prebin.h"
 #include "common/optimal_binning_common.h"
 
 using namespace Rcpp;
@@ -22,6 +23,9 @@ using namespace OptimalBinning;
 // =============================================================================
 // NUMERICAL STABILITY UTILITIES
 // =============================================================================
+
+// Unnamed namespace: OBC_CM_v5.cpp defines helpers with the same signatures.
+namespace {
 
 /**
  * @brief Safe logarithm with underflow protection
@@ -66,11 +70,20 @@ inline double clamp(double value, double min_val, double max_val) {
 // =============================================================================
 
 /**
- * @brief Structure representing a bin for numerical variable binning
- *
- * Contains the boundaries and statistics for a bin in the Chi-Merge algorithm
+ * @brief Bin (lower_bound, upper_bound] with its counts, WoE and IV
  */
-// Local NumericalBin definition removed
+struct CMBin {
+  double lower_bound;
+  double upper_bound;
+  int count;
+  int count_pos;
+  int count_neg;
+  double woe;
+  double iv;
+
+  /// Only events or only non-events
+  bool is_pure() const { return count_pos == 0 || count_neg == 0; }
+};
 
 // =============================================================================
 // OPTIMAL BINNING NUMERICAL CLASS (ENHANCED)
@@ -82,14 +95,16 @@ inline double clamp(double value, double min_val, double max_val) {
  * Implementation of the Chi-Merge and Chi2 algorithms for numerical variables,
  * based on Kerber (1992) and Liu & Setiono (1995)
  *
- * Time Complexity: O(n log n + k^2m) where n = observations, k = initial bins,
- * m = iterations Space Complexity: O(k) for bins and cache
+ * Time Complexity: expected O(n + k^2) where n = observations and k = initial
+ * bins (about max(max_bins, sqrt(n)), capped by max_n_prebins)
+ * Space Complexity: O(n)
  */
 class OBN_CM {
 private:
-  // Input parameters (const references)
-  const std::vector<double> &feature;
-  const std::vector<int> &target;
+  // Input data (not owned; no missing values, target is 0/1)
+  const double *feature;
+  const int *target;
+  const size_t n_obs;
   int min_bins;
   int max_bins;
   const double bin_cutoff;
@@ -101,7 +116,7 @@ private:
   const bool use_chi2_algorithm;
 
   // Internal state
-  std::vector<NumericalBin> bins;
+  std::vector<CMBin> bins;
   bool converged;
   int iterations_run;
   int total_pos;
@@ -116,6 +131,9 @@ private:
   // vector stays aligned with bins, so no entry can refer to a merged pair.
   std::vector<double> chi_adj;
 
+  // Number of bins without events or without non-events.
+  size_t pure_bins;
+
   /**
    * @brief Calculate chi-square statistic between two bins with continuity
    * correction
@@ -126,38 +144,9 @@ private:
    * @param bin2 Second bin
    * @return double Chi-square statistic
    */
-  double calculate_chi_square(const NumericalBin &bin1,
-                              const NumericalBin &bin2) const {
-    const int pair_pos = bin1.count_pos + bin2.count_pos;
-    const int pair_neg = bin1.count_neg + bin2.count_neg;
-    const int pair_total = pair_pos + pair_neg;
-
-    if (pair_total == 0 || pair_pos == 0 || pair_neg == 0) {
-      return 0.0; // No chi-square if any category has zero count
-    }
-
-    // Expected counts are formed in double: the int product count * pair_pos
-    // overflows past 2^31 (e.g. two bins of 50,000 observations each).
-    const double tot = static_cast<double>(pair_total);
-    const double expected_pos1 = static_cast<double>(bin1.count) * pair_pos / tot;
-    const double expected_neg1 = static_cast<double>(bin1.count) * pair_neg / tot;
-    const double expected_pos2 = static_cast<double>(bin2.count) * pair_pos / tot;
-    const double expected_neg2 = static_cast<double>(bin2.count) * pair_neg / tot;
-
-    // Yates continuity correction as in R's chisq.test(correct = TRUE): the
-    // absolute deviation is reduced by at most 0.5 and never below zero. The
-    // unclamped form (|O - E| - 0.5)^2 grows again as |O - E| falls below 0.5,
-    // so two bins with IDENTICAL event rates (|O - E| = 0) would score as
-    // badly as a pair one full count apart.
-    auto cell = [](double observed, double expected) {
-      if (!(expected > EPSILON)) return 0.0;
-      double dev = std::fabs(observed - expected) - 0.5;
-      if (dev < 0.0) dev = 0.0;
-      return dev * dev / expected;
-    };
-
-    return cell(bin1.count_pos, expected_pos1) + cell(bin1.count_neg, expected_neg1) +
-           cell(bin2.count_pos, expected_pos2) + cell(bin2.count_neg, expected_neg2);
+  static double calculate_chi_square(const CMBin &bin1, const CMBin &bin2) {
+    return OptimalBinning::calculate_chi_square(bin1.count_pos, bin1.count_neg,
+                                                bin2.count_pos, bin2.count_neg);
   }
 
   /**
@@ -169,13 +158,16 @@ private:
     if (index >= bins.size() - 1)
       return;
 
-    NumericalBin &left = bins[index];
-    const NumericalBin &right = bins[index + 1];
+    CMBin &left = bins[index];
+    const CMBin &right = bins[index + 1];
+
+    pure_bins -= static_cast<size_t>(left.is_pure()) + static_cast<size_t>(right.is_pure());
 
     left.upper_bound = right.upper_bound;
     left.count += right.count;
     left.count_pos += right.count_pos;
     left.count_neg += right.count_neg;
+    pure_bins += static_cast<size_t>(left.is_pure());
 
     bins.erase(bins.begin() + static_cast<std::ptrdiff_t>(index) + 1);
 
@@ -210,6 +202,9 @@ private:
    * separating feature such as y = 1[x > 0] keeps its separating bins.
    */
   void merge_zero_bins() {
+    if (pure_bins == 0)
+      return;
+
     bool merged = true;
     int merge_attempts = 0;
     const int max_merge_attempts = static_cast<int>(bins.size());
@@ -373,69 +368,55 @@ private:
   }
 
   /**
+   * @brief Number of initial bins, at least 2 and adjusted to respect max_bins
+   */
+  int initial_bin_count() const {
+    const int root = static_cast<int>(std::sqrt(static_cast<double>(n_obs)));
+    return std::max(2, std::min(max_n_prebins, std::max(max_bins, root)));
+  }
+
+  /**
+   * @brief Turn consecutive blocks into bins, dropping the empty ones
+   *
+   * The range of an empty block joins the next bin, which is what the remaining
+   * cutpoints imply. Labels are contiguous: each lower bound is the previous
+   * upper bound, and the outer bounds are infinite.
+   */
+  void set_bins(const std::vector<ValueBlock> &blocks) {
+    bins.clear();
+    bins.reserve(blocks.size());
+    pure_bins = 0;
+    for (const ValueBlock &block : blocks) {
+      if (block.count == 0)
+        continue;
+      CMBin bin{};
+      bin.lower_bound = bins.empty() ? -std::numeric_limits<double>::infinity()
+                                     : bins.back().upper_bound;
+      bin.upper_bound = block.upper;
+      bin.count = static_cast<int>(block.count);
+      bin.count_pos = static_cast<int>(block.count_pos);
+      bin.count_neg = bin.count - bin.count_pos;
+      pure_bins += static_cast<size_t>(bin.is_pure());
+      bins.push_back(bin);
+    }
+    if (!bins.empty())
+      bins.back().upper_bound = std::numeric_limits<double>::infinity();
+    chi_adj.clear();
+  }
+
+  /**
    * @brief Initial binning via equal frequency (quantiles)
    *
-   * Chunks of records_per_bin sorted observations; a chunk that ends inside a
+   * Chunks of records_per_bin ordered observations; a chunk that ends inside a
    * run of tied values is extended to the end of the run, so no value is ever
    * split across two bins, including a run of ties that reaches into the
    * final chunk. Each bin is labeled (previous upper; own upper], so
    * consecutive labels leave no gap.
    */
   void initial_binning_equal_frequency() {
-    // Sort data points
-    std::vector<std::pair<double, int>> sorted_data(feature.size());
-    for (size_t i = 0; i < feature.size(); ++i) {
-      sorted_data[i] = {feature[i], target[i]};
-    }
-
-    std::sort(
-        sorted_data.begin(), sorted_data.end(),
-        [](const std::pair<double, int> &a, const std::pair<double, int> &b) {
-          return a.first < b.first;
-        });
-
-    bins.clear();
-    const size_t total_records = sorted_data.size();
-
-    // Calculate number of records per bin - adjusted to respect max_bins
-    int initial_bins = std::min(
-        max_n_prebins,
-        std::max(max_bins, static_cast<int>(std::sqrt(static_cast<double>(total_records)))));
-    initial_bins = std::max(2, initial_bins); // Ensure at least 2 bins
-
     const size_t records_per_bin =
-        std::max<size_t>(1, total_records / static_cast<size_t>(initial_bins));
-
-    size_t start = 0;
-    while (start < total_records) {
-      size_t end = std::min(start + records_per_bin, total_records);
-      // Never split a run of tied values across two bins, and never close a
-      // bin on -Inf: its upper bound becomes a cut point, and cut points must
-      // be finite (-Inf observations simply belong to the first bin).
-      while (end < total_records &&
-             (sorted_data[end].first == sorted_data[end - 1].first ||
-              !std::isfinite(sorted_data[end - 1].first))) {
-        ++end;
-      }
-
-      NumericalBin bin;
-      bin.lower_bound = bins.empty() ? -std::numeric_limits<double>::infinity()
-                                     : bins.back().upper_bound;
-      bin.upper_bound = (end == total_records)
-                            ? std::numeric_limits<double>::infinity()
-                            : sorted_data[end - 1].first;
-      bin.count = static_cast<int>(end - start);
-      for (size_t i = start; i < end; ++i) {
-        if (sorted_data[i].second == 1) {
-          bin.count_pos++;
-        } else {
-          bin.count_neg++;
-        }
-      }
-
-      bins.push_back(std::move(bin));
-      start = end;
-    }
+        std::max<size_t>(1, n_obs / static_cast<size_t>(initial_bin_count()));
+    set_bins(EqualFrequencyBlocks(feature, target, n_obs).cut(records_per_bin));
   }
 
   /**
@@ -452,144 +433,48 @@ private:
     // first/last bin and must not make the width infinite.
     double min_val = std::numeric_limits<double>::infinity();
     double max_val = -std::numeric_limits<double>::infinity();
-    bool any_nonfinite = false;
-    for (double v : feature) {
-      if (!std::isfinite(v)) { any_nonfinite = true; continue; }
+    for (size_t i = 0; i < n_obs; ++i) {
+      const double v = feature[i];
+      if (!std::isfinite(v)) continue;
       if (v < min_val) min_val = v;
       if (v > max_val) max_val = v;
     }
-    if (any_nonfinite && !(max_val > min_val)) {
-      // fewer than two distinct finite values: no width to divide
-      initial_binning_unique_values();
-      return;
-    }
-
-    // Handle case where all values are the same
     if (!(max_val > min_val)) {
-      // Create a single bin
-      NumericalBin bin;
-      bin.lower_bound = -std::numeric_limits<double>::infinity();
-      bin.upper_bound = std::numeric_limits<double>::infinity();
-      bin.count = static_cast<int>(feature.size());
-
-      for (size_t i = 0; i < feature.size(); ++i) {
-        if (target[i] == 1) {
-          bin.count_pos++;
-        } else {
-          bin.count_neg++;
-        }
-      }
-
-      bins.clear();
-      bins.push_back(std::move(bin));
+      // Fewer than two distinct finite values: no width to divide. At most
+      // three distinct values are left (-Inf, the finite one and +Inf).
+      initial_binning_unique_values(distinct_up_to(feature, n_obs, 4));
       return;
     }
-
-    // Calculate bin width - adjust to respect max_bins
-    int n_prebins = std::min(
-        max_n_prebins,
-        std::max(max_bins, static_cast<int>(std::sqrt(static_cast<double>(feature.size())))));
-    n_prebins = std::max(2, n_prebins); // Ensure at least 2 bins
 
     // Interior boundaries min + k * width, k = 1 .. n_prebins - 1. When the
     // range itself overflows, the same boundaries are formed from half-values.
-    std::vector<double> uppers(static_cast<size_t>(n_prebins));
+    const int n_prebins = initial_bin_count();
+    std::vector<double> cuts(static_cast<size_t>(n_prebins - 1));
     const double range = max_val - min_val;
     if (std::isfinite(range)) {
       const double bin_width = range / n_prebins;
       for (int i = 0; i < n_prebins - 1; ++i)
-        uppers[static_cast<size_t>(i)] = min_val + (i + 1) * bin_width;
+        cuts[static_cast<size_t>(i)] = min_val + (i + 1) * bin_width;
     } else {
       const double half_width = (max_val * 0.5 - min_val * 0.5) / n_prebins;
       for (int i = 0; i < n_prebins - 1; ++i)
-        uppers[static_cast<size_t>(i)] = 2.0 * (min_val * 0.5 + (i + 1) * half_width);
+        cuts[static_cast<size_t>(i)] = 2.0 * (min_val * 0.5 + (i + 1) * half_width);
     }
-    uppers[static_cast<size_t>(n_prebins - 1)] = std::numeric_limits<double>::infinity();
-
-    // Create empty bins
-    bins.clear();
-    bins.resize(static_cast<size_t>(n_prebins));
-    for (size_t i = 0; i < bins.size(); ++i) {
-      bins[i].lower_bound = (i == 0) ? -std::numeric_limits<double>::infinity()
-                                     : uppers[i - 1];
-      bins[i].upper_bound = uppers[i];
-    }
-
-    // Fill bins with data: first bin whose upper bound is >= the value
-    for (size_t i = 0; i < feature.size(); ++i) {
-      const size_t bin_idx = static_cast<size_t>(
-          std::lower_bound(uppers.begin(), uppers.end(), feature[i]) - uppers.begin());
-      NumericalBin &b = bins[std::min(bin_idx, bins.size() - 1)];
-      b.count++;
-      if (target[i] == 1) {
-        b.count_pos++;
-      } else {
-        b.count_neg++;
-      }
-    }
-
-    // Remove empty bins; the range of a removed bin joins the next bin, which
-    // is what the remaining cutpoints imply, so relabel lower bounds to keep
-    // the labels contiguous.
-    bins.erase(
-        std::remove_if(bins.begin(), bins.end(),
-                       [](const NumericalBin &b) { return b.count == 0; }),
-        bins.end());
-    for (size_t i = 0; i < bins.size(); ++i) {
-      bins[i].lower_bound = (i == 0) ? -std::numeric_limits<double>::infinity()
-                                     : bins[i - 1].upper_bound;
-    }
-    if (!bins.empty())
-      bins.back().upper_bound = std::numeric_limits<double>::infinity();
+    set_bins(count_intervals(feature, target, n_obs, cuts));
   }
 
   /**
-   * @brief Initial binning based on unique values
+   * @brief Initial binning with one bin per distinct value
    *
-   * Used when the number of unique values is small
+   * @param unique_values All the distinct values, ascending
    */
-  void initial_binning_unique_values() {
-    // Get unique sorted values (exact equality: an absolute tolerance would
-    // merge every distinct value of a feature measured on a scale below 1e-10)
-    std::vector<double> unique_values(feature);
-    std::sort(unique_values.begin(), unique_values.end());
-    unique_values.erase(std::unique(unique_values.begin(), unique_values.end()),
-                        unique_values.end());
-
+  void initial_binning_unique_values(const std::vector<double> &unique_values) {
     // Cut points: every distinct value except the largest, finite only (a
     // -Inf cut would create the bin "(-Inf;-Inf]").
     std::vector<double> cuts;
     for (size_t i = 0; i + 1 < unique_values.size(); ++i)
       if (std::isfinite(unique_values[i])) cuts.push_back(unique_values[i]);
-
-    bins.clear();
-    bins.reserve(cuts.size() + 1);
-    double lower = -std::numeric_limits<double>::infinity();
-    for (double c : cuts) {
-      NumericalBin bin;
-      bin.lower_bound = lower;
-      bin.upper_bound = c;
-      bins.push_back(std::move(bin));
-      lower = c;
-    }
-    NumericalBin last;
-    last.lower_bound = lower;
-    last.upper_bound = std::numeric_limits<double>::infinity();
-    bins.push_back(std::move(last));
-
-    // Fill bins with data: first bin whose upper bound (cut) is >= the value
-    for (size_t i = 0; i < feature.size(); ++i) {
-      size_t bin_idx = static_cast<size_t>(
-          std::lower_bound(cuts.begin(), cuts.end(), feature[i]) - cuts.begin());
-      if (bin_idx >= bins.size()) bin_idx = bins.size() - 1;
-
-      bins[bin_idx].count++;
-      if (target[i] == 1) {
-        bins[bin_idx].count_pos++;
-      } else {
-        bins[bin_idx].count_neg++;
-      }
-    }
+    set_bins(count_intervals(feature, target, n_obs, cuts));
   }
 
   /**
@@ -669,7 +554,7 @@ private:
       // Calculate total IV for convergence check
       double total_iv = std::accumulate(
           bins.begin(), bins.end(), 0.0,
-          [](double sum, const NumericalBin &b) { return sum + b.iv; });
+          [](double sum, const CMBin &b) { return sum + b.iv; });
 
       // Check for convergence based on IV change
       if (std::abs(total_iv - prev_total_iv) < convergence_threshold) {
@@ -775,35 +660,12 @@ private:
    * @return double Inconsistency rate (0-1)
    */
   double calculate_inconsistency_rate() const {
-    // Count inconsistent instances
-    int inconsistent_count = 0;
-
-    // Using majority class per bin as a reference
-    std::vector<bool> bin_majority_positive(bins.size());
-    for (size_t i = 0; i < bins.size(); ++i) {
-      bin_majority_positive[i] = bins[i].count_pos > bins[i].count_neg;
-    }
-
-    // Count inconsistencies over the dataset. Bin j holds the values in
-    // (upper[j-1], upper[j]] and the last bin everything above, so the bin of
-    // a value is the first j < B-1 with val <= upper[j] (binary search over
-    // the ascending upper bounds), else B-1.
-    std::vector<double> uppers;
-    uppers.reserve(bins.size());
-    for (size_t j = 0; j + 1 < bins.size(); ++j) uppers.push_back(bins[j].upper_bound);
-
-    for (size_t i = 0; i < feature.size(); ++i) {
-      const size_t bin_idx = static_cast<size_t>(
-          std::lower_bound(uppers.begin(), uppers.end(), feature[i]) - uppers.begin());
-
-      // Check if instance matches majority class
-      bool is_positive = target[i] == 1;
-      if (is_positive != bin_majority_positive[bin_idx]) {
-        inconsistent_count++;
-      }
-    }
-
-    return safe_divide(inconsistent_count, static_cast<int>(feature.size()));
+    // An observation is inconsistent when it is not of the majority class of
+    // its bin, so each bin contributes its minority count.
+    double inconsistent_count = 0.0;
+    for (const auto &bin : bins)
+      inconsistent_count += std::min(bin.count_pos, bin.count_neg);
+    return safe_divide(inconsistent_count, static_cast<double>(n_obs));
   }
 
   /**
@@ -812,7 +674,7 @@ private:
    * Merges bins with frequency less than bin_cutoff
    */
   void merge_rare_bins() {
-    const double total_count = static_cast<double>(feature.size());
+    const double total_count = static_cast<double>(n_obs);
     bool merged_bins = true;
 
     while (merged_bins && bins.size() > static_cast<size_t>(min_bins)) {
@@ -915,7 +777,7 @@ private:
         monotonicity_iterations >= max_monotonicity_iterations) {
       // Sort bins by their boundaries (they should already be in this order)
       std::sort(bins.begin(), bins.end(),
-                [](const NumericalBin &a, const NumericalBin &b) {
+                [](const CMBin &a, const CMBin &b) {
                   return a.lower_bound < b.lower_bound;
                 });
 
@@ -970,8 +832,9 @@ public:
   /**
    * @brief Construct a new Optimal Binning Numerical CM object
    *
-   * @param feature_ Feature vector
-   * @param target_ Binary target vector (0/1)
+   * @param feature_ Feature values, without NaN
+   * @param target_ Binary target values (0/1)
+   * @param n_obs_ Number of observations
    * @param min_bins_ Minimum number of bins
    * @param max_bins_ Maximum number of bins
    * @param bin_cutoff_ Minimum frequency for a bin
@@ -983,12 +846,12 @@ public:
    * @param chi_merge_threshold_ Significance level for chi-square test
    * @param use_chi2_algorithm_ Whether to use Chi2 algorithm
    */
-  OBN_CM(const std::vector<double> &feature_, const std::vector<int> &target_,
+  OBN_CM(const double *feature_, const int *target_, size_t n_obs_,
          int min_bins_, int max_bins_, double bin_cutoff_, int max_n_prebins_,
          double convergence_threshold_, int max_iterations_,
          std::string init_method_ = "equal_frequency",
          double chi_merge_threshold_ = 0.05, bool use_chi2_algorithm_ = false)
-      : feature(feature_), target(target_), min_bins(min_bins_),
+      : feature(feature_), target(target_), n_obs(n_obs_), min_bins(min_bins_),
         max_bins(max_bins_), bin_cutoff(bin_cutoff_),
         max_n_prebins(max_n_prebins_),
         convergence_threshold(convergence_threshold_),
@@ -996,14 +859,10 @@ public:
         chi_merge_threshold(chi_merge_threshold_),
         use_chi2_algorithm(use_chi2_algorithm_), converged(false),
         iterations_run(0), total_pos(0), total_neg(0), is_increasing(true),
-        warnings() {
+        warnings(), pure_bins(0) {
 
     // Validate inputs (basic validation, additional validation in fit())
-    if (feature.size() != target.size()) {
-      throw std::invalid_argument(
-          "Feature and target must have the same size.");
-    }
-    if (feature.empty() || target.empty()) {
+    if (n_obs == 0) {
       throw std::invalid_argument("Input vectors cannot be empty.");
     }
     if (min_bins < 2) {
@@ -1043,8 +902,8 @@ public:
     auto start_time = std::chrono::high_resolution_clock::now();
 
     // Count positive and negative cases
-    total_pos = std::accumulate(target.begin(), target.end(), 0);
-    total_neg = static_cast<int>(target.size()) - total_pos;
+    total_pos = std::accumulate(target, target + n_obs, 0);
+    total_neg = static_cast<int>(n_obs) - total_pos;
 
     // Validate target composition
     if (total_pos == 0 || total_neg == 0) {
@@ -1052,18 +911,9 @@ public:
           "Target is constant (all 0s or all 1s), making binning impossible.");
     }
 
-    // Validate feature values (missing values are removed by the caller)
-    for (double val : feature) {
-      if (std::isnan(val)) {
-        throw std::invalid_argument("Feature contains NaN values.");
-      }
-    }
-
-    // Count unique values
-    std::vector<double> unique_values(feature);
-    std::sort(unique_values.begin(), unique_values.end());
-    unique_values.erase(std::unique(unique_values.begin(), unique_values.end()),
-                        unique_values.end());
+    // Distinct values, counted only as far as the checks below need them
+    const std::vector<double> unique_values = distinct_up_to(
+        feature, n_obs, static_cast<size_t>(std::max(min_bins, 3)));
 
     // If we have very few unique values, adjust bin limits
     if (unique_values.size() < static_cast<size_t>(min_bins)) {
@@ -1080,7 +930,7 @@ public:
     // Special case for very few unique values. One bin per value; pure bins
     // are kept, so a binary flag whose level 0 has no events keeps two bins.
     if (unique_values.size() <= 2) {
-      initial_binning_unique_values();
+      initial_binning_unique_values(unique_values);
       calculate_woe_iv();
       add_iv_warning();
       converged = true;
@@ -1196,7 +1046,7 @@ public:
     // Calculate total IV
     double total_iv = std::accumulate(
         bins.begin(), bins.end(), 0.0,
-        [](double sum, const NumericalBin &b) { return sum + b.iv; });
+        [](double sum, const CMBin &b) { return sum + b.iv; });
 
     // Build result list
     return Rcpp::List::create(
@@ -1216,6 +1066,8 @@ public:
         Rcpp::Named("warnings") = warnings);
   }
 };
+
+} // namespace
 
 // [[Rcpp::export]]
 Rcpp::List optimal_binning_numerical_cm(
@@ -1269,35 +1121,50 @@ Rcpp::List optimal_binning_numerical_cm(
     init_method = "equal_frequency";
   }
 
+  const R_xlen_t n = feature.size();
+  if (n > std::numeric_limits<int>::max()) {
+    Rcpp::stop("More than 2^31 - 1 observations are not supported.");
+  }
+
   // Validate target values
-  for (int i = 0; i < target.size(); ++i) {
-    if (IntegerVector::is_na(target[i])) {
+  const int *y = target.begin();
+  for (R_xlen_t i = 0; i < n; ++i) {
+    if (y[i] == NA_INTEGER) {
       Rcpp::stop("Target contains NA values.");
     }
-    if (target[i] != 0 && target[i] != 1) {
+    if (y[i] != 0 && y[i] != 1) {
       Rcpp::stop("Target must contain only 0 or 1 values.");
     }
   }
 
   // Rows with a missing feature (NA/NaN) are excluded from the fit, as in
   // every other numerical engine; -Inf/+Inf are kept as extreme values and
-  // fall in the first/last bin.
+  // fall in the first/last bin. The data are copied only when a row is dropped.
+  const double *x = feature.begin();
+  size_t n_used = static_cast<size_t>(n);
   std::vector<double> feature_vec;
   std::vector<int> target_vec;
-  feature_vec.reserve(static_cast<size_t>(feature.size()));
-  target_vec.reserve(static_cast<size_t>(feature.size()));
-  for (R_xlen_t i = 0; i < feature.size(); ++i) {
-    if (std::isnan(feature[i])) continue;
-    feature_vec.push_back(feature[i]);
-    target_vec.push_back(target[i]);
-  }
-  if (feature_vec.empty()) {
+  const R_xlen_t n_missing =
+      std::count_if(x, x + n, [](double v) { return std::isnan(v); });
+  if (n_missing == n) {
     Rcpp::stop("Feature has no non-missing values.");
+  }
+  if (n_missing > 0) {
+    n_used = static_cast<size_t>(n - n_missing);
+    feature_vec.reserve(n_used);
+    target_vec.reserve(n_used);
+    for (R_xlen_t i = 0; i < n; ++i) {
+      if (std::isnan(x[i])) continue;
+      feature_vec.push_back(x[i]);
+      target_vec.push_back(y[i]);
+    }
+    x = feature_vec.data();
+    y = target_vec.data();
   }
 
   try {
     // Create binner object
-    OBN_CM binner(feature_vec, target_vec, min_bins, max_bins, bin_cutoff,
+    OBN_CM binner(x, y, n_used, min_bins, max_bins, bin_cutoff,
                   max_n_prebins, convergence_threshold, max_iterations,
                   init_method, chi_merge_threshold, use_chi2_algorithm);
 
