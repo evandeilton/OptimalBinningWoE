@@ -10,14 +10,13 @@
 #include <string>
 #include <sstream>
 #include <iomanip>
-#include <cstdint>
-#include <cstring>
 #include <cstddef>
 
 
 // Include shared headers
 #include "common/optimal_binning_common.h"
 #include "common/bin_structures.h"
+#include "common/distinct_ranks.h"
 #include "common/ob_core.h"
 
 using namespace Rcpp;
@@ -33,71 +32,23 @@ static constexpr double kJediEbM = 50.0;
 
 // Data layout
 // -----------
-// The engine never needs the observations in their original order: every step
-// works on the sorted distinct values and on class counts per interval. The
-// feature values are therefore split by class once, each class is sorted, and
-// every count is a binary search in those two sorted arrays:
-//   #positives in (lo, hi] = upper_bound(pos, hi) - upper_bound(pos, lo).
-// That replaces a per-observation bin search with O(bins * log n) work and lets
-// the distinct values be produced by merging the two sorted arrays in O(n).
+// The engine never orders the observations: the pre-bin edges are a few order
+// statistics of the distinct finite values, and DistinctRanks returns them with
+// the class counts up to each one. Every step after the pre-binning works on
+// those counts.
 
-// Sort finite doubles ascending.
-//
-// This is the dominant cost of the whole algorithm (everything after it is
-// O(n) or O(bins * log n)), so large inputs use an LSD radix sort on the
-// order-preserving integer image of each double: 6 passes of 11 bits, with
-// the histograms of all passes gathered in one read and passes whose digit is
-// constant skipped. It orders exactly like operator< on finite values except
-// that -0.0 precedes +0.0, which compare equal and are merged downstream.
-static void sort_doubles(std::vector<double>& v) {
-  const size_t n = v.size();
-  if (n < 4096) {
-    std::sort(v.begin(), v.end());
-    return;
-  }
-  const int BITS = 11;
-  const int PASSES = 6;
-  const size_t RADIX = static_cast<size_t>(1) << BITS;
-  const std::uint64_t MASK = RADIX - 1;
-
-  std::vector<std::uint64_t> key(n), tmp(n);
-  std::vector<size_t> hist(RADIX * PASSES, 0);
-  for (size_t i = 0; i < n; ++i) {
-    std::uint64_t u;
-    std::memcpy(&u, &v[i], sizeof u);
-    u = (u >> 63) ? ~u : (u | (static_cast<std::uint64_t>(1) << 63));
-    key[i] = u;
-    for (int p = 0; p < PASSES; ++p) {
-      ++hist[static_cast<size_t>(p) * RADIX + static_cast<size_t>((u >> (p * BITS)) & MASK)];
-    }
-  }
-  for (int p = 0; p < PASSES; ++p) {
-    size_t* h = &hist[static_cast<size_t>(p) * RADIX];
-    const size_t first = static_cast<size_t>((key[0] >> (p * BITS)) & MASK);
-    if (h[first] == n) continue;  // every key has the same digit: nothing to do
-    size_t sum = 0;
-    for (size_t d = 0; d < RADIX; ++d) {
-      const size_t c = h[d];
-      h[d] = sum;
-      sum += c;
-    }
-    for (size_t i = 0; i < n; ++i) {
-      tmp[h[static_cast<size_t>((key[i] >> (p * BITS)) & MASK)]++] = key[i];
-    }
-    key.swap(tmp);
-  }
-  for (size_t i = 0; i < n; ++i) {
-    std::uint64_t u = key[i];
-    u = (u >> 63) ? (u & ~(static_cast<std::uint64_t>(1) << 63)) : ~u;
-    std::memcpy(&v[i], &u, sizeof u);
-  }
-}
+// Feature rows with a value, split into finite values and infinite extremes.
+struct JediSample {
+  const double* x;   // finite values
+  const int* y;      // their classes, 0/1
+  size_t n;          // number of finite values
+  int low, low_pos;  // rows with -Inf: all of them, positives
+  int total, total_pos;  // rows with a value, infinite ones included
+};
 
 class OBN_Jedi {
 private:
-  std::vector<double> pos_vals;   // feature values with target == 1, ascending
-  std::vector<double> neg_vals;   // feature values with target == 0, ascending
-  size_t n_obs;
+  JediSample sample;
   int min_bins;
   int max_bins;
   double bin_cutoff;
@@ -110,12 +61,10 @@ private:
   int iterations_run;
 
 public:
-  // pos / neg: the feature values of each class (unsorted; moved in).
-  OBN_Jedi(std::vector<double>&& pos, std::vector<double>&& neg,
+  OBN_Jedi(const JediSample& data,
            int min_b, int max_b, double cutoff,
            int max_pre, double conv_thr, int max_iter)
-    : pos_vals(std::move(pos)), neg_vals(std::move(neg)),
-      n_obs(0),
+    : sample(data),
       min_bins(std::max(min_b,2)),
       max_bins(std::max(max_b,min_b)),
       bin_cutoff(cutoff),
@@ -131,28 +80,22 @@ public:
       throw std::invalid_argument("convergence_threshold must be positive.");
     if(max_iterations<=0)
       throw std::invalid_argument("max_iterations must be positive.");
-    if(pos_vals.empty() || neg_vals.empty())
+    if(sample.total_pos==0 || sample.total_pos==sample.total)
       throw std::invalid_argument("Target must contain both classes (0 and 1).");
-
-    n_obs = pos_vals.size() + neg_vals.size();
-    sort_doubles(pos_vals);
-    sort_doubles(neg_vals);
   }
 
   void fit() {
-    const std::vector<double> unique_vals = distinct_values();
-    size_t n_unique = unique_vals.size();  // finite distinct values
+    DistinctRanks ranks(sample.x, sample.y, sample.n);
 
-    if(n_unique<=2) {
-      handle_low_unique(unique_vals);
+    if(ranks.size()<=2) {
+      handle_low_unique(ranks);
       converged=true;
       iterations_run=0;
       return;
     }
 
     // Pre-binning: use quantiles
-    initial_prebin(unique_vals);
-    assign_bins();
+    initial_prebin(ranks);
     merge_small_bins();
     calculate_woe_iv();
 
@@ -244,63 +187,38 @@ private:
   // Convergence:
   // Convergence is reached when |IV_current - IV_previous| < convergence_threshold or max_iterations is hit.
 
-  // Sorted distinct FINITE feature values: a merge of the two sorted class
-  // arrays. -Inf / +Inf observations are kept in the class arrays -- they are
-  // counted in the first / last bin -- but never become a quantile edge.
-  std::vector<double> distinct_values() const {
-    std::vector<double> u;
-    u.reserve(std::min<size_t>(n_obs, 1024));
-    size_t i = 0, k = 0;
-    const size_t np = pos_vals.size(), nn = neg_vals.size();
-    while (i < np || k < nn) {
-      double v;
-      if (k >= nn || (i < np && pos_vals[i] < neg_vals[k])) v = pos_vals[i];
-      else v = neg_vals[k];
-      while (i < np && pos_vals[i] == v) ++i;
-      while (k < nn && neg_vals[k] == v) ++k;
-      if (std::isfinite(v)) u.push_back(v + 0.0);  // -0.0 == +0.0: report it unsigned
-    }
-    return u;
-  }
-
-  // Number of elements of the sorted array v that are <= x.
-  static int count_le(const std::vector<double>& v, double x) {
-    return static_cast<int>(std::upper_bound(v.begin(), v.end(), x) - v.begin());
-  }
-
-  // Fill a bin's counts from its interval (lower, upper]. Every interior edge
-  // is finite, so -Inf values land in the first bin and +Inf in the last.
-  void count_interval(NumericalBin& b) const {
-    const int p_hi = std::isinf(b.upper_bound) && b.upper_bound > 0
-      ? static_cast<int>(pos_vals.size()) : count_le(pos_vals, b.upper_bound);
-    const int n_hi = std::isinf(b.upper_bound) && b.upper_bound > 0
-      ? static_cast<int>(neg_vals.size()) : count_le(neg_vals, b.upper_bound);
-    const int p_lo = std::isinf(b.lower_bound) && b.lower_bound < 0
-      ? 0 : count_le(pos_vals, b.lower_bound);
-    const int n_lo = std::isinf(b.lower_bound) && b.lower_bound < 0
-      ? 0 : count_le(neg_vals, b.lower_bound);
-    b.count_pos = p_hi - p_lo;
-    b.count_neg = n_hi - n_lo;
-    b.count = b.count_pos + b.count_neg;
-  }
-
-  void handle_low_unique(const std::vector<double>& unique_vals) {
+  // Bins (-Inf, cut_1], ..., (cut_k, +Inf] with their class counts. The cuts
+  // are finite, so -Inf values land in the first bin and +Inf in the last.
+  void set_bins(const std::vector<DistinctRanks::Rank>& cuts) {
+    const double inf = std::numeric_limits<double>::infinity();
     bins.clear();
-    if(unique_vals.size()<=1) {
-      // All finite values identical (or none: only -Inf / +Inf)
-      bins.emplace_back(-std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity());
-    } else {
-      // Two unique values
-      double cut = unique_vals[0];
-      bins.emplace_back(-std::numeric_limits<double>::infinity(), cut);
-      bins.emplace_back(cut, std::numeric_limits<double>::infinity());
+    bins.reserve(cuts.size() + 1);
+    double lower = -inf;
+    int below = 0, below_pos = 0;
+    auto add = [&](double upper, int upto, int upto_pos) {
+      const int c = upto - below, p = upto_pos - below_pos;
+      bins.emplace_back(lower, upper, c, p, c - p);
+      lower = upper;
+      below = upto;
+      below_pos = upto_pos;
+    };
+    for (const auto& r : cuts) {
+      add(r.value, sample.low + static_cast<int>(r.count),
+          sample.low_pos + static_cast<int>(r.count_pos));
     }
-    for (auto& b : bins) count_interval(b);
+    add(inf, sample.total, sample.total_pos);
+  }
+
+  // One bin per distinct finite value; a single bin when there are none.
+  void handle_low_unique(DistinctRanks& ranks) {
+    std::vector<DistinctRanks::Rank> cuts;
+    if (ranks.size() == 2) cuts.push_back(ranks.at(0));
+    set_bins(cuts);
     calculate_woe_iv();
   }
 
-  void initial_prebin(const std::vector<double>& unique_vals) {
-    int n_unique=(int)unique_vals.size();
+  void initial_prebin(DistinctRanks& ranks) {
+    int n_unique=(int)ranks.size();
     int n_pre = std::min(max_n_prebins,n_unique);
     n_pre=std::max(n_pre,min_bins);
 
@@ -312,33 +230,22 @@ private:
     // largest: one bin per distinct value, the finest binning the data allow.
     // (Halving intervals further could only create bins containing no
     // observation at all.)
-    bins.clear();
-    bins.reserve(static_cast<size_t>(n_pre));
-
-    std::vector<double> edges;
-    edges.push_back(-std::numeric_limits<double>::infinity());
+    std::vector<DistinctRanks::Rank> cuts;
+    int last=-1;
     for(int i=1;i<n_pre;i++){
       double p=(double)i/n_pre;
       int idx=(int)std::floor(p*(n_unique-1));
-      double edge=unique_vals[static_cast<size_t>(idx)];
-      if(edge>edges.back()) {
-        edges.push_back(edge);
+      if(idx>last) {
+        cuts.push_back(ranks.at(static_cast<size_t>(idx)));
+        last=idx;
       }
     }
-    edges.push_back(std::numeric_limits<double>::infinity());
-
-    for (size_t i=0;i+1<edges.size();i++){
-      bins.emplace_back(edges[i],edges[i+1]);
-    }
-  }
-
-  void assign_bins() {
-    for (auto& b : bins) count_interval(b);
+    set_bins(cuts);
   }
 
   void merge_small_bins() {
     bool merged=true;
-    double total=(double)n_obs;
+    double total=(double)sample.total;
     while(merged && (int)bins.size()>min_bins && iterations_run<max_iterations) {
       merged=false;
       for (size_t i=0;i<bins.size();i++){
@@ -498,44 +405,46 @@ private:
 
 
 // [[Rcpp::export]]
-List optimal_binning_numerical_jedi(NumericVector target,
-                                   NumericVector feature,
+List optimal_binning_numerical_jedi(SEXP target,
+                                   SEXP feature,
                                    int min_bins=3,
                                    int max_bins=5,
                                    double bin_cutoff=0.05,
                                    int max_n_prebins=20,
                                    double convergence_threshold=1e-6,
                                    int max_iterations=1000) {
- if(feature.size()!=target.size()) {
+ const NumericVector feature_num = as<NumericVector>(feature);
+ // An integer target is read in place; any other type is coerced to double.
+ const bool int_target = TYPEOF(target) == INTSXP;
+ NumericVector target_num;
+ if (!int_target) target_num = as<NumericVector>(target);
+ const R_xlen_t n_target = int_target ? Rf_xlength(target) : target_num.size();
+ if(feature_num.size()!=n_target) {
    stop("Feature and target must have the same length.");
  }
+ const size_t n = static_cast<size_t>(n_target);
 
- // Numerical NA contract: rows whose feature is NA / NaN are excluded; -Inf and
- // +Inf are ordinary extreme values (first / last bin, never a cutpoint); a
- // missing target is an error. The remaining values are split by class.
- const R_xlen_t n = feature.size();
- const double* fp = feature.begin();
- const double* tp = target.begin();
- size_t n_pos = 0, n_neg = 0;
  bool na_target = false, bad_target = false;
- for (R_xlen_t i = 0; i < n; ++i) {
-   const double t = tp[i];
-   if (std::isnan(t)) { na_target = true; break; }
-   if (t != 1.0 && t != 0.0) { bad_target = true; continue; }
-   if (std::isnan(fp[i])) continue;
-   if (t == 1.0) ++n_pos;
-   else ++n_neg;
- }
- std::vector<double> pos, neg;
- if (!na_target && !bad_target) {
-   pos.reserve(n_pos);
-   neg.reserve(n_neg);
-   for (R_xlen_t i = 0; i < n; ++i) {
-     const double f = fp[i];
-     if (std::isnan(f)) continue;
-     if (tp[i] == 1.0) pos.push_back(f);
-     else neg.push_back(f);
+ std::vector<int> classes;
+ const int* y = nullptr;
+ if (int_target) {
+   y = INTEGER(target);
+   int na = 0, bad = 0;
+   for (size_t i = 0; i < n; ++i) {
+     na |= static_cast<int>(y[i] == NA_INTEGER);
+     bad |= y[i] & ~1;
    }
+   na_target = na != 0;
+   bad_target = bad != 0;
+ } else {
+   const double* t = target_num.begin();
+   classes.resize(n);
+   for (size_t i = 0; i < n; ++i) {
+     na_target = na_target || std::isnan(t[i]);
+     bad_target = bad_target || (t[i] != 1.0 && t[i] != 0.0);
+     classes[i] = static_cast<int>(t[i] == 1.0);
+   }
+   y = classes.data();
  }
 
  try {
@@ -543,9 +452,42 @@ List optimal_binning_numerical_jedi(NumericVector target,
      throw std::invalid_argument("Target contains missing values (NA).");
    if (bad_target)
      throw std::invalid_argument("Target must contain only 0 and 1.");
-   if (pos.empty() && neg.empty())
+
+   // Numerical NA contract: rows whose feature is NA / NaN are excluded; -Inf
+   // and +Inf are ordinary extreme values (first / last bin, never a cutpoint);
+   // a missing target is an error.
+   JediSample data = {feature_num.begin(), y, n, 0, 0, static_cast<int>(n), 0};
+   size_t n_finite = 0;
+   for (size_t i = 0; i < n; ++i) {
+     n_finite += static_cast<size_t>(std::fabs(data.x[i]) <= std::numeric_limits<double>::max());
+     data.total_pos += y[i];
+   }
+   std::vector<double> x_finite;
+   std::vector<int> y_finite;
+   if (n_finite < n) {
+     x_finite.reserve(n_finite);
+     y_finite.reserve(n_finite);
+     const double* f = feature_num.begin();
+     for (size_t i = 0; i < n; ++i) {
+       if (std::isnan(f[i])) {
+         --data.total;
+         data.total_pos -= y[i];
+       } else if (std::isfinite(f[i])) {
+         x_finite.push_back(f[i]);
+         y_finite.push_back(y[i]);
+       } else if (f[i] < 0) {
+         ++data.low;
+         data.low_pos += y[i];
+       }
+     }
+     data.x = x_finite.data();
+     data.y = y_finite.data();
+     data.n = n_finite;
+   }
+   if (data.total == 0)
      throw std::invalid_argument("Feature has no non-missing values.");
-   OBN_Jedi model(std::move(pos), std::move(neg), min_bins, max_bins,
+
+   OBN_Jedi model(data, min_bins, max_bins,
                   bin_cutoff, max_n_prebins,
                   convergence_threshold, max_iterations);
    model.fit();
