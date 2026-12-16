@@ -328,7 +328,7 @@
 #' cat("  Original categories:", length(unique(cat_feature_viol)), "\n")
 #' cat("  Final bins:", length(result_jedi_viol$bin), "\n")
 #' cat("  Iterations to convergence:", result_jedi_viol$iterations, "\n")
-#' cat("  Monotonicity achieved:", result_jedi_viol$converged, "\n\n")
+#' cat("  Converged:", result_jedi_viol$converged, "\n\n")
 #'
 #' # Check final WoE monotonicity
 #' woe_diffs <- diff(result_jedi_viol$woe)

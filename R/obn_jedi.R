@@ -38,7 +38,10 @@
 #'     \item \code{count_pos}: Integer vector of positive cases.
 #'     \item \code{count_neg}: Integer vector of negative cases.
 #'     \item \code{cutpoints}: Numeric vector of upper boundaries (excluding Inf).
-#'     \item \code{converged}: Logical indicating if the algorithm converged.
+#'     \item \code{converged}: Logical. \code{TRUE} when the total IV changed by
+#'       less than \code{convergence_threshold} between two iterations, or when
+#'       the feature has at most two distinct values. It does not mean that the
+#'       WoE is monotone.
 #'     \item \code{iterations}: Integer count of iterations performed.
 #'   }
 #'
@@ -61,7 +64,11 @@
 #'
 #'   \item \strong{Monotonicity Enforcement:} The algorithm heuristically determines
 #'   the dominant trend (increasing or decreasing) of the Weight of Evidence (WoE)
-#'   and iteratively merges adjacent bins that violate this trend.
+#'   and iteratively merges adjacent bins that violate this trend. Merging stops
+#'   at \code{min_bins}, which takes precedence over the trend, so the reported
+#'   WoE can be non-monotone, for example when the feature carries little signal
+#'   or its relationship with the target is not monotone. A smaller
+#'   \code{min_bins} leaves more room for a monotone result.
 #'
 #'   \item \strong{IV Optimization:} If the number of bins exceeds \code{max_bins},
 #'   the algorithm repeatedly merges the pair of adjacent bins whose fusion loses
