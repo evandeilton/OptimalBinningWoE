@@ -1,7 +1,8 @@
 # Builds the reference fixtures used by test-fixtures.R. Run it with the
 # OptimalBinningWoE 1.15.0 release installed, from the package root:
 #   Rscript tests/testthat/fixtures/make-fixtures.R
-# The ORBE entries are refitted at the end with the checkout's code.
+# The ORBE and numerical JEDI entries are refitted at the end with the
+# checkout's code.
 library(OptimalBinningWoE)
 stopifnot(packageVersion("OptimalBinningWoE") == "1.15.0")
 
@@ -139,6 +140,19 @@ for (f in names(engine_calls$ob_numerical_orbe)) {
 }
 for (f in names(engine_calls$ob_categorical_orbe)) {
   engine_calls$ob_categorical_orbe[[f]] <- ob_categorical_orbe(gc[[f]], gc$bad)
+}
+
+# So do the numerical JEDI entries, which choose the trend by trying both.
+for (nm in c("german", "credit_data")) {
+  df <- if (nm == "german") gc else cd
+  for (f in names(cutpoints[[nm]]$jedi)) {
+    if (!is.numeric(df[[f]])) next
+    fit <- suppressWarnings(obwoe(df[, c(f, "bad")], "bad", f, algorithm = "jedi"))
+    cutpoints[[nm]]$jedi[[f]] <- partition_of(fit$results[[f]], TRUE)
+  }
+}
+for (f in names(engine_calls$ob_numerical_jedi)) {
+  engine_calls$ob_numerical_jedi[[f]] <- ob_numerical_jedi(gc[[f]], gc$bad)
 }
 saveRDS(cutpoints, "tests/testthat/fixtures/cutpoints-1.15.0.rds", version = 2)
 saveRDS(engine_calls, "tests/testthat/fixtures/engines-1.15.0.rds", version = 2)

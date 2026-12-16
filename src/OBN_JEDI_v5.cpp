@@ -99,22 +99,35 @@ public:
     merge_small_bins();
     calculate_woe_iv();
 
-    double prev_iv = total_iv();
-    for(int iter=0;iter<max_iterations;iter++) {
-      enforce_monotonicity();
-      merge_to_max_bins();
-      calculate_woe_iv();
-      double current_iv = total_iv();
-      if(std::fabs(current_iv - prev_iv)<convergence_threshold) {
-        converged=true;
-        iterations_run=iter+1;
-        break;
-      }
-      prev_iv=current_iv;
-      iterations_run=iter+1;
-    }
+    // Noise can mislead the count of WoE increments, so both directions are
+    // merged from the same bins and the better result is kept. The direction of
+    // the majority of the increments goes first and wins ties.
+    const std::vector<NumericalBin> start = bins;
+    const int start_iterations = iterations_run;
+    const bool increasing = guess_trend();
+    merge_towards(increasing);
 
-    if(!converged) iterations_run=max_iterations;
+    const std::vector<NumericalBin> first = bins;
+    const bool first_converged = converged;
+    const int first_iterations = iterations_run;
+    const int first_rank = trend_rank(increasing);
+    const double first_iv = eb_total_iv();
+
+    bins = start;
+    iterations_run = start_iterations;
+    converged = false;
+    merge_towards(!increasing);
+
+    // The better trend wins; at equal rank, the larger empirical-Bayes IV, the
+    // criterion of the merges, decides.
+    const int second_rank = trend_rank(!increasing);
+    const bool better = second_rank != first_rank ? second_rank > first_rank
+                                                  : eb_total_iv() > first_iv;
+    if (!better) {
+      bins = first;
+      converged = first_converged;
+      iterations_run = first_iterations;
+    }
   }
 
   List create_output() const {
@@ -164,6 +177,27 @@ public:
 
 private:
 
+  // Merges the current bins until the WoE follows the given direction and
+  // max_bins is met, or the total IV stops changing.
+  void merge_towards(bool increasing) {
+    double prev_iv = total_iv();
+    for(int iter=0;iter<max_iterations;iter++) {
+      enforce_monotonicity(increasing);
+      merge_to_max_bins();
+      calculate_woe_iv();
+      double current_iv = total_iv();
+      if(std::fabs(current_iv - prev_iv)<convergence_threshold) {
+        converged=true;
+        iterations_run=iter+1;
+        break;
+      }
+      prev_iv=current_iv;
+      iterations_run=iter+1;
+    }
+
+    if(!converged) iterations_run=max_iterations;
+  }
+
   //-------------------------------------------------------------------------
   // Detailed Steps and Mathematical Formulation
   //-------------------------------------------------------------------------
@@ -177,7 +211,7 @@ private:
   //
   // Monotonicity:
   // We define monotonic order as either strictly increasing or decreasing WOE across bin edges.
-  // Guess direction by comparing number of WOE increments vs decrements.
+  // Both directions are tried; see fit() for the choice between them.
   // If not monotonic, merge adjacent bins that cause violations until monotonic order is restored or min_bins reached.
   //
   // Minimizing IV loss merges:
@@ -299,7 +333,8 @@ private:
     return sum;
   }
 
-  bool guess_trend() {
+  // Direction of the majority of the WoE increments.
+  bool guess_trend() const {
     if(bins.size()<2)return true;
     int inc=0;int dec=0;
     for(size_t i=1;i<bins.size();i++) {
@@ -309,8 +344,33 @@ private:
     return inc>=dec;
   }
 
-  void enforce_monotonicity() {
-    bool increasing=guess_trend();
+  // Whether the WoE never moves against the given direction.
+  bool follows(bool increasing) const {
+    for(size_t i=1;i<bins.size();i++) {
+      if((increasing && bins[i].woe<bins[i-1].woe)||
+         (!increasing && bins[i].woe>bins[i-1].woe)) return false;
+    }
+    return true;
+  }
+
+  // 2 when the bins reached the direction they were merged towards, 1 when
+  // min_bins stopped them before but they are monotone the other way, else 0.
+  int trend_rank(bool increasing) const {
+    if(follows(increasing)) return 2;
+    return follows(!increasing) ? 1 : 0;
+  }
+
+  // Total empirical-Bayes IV of the current bins; see find_min_iv_merge().
+  double eb_total_iv() const {
+    const int K = static_cast<int>(bins.size());
+    double sum = 0.0;
+    for (const auto &b:bins)
+      sum += ob::eb_woe_iv(b.count_pos, b.count_neg, sample.total_pos,
+                           sample.total - sample.total_pos, K, kJediEbM).iv;
+    return sum;
+  }
+
+  void enforce_monotonicity(bool increasing) {
     bool merged=true;
     while(merged && (int)bins.size()>min_bins && iterations_run<max_iterations) {
       merged=false;
