@@ -166,11 +166,9 @@ better.
 
 ## Tests
 
-*   On CRAN (`NOT_CRAN` not `"true"`), 22 of the 50 test files are skipped with
-    `skip_on_cran()`, those that take longest; on CRAN's Windows r-devel
-    machine the check took 14 minutes. They still run in GitHub Actions and
-    locally with `NOT_CRAN = "true"`, and a Windows r-devel job now checks the
-    package as CRAN does. Results are unchanged.
+*   The 22 slowest test files are skipped on CRAN to keep the check under 10
+    minutes on Windows. They run in GitHub Actions and locally with
+    `NOT_CRAN = "true"`.
 
 # OptimalBinningWoE 1.15.0
 

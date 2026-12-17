@@ -1,5 +1,5 @@
-# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
-# para manter o check do CRAN abaixo de 10 minutos no Windows.
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
 skip_on_cran()
 
 # ChiMerge engines against plain R references: sort-and-cut pre-binning for the

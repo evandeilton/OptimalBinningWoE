@@ -34,9 +34,8 @@ jobs:
           - {os: macos-latest,   r: 'release'}
 
           - {os: windows-latest, r: 'release'}
-          # Mesmo check que o CRAN faz no Windows r-devel: NOT_CRAN=false pula os
-          # arquivos de teste pesados (skip_on_cran), e o tempo deste job é a
-          # referência para o limite de 10 minutos do CRAN.
+          # Checks as CRAN does on Windows r-devel: NOT_CRAN=false skips the slow
+          # test files, so this job tracks CRAN's 10-minute limit.
           - {os: windows-latest, r: 'devel', cran-mode: true}
           # use 4.0 or 4.1 to check with rtools40's older compiler
           # - {os: windows-latest, r: 'oldrel-4'}
@@ -92,8 +91,7 @@ jobs:
           extra-packages: any::rcmdcheck
           needs: check
 
-      # setup-r grava NOT_CRAN=true no ambiente; só o job em modo CRAN troca para
-      # false, para que os testes rodem como no CRAN.
+      # setup-r sets NOT_CRAN=true; only the CRAN-mode job switches it to false.
       - name: Check as CRAN does (NOT_CRAN=false)
         if: matrix.config.cran-mode
         shell: bash

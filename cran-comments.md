@@ -38,7 +38,7 @@ ORBE engines are faster. Details are in `NEWS.md`.
 * **win-builder**: Windows Server 2022, R 4.6.2 and R-devel (2026-12-16 r91107):
   0 errors, 0 warnings, 0 notes.
 * **GitHub Actions**: Ubuntu (R-devel, release and the three previous releases),
-  macOS and Windows (release).
+  macOS (release) and Windows (R-devel and release).
 
 ---
 
