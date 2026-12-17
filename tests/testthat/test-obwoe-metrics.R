@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # One IV and one set of discrimination metrics across the reporting
 # functions: summary(), print(), obwoe_gains(), obwoe_select() and the tidy()
 # method of step_obwoe() read the fitted values, and AUC, Gini and KS are those

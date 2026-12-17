@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # Fitted bins of the categorical algorithms must not depend on the row order.
 # Categories with equal counts or event rates are ordered by count, then by
 # name, so neither the row order nor the C++ standard library changes the fit.

@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # control.obwoe() validation, monotonic_trend and algorithm_args.
 
 # The fits below are not about bin sizes: obwoe() runs without the

@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # Tests for the Order-Restricted Bayesian Evidence engines:
 # ob_numerical_orbe() and ob_categorical_orbe().
 

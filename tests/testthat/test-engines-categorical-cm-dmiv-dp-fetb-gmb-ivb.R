@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # Invariants and edge cases of the categorical algorithms cm, dmiv, dp, fetb,
 # gmb and ivb (src/OBC_{CM,DMIV,DP,FETB,GMB,IVB}_v5.cpp).
 #

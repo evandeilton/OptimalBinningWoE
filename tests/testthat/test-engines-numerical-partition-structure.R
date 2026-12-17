@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # Partition structure of the numerical engines sketch, ewb, udt, dp, kmb,
 # ldb, lpdb and mblp (exact DP cutpoints, min_bins, number of bins by BIC,
 # non-negative bin IV) and the agreement of `$monotonic` with the reported WoE.

@@ -34,6 +34,9 @@ jobs:
           - {os: macos-latest,   r: 'release'}
 
           - {os: windows-latest, r: 'release'}
+          # Checks as CRAN does on Windows r-devel: NOT_CRAN=false skips the slow
+          # test files, so this job tracks CRAN's 10-minute limit.
+          - {os: windows-latest, r: 'devel', cran-mode: true}
           # use 4.0 or 4.1 to check with rtools40's older compiler
           # - {os: windows-latest, r: 'oldrel-4'}
 
@@ -87,6 +90,12 @@ jobs:
         with:
           extra-packages: any::rcmdcheck
           needs: check
+
+      # setup-r sets NOT_CRAN=true; only the CRAN-mode job switches it to false.
+      - name: Check as CRAN does (NOT_CRAN=false)
+        if: matrix.config.cran-mode
+        shell: bash
+        run: echo "NOT_CRAN=false" >> "$GITHUB_ENV"
 
       - uses: r-lib/actions/check-r-package@v2
         with:

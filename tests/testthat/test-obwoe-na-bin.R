@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # obwoe() gives missing values a bin of their own, whatever its size, with
 # WoE and IV estimated by the package formula and never merged.
 

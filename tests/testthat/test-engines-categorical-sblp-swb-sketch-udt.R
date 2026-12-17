@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # ob_categorical_sblp / swb / sketch / udt, ob_apply_woe_cat /
 # ob_apply_woe_num, ob_check_distincts, ob_cutpoints_* and ob_preprocess:
 # edge cases that pin one behavior each, plus invariant tests for every

@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # Missing values form their own bin, labeled "NA", placed last and flagged by
 # is_na_bin; the engines bin the other rows. Scoring functions route missing
 # values to that bin.

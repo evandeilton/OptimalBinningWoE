@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # The exported ob_numerical_*() and ob_categorical_*() functions give missing
 # values a trailing bin labeled "NA": the engine bins the other rows, WoE and
 # IV are recomputed with the package formula over all bins, and the engine's

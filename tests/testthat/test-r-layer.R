@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # Invariants and edge cases of the R-level interface: obwoe(),
 # obwoe_apply(), step_obwoe(), obwoe_select(), obwoe_sql(), obwoe_psi() and the
 # scorecard pipeline.

@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # Bins of ob_categorical_cm() come in ascending order of their own WoE.
 
 test_that("a bin of merged levels is placed by its pooled WoE", {

@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # The reporting pass of obwoe(): counts recounted from the data, one WoE and
 # IV convention for every engine, engine values kept beside them, one label
 # format for numerical bins.

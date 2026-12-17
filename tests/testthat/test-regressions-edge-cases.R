@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # Edge cases of the engines and the R layer: few categories, min_bins above
 # the number of distinct values, reproducibility, the (a, b] interval
 # convention, thread-independent obcorr(), whitespace in categories, isotonic

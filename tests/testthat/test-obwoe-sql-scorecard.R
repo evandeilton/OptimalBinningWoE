@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # obwoe_sql() on an obwoe_scorecard: the points SQL of the card.
 
 sc_german <- function() {

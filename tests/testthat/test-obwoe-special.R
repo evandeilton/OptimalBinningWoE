@@ -1,3 +1,7 @@
+# Slow file: runs when NOT_CRAN is "true", skipped on CRAN to keep the check
+# under 10 minutes on Windows.
+skip_on_cran()
+
 # Special values of a numerical feature are set aside before the engine runs
 # and get one bin each, labeled "special:<value>", after the interval bins and
 # before the missing-value bin. Scoring functions route them by exact
