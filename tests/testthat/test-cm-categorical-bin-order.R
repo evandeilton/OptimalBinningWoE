@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # Bins of ob_categorical_cm() come in ascending order of their own WoE.
 
 test_that("a bin of merged levels is placed by its pooled WoE", {

@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # Invariants and edge cases of the categorical algorithms cm, dmiv, dp, fetb,
 # gmb and ivb (src/OBC_{CM,DMIV,DP,FETB,GMB,IVB}_v5.cpp).
 #

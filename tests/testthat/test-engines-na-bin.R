@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # The exported ob_numerical_*() and ob_categorical_*() functions give missing
 # values a trailing bin labeled "NA": the engine bins the other rows, WoE and
 # IV are recomputed with the package formula over all bins, and the engine's

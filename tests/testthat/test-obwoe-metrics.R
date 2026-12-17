@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # One IV and one set of discrimination metrics across the reporting
 # functions: summary(), print(), obwoe_gains(), obwoe_select() and the tidy()
 # method of step_obwoe() read the fitted values, and AUC, Gini and KS are those

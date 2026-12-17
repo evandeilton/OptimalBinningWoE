@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # control.obwoe() validation, monotonic_trend and algorithm_args.
 
 # The fits below are not about bin sizes: obwoe() runs without the

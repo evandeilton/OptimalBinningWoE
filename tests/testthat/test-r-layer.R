@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # Invariants and edge cases of the R-level interface: obwoe(),
 # obwoe_apply(), step_obwoe(), obwoe_select(), obwoe_sql(), obwoe_psi() and the
 # scorecard pipeline.

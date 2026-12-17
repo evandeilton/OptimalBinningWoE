@@ -164,6 +164,14 @@ better.
 *   `obwoe_gains()` stops with a clear error on a multinomial fit, and
     `plot()` draws multinomial fits.
 
+## Tests
+
+*   On CRAN (`NOT_CRAN` not `"true"`), 22 of the 50 test files are skipped with
+    `skip_on_cran()`, those that take longest; on CRAN's Windows r-devel
+    machine the check took 14 minutes. They still run in GitHub Actions and
+    locally with `NOT_CRAN = "true"`, and a Windows r-devel job now checks the
+    package as CRAN does. Results are unchanged.
+
 # OptimalBinningWoE 1.15.0
 
 New binning method and correctness fixes for the C++ binning engines.

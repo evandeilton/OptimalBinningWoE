@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # Special values of a numerical feature are set aside before the engine runs
 # and get one bin each, labeled "special:<value>", after the interval bins and
 # before the missing-value bin. Scoring functions route them by exact

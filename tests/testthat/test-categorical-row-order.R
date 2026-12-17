@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # Fitted bins of the categorical algorithms must not depend on the row order.
 # Categories with equal counts or event rates are ordered by count, then by
 # name, so neither the row order nor the C++ standard library changes the fit.

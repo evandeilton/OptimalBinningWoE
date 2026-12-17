@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # ob_categorical_sblp / swb / sketch / udt, ob_apply_woe_cat /
 # ob_apply_woe_num, ob_check_distincts, ob_cutpoints_* and ob_preprocess:
 # edge cases that pin one behavior each, plus invariant tests for every

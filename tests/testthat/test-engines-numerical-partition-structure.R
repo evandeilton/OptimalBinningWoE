@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # Partition structure of the numerical engines sketch, ewb, udt, dp, kmb,
 # ldb, lpdb and mblp (exact DP cutpoints, min_bins, number of bins by BIC,
 # non-negative bin IV) and the agreement of `$monotonic` with the reported WoE.

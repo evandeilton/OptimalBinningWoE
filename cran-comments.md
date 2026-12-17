@@ -1,5 +1,14 @@
 # CRAN Submission Comments — OptimalBinningWoE 1.16.0
 
+## Resubmission
+
+The first submission of 1.16.0 (2026-12-17) was archived by the incoming
+pre-tests for one NOTE on r-devel-windows-x86_64: "Overall checktime 14 min >
+10 min". The longest test files are now skipped on CRAN with `skip_on_cran()`;
+they still run in GitHub Actions. The code of the package is unchanged.
+
+---
+
 ## Summary
 
 This release follows 1.15.0 closely because it corrects reported results:

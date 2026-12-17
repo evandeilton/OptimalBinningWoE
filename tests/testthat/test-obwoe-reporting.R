@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # The reporting pass of obwoe(): counts recounted from the data, one WoE and
 # IV convention for every engine, engine values kept beside them, one label
 # format for numerical bins.

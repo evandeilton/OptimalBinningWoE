@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # Missing values form their own bin, labeled "NA", placed last and flagged by
 # is_na_bin; the engines bin the other rows. Scoring functions route missing
 # values to that bin.

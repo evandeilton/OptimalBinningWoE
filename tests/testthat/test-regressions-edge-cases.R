@@ -1,3 +1,7 @@
+# Arquivo pesado: roda no CI e localmente (NOT_CRAN=true), mas não no CRAN,
+# para manter o check do CRAN abaixo de 10 minutos no Windows.
+skip_on_cran()
+
 # Edge cases of the engines and the R layer: few categories, min_bins above
 # the number of distinct values, reproducibility, the (a, b] interval
 # convention, thread-independent obcorr(), whitespace in categories, isotonic
