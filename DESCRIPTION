@@ -1,8 +1,8 @@
 Package: OptimalBinningWoE
 Type: Package
 Title: Optimal Binning and Weight of Evidence Framework for Modeling
-Version: 1.16.0
-Date: 2026-12-16
+Version: 1.16.1
+Date: 2026-12-17
 Authors@R: 
     person(given = "José Evandeilton",
            family = "Lopes",

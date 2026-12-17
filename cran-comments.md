@@ -1,11 +1,11 @@
-# CRAN Submission Comments — OptimalBinningWoE 1.16.0
+# CRAN Submission Comments — OptimalBinningWoE 1.16.1
 
 ## Resubmission
 
-The first submission of 1.16.0 (2026-12-17) was archived by the incoming
+Version 1.16.0 (submitted 2026-12-17) was archived by the incoming
 pre-tests for one NOTE on r-devel-windows-x86_64: "Overall checktime 14 min >
 10 min". The longest test files are now skipped on CRAN with `skip_on_cran()`;
-they still run in GitHub Actions. The code of the package is unchanged.
+they still run in GitHub Actions. The functions are the same as in 1.16.0.
 
 ---
 
@@ -52,7 +52,7 @@ tests and in one vignette, and only when installed.
 ## Downstream dependencies
 
 One reverse dependency on CRAN: `scorecraft` (Imports), by the same maintainer.
-With 1.16.0, six test expectations of `scorecraft` 0.3.3 fail. None of them
+With 1.16.1, six test expectations of `scorecraft` 0.3.3 fail. None of them
 points to a defect in either package:
 
 * Three check that its own recomputation matches the WoE, IV and bin labels
@@ -63,4 +63,4 @@ points to a defect in either package:
 * Two compare approximations with a fixed tolerance, which the new cut points of
   its demo scorecard exceed slightly.
 
-An updated `scorecraft` will be submitted.
+`scorecraft` 0.3.5, whose tests pass with this version, is being submitted.
