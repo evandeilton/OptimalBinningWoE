@@ -1,5 +1,11 @@
 # Changelog
 
+## OptimalBinningWoE 1.16.1
+
+- The 22 slowest test files are skipped on CRAN to keep the check under
+  10 minutes on Windows. They run in GitHub Actions and locally with
+  `NOT_CRAN = "true"`. The functions are the same as in 1.16.0.
+
 ## OptimalBinningWoE 1.16.0
 
 One reporting convention for every algorithm, missing values in their
