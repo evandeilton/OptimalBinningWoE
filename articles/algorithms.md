@@ -1086,7 +1086,7 @@ variable cannot separate engines differing by thousandths. A defensible
 comparison needs held-out data.
 
 On the machine that built this document, the slowest numerical engine
-(udt) binned a 100,000-row feature in 0.04 seconds.
+(udt) binned a 100,000-row feature in 0.03 seconds.
 
 ## Known limitations
 

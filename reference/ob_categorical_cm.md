@@ -90,8 +90,9 @@ ob_categorical_cm(
 
 - use_chi2_algorithm:
 
-  Logical. If TRUE, uses the Chi2 variant which performs multi-pass
-  merging with decreasing significance thresholds. Defaults to FALSE.
+  Logical. If TRUE, uses the Chi2 variant, which makes one ChiMerge pass
+  at significance level 0.5 and ignores `chi_merge_threshold`,
+  `bin_cutoff` and `max_n_prebins` (see Details). Defaults to FALSE.
 
 ## Value
 
@@ -141,9 +142,11 @@ The algorithm implements two main approaches:
 chi-square statistics until all remaining pairs are statistically
 distinguishable at the specified significance level.
 
-2\. Chi2 Algorithm (when `use_chi2_algorithm = TRUE`): Performs multiple
-passes with decreasing significance thresholds (0.5 → 0.001), creating
-more robust binning structures particularly for noisy data.
+2\. Chi2 variant (when `use_chi2_algorithm = TRUE`): Defines a schedule
+of decreasing significance levels (0.5 → 0.001). Each pass first merges
+down to `max_bins`, which ends the schedule, so only the pass at level
+0.5 runs. The rare-category merging and the `max_n_prebins` limit of the
+standard path are skipped.
 
 Key features include:
 
@@ -253,7 +256,7 @@ print(paste("Total IV:", round(result$metadata$total_iv, 3)))
 print(paste("Algorithm converged:", result$converged))
 #> [1] "Algorithm converged: TRUE"
 
-# Example 2: Using Chi2 algorithm for more conservative binning
+# Example 2: Using the Chi2 variant (one pass at level 0.5)
 result_chi2 <- ob_categorical_cm(feature, target,
   use_chi2_algorithm = TRUE,
   max_bins = 6
@@ -262,6 +265,6 @@ result_chi2 <- ob_categorical_cm(feature, target,
 # Compare number of bins
 cat("Standard ChiMerge bins:", result$metadata$n_bins, "\n")
 #> Standard ChiMerge bins: 3 
-cat("Chi2 algorithm bins:", result_chi2$metadata$n_bins, "\n")
-#> Chi2 algorithm bins: 6 
+cat("Chi2 variant bins:", result_chi2$metadata$n_bins, "\n")
+#> Chi2 variant bins: 6 
 ```
