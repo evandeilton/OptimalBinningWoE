@@ -953,10 +953,10 @@ and which IV or WoE expression selects the merge.
 |----|----|----|----|
 | `jedi` | both | Numerical: both directions merged, the one whose trend is reached wins, else a monotone one, then the higher empirical-Bayes IV. Categorical: bins ordered by WoE | Numerical: least loss of empirical-Bayes total IV. Categorical: least IV loss |
 | `jedi_mwoe` | both | Numerical: monotonicity only for two classes. Categorical: alternating divergence and IV-loss merges | Least one-vs-rest IV loss summed over classes |
-| `mob` | both | Numerical: majority vote over adjacent WoE steps. Categorical: bins ordered by WoE | Numerical: minimum IV loss after merge. Categorical: event-rate similarity, then smallest adjacent WoE difference |
-| `mrblp` | numerical | Majority vote | Minimum IV loss after merge |
+| `mob` | both | Numerical: both directions merged, the one whose trend is reached wins, else a monotone one, then the higher IV. Categorical: bins ordered by WoE | Numerical: minimum IV loss after merge. Categorical: event-rate similarity, then smallest adjacent WoE difference |
+| `mrblp` | numerical | As `mob` | Minimum IV loss after merge |
 | `mblp` | numerical | Correlation of bin index and WoE | Minimum IV loss after merge |
-| `oslp` | numerical | Majority vote | Merges that keep the largest total IV |
+| `oslp` | numerical | As `mob` | Merges that keep the largest total IV |
 | `bb` | numerical | Both directions simulated, higher IV wins | Merge that keeps the largest total IV |
 | `dp` | numerical | Pearson correlation of feature and target | Smallest adjacent WoE difference |
 | `gmb` | categorical | Event rate, adjacent only | Highest post-merge total IV |
@@ -1086,7 +1086,7 @@ variable cannot separate engines differing by thousandths. A defensible
 comparison needs held-out data.
 
 On the machine that built this document, the slowest numerical engine
-(udt) binned a 100,000-row feature in 0.04 seconds.
+(udt) binned a 100,000-row feature in 0.03 seconds.
 
 ## Known limitations
 

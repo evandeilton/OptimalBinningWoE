@@ -568,19 +568,18 @@ cmp
 #>   algorithm n_bins     iv     ks monotonic
 #> 1      jedi      4 0.1046 0.1324      TRUE
 #> 2      mdlp      2 0.1056 0.1443      TRUE
-#> 3       mob      2 0.0039 0.0143      TRUE
+#> 3       mob      5 0.1166 0.1443      TRUE
 #> 4        ir      3 0.0933 0.1152      TRUE
 #> 5        dp      4 0.1139 0.1443      TRUE
 ```
 
-`amount` is a hard case, and the spread is the point. `jedi`, `mdlp` and
-`dp` find partitions worth an IV of 0.1046, 0.1056 and 0.1139; `mob`
-stops at 2 bins and finds almost nothing (IV 0.0039). `ir` lands in
-between with 3 bins and an IV of 0.0933: enforcing monotonicity on a
-variable whose empirical rate violates it can only be done by pooling,
-so the shape constraint is paid for in resolution. Running four or five
-algorithms on the awkward variables and reading this table is cheap and
-usually decisive.
+`amount` is a hard case. `mob`, `dp`, `mdlp` and `jedi` find partitions
+worth an IV of 0.1166, 0.1139, 0.1056 and 0.1046, with 5, 4, 2 and 4
+bins: `mdlp` gets there with one cut. `ir` has 3 bins and an IV of
+0.0933: isotonic regression pools every value that breaks the order,
+which here leaves fewer bins than `mob`, `dp` and `jedi` keep. Running
+four or five algorithms on the awkward variables and reading this table
+is cheap and usually decisive.
 
 ## Applying the transformation
 

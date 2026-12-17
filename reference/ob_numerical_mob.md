@@ -219,32 +219,25 @@ number of bins. Information Value is:
 
 **Phase 4: Monotonicity Enforcement**
 
-The algorithm first determines the desired monotonicity direction by
-majority vote over adjacent bins (as MRBLP does):
-
-\$\$\text{should\\increase} = \begin{cases} \text{TRUE} & \text{if }
-\\\\\text{WoE}\_i \> \text{WoE}\_{i-1}\\ \ge \\\\\text{WoE}\_i \<
-\text{WoE}\_{i-1}\\ \\ \text{FALSE} & \text{otherwise} \end{cases}\$\$
-
-A vote over all adjacent pairs keeps sampling noise in the two lowest
-pre-bins from reversing the direction.
+The bins are merged twice from the same starting point, once toward an
+increasing and once toward a decreasing WoE, and the better result is
+kept: the one whose WoE reached its own direction; otherwise one that is
+monotone the other way; at equal rank, the one with the larger total IV.
+The direction of the majority of the WoE increments goes first and wins
+ties. A vote alone is easily misled by noise, because many small
+increments can outnumber one large change.
 
 For each bin \\i\\ from 1 to \\k-1\\, violations are detected as:
 
 \$\$\text{violation} = \begin{cases} \text{WoE}\_i \< \text{WoE}\_{i-1}
-& \text{if should\\increase} \\ \text{WoE}\_i \> \text{WoE}\_{i-1} &
-\text{if } \neg\text{should\\increase} \end{cases}\$\$
+& \text{if increasing} \\ \text{WoE}\_i \> \text{WoE}\_{i-1} & \text{if
+decreasing} \end{cases}\$\$
 
-When a violation is found at index \\i\\, the algorithm attempts two
-merge strategies:
-
-1.  **Merge with previous bin**: Combine bins \\i-1\\ and \\i\\, then
-    verify the merged bin's WoE is compatible with neighbors:
-    \$\$\text{WoE}\_{i-2} \le \text{WoE}\_{\text{merged}} \le
-    \text{WoE}\_{i+1} \quad \text{(if should\\increase)}\$\$
-
-2.  **Merge with next bin**: If strategy 1 fails, merge bins \\i\\ and
-    \\i+1\\.
+The bins \\i-1\\ and \\i\\ of the first violation are merged. If the
+merged bin violates the order with the bin before it, those two are
+merged next, so only bins that break the order are pooled. Merging also
+stops when the WoE is monotone the other way; MRBLP and OSLP merge until
+their own direction is reached.
 
 Merging continues iteratively until either:
 
@@ -266,7 +259,9 @@ adjacent bins that minimizes IV loss when merged:
 \$\$\text{merge\\idx} = \arg\min\_{i=0}^{k-2} \left( \text{IV}\_i +
 \text{IV}\_{i+1} - \text{IV}\_{\text{merged}} \right)\$\$
 
-This greedy approach continues until \\k \le \text{max\\bins}\\.
+This greedy approach continues until \\k \le \text{max\\bins}\\. It runs
+for each of the two directions of Phase 4, followed by one more
+monotonicity pass.
 
 **Theoretical Foundations**
 

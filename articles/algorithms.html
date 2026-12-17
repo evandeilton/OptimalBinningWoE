@@ -1368,15 +1368,17 @@ alternating divergence and IV-loss merges</td>
 <tr class="odd">
 <td><code>mob</code></td>
 <td>both</td>
-<td>Numerical: majority vote over adjacent WoE steps. Categorical: bins
-ordered by WoE</td>
+<td>Numerical: both directions merged, the one whose trend is reached
+wins, else a monotone one, then the higher IV. Categorical: bins ordered
+by WoE</td>
 <td>Numerical: minimum IV loss after merge. Categorical: event-rate
 similarity, then smallest adjacent WoE difference</td>
 </tr>
 <tr class="even">
 <td><code>mrblp</code></td>
 <td>numerical</td>
-<td>Majority vote</td>
+<td>As <code>mob</code>
+</td>
 <td>Minimum IV loss after merge</td>
 </tr>
 <tr class="odd">
@@ -1388,7 +1390,8 @@ similarity, then smallest adjacent WoE difference</td>
 <tr class="even">
 <td><code>oslp</code></td>
 <td>numerical</td>
-<td>Majority vote</td>
+<td>As <code>mob</code>
+</td>
 <td>Merges that keep the largest total IV</td>
 </tr>
 <tr class="odd">
@@ -1707,7 +1710,7 @@ data that produced the bins rewards more bins automatically, and one
 variable cannot separate engines differing by thousandths. A defensible
 comparison needs held-out data.</p>
 <p>On the machine that built this document, the slowest numerical engine
-(udt) binned a 100,000-row feature in 0.04 seconds.</p>
+(udt) binned a 100,000-row feature in 0.03 seconds.</p>
 </div>
 <div class="section level2">
 <h2 id="known-limitations">Known limitations<a class="anchor" aria-label="anchor" href="#known-limitations"></a>

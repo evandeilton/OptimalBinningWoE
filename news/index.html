@@ -44,7 +44,7 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="1.16.0" id="optimalbinningwoe-1160">OptimalBinningWoE 1.16.0<a class="anchor" aria-label="anchor" href="#optimalbinningwoe-1160"></a></h2>
-<p>One reporting convention for every algorithm, missing values in their own bin, and engine options reachable from <code><a href="../reference/obwoe.html">obwoe()</a></code>. <strong>Reported WoE and IV change for every algorithm.</strong> With the default settings of <code><a href="../reference/obwoe.html">obwoe()</a></code>, the cut points and level groups that the engines find are unchanged on complete data without rare levels, except for ORBE, which defaults to the predictive score, and for numerical JEDI, which chooses the direction of the trend better.</p>
+<p>One reporting convention for every algorithm, missing values in their own bin, and engine options reachable from <code><a href="../reference/obwoe.html">obwoe()</a></code>. <strong>Reported WoE and IV change for every algorithm.</strong> With the default settings of <code><a href="../reference/obwoe.html">obwoe()</a></code>, the cut points and level groups that the engines find are unchanged on complete data without rare levels, except for ORBE, which defaults to the predictive score, and for numerical JEDI, MOB, MRBLP and OSLP, which choose the direction of the trend better.</p>
 <div class="section level3">
 <h3 id="breaking-changes-and-numerical-results-1-16-0">Breaking changes and numerical results<a class="anchor" aria-label="anchor" href="#breaking-changes-and-numerical-results-1-16-0"></a></h3>
 <ul><li>
@@ -82,6 +82,8 @@
 <li>ORBE: <code>min_bins</code> takes precedence over <code>bin_cutoff</code>. When no partition into <code>min_bins</code> bins meets <code>bin_cutoff</code>, the fit is redone with the most bins up to <code>min_bins</code> that the shape admits, at the largest minimum bin size that admits them, so a two-level feature with a rare level gets two bins. When the shape admits no split, two bins are returned without a shape and with a warning. This also changes evidence fits: <code>criterion = "evidence"</code> alone does not reproduce 1.15.0 partitions where <code>bin_cutoff</code> or the atoms left fewer than <code>min_bins</code> bins. <code>min_bins = 1</code> is unaffected.</li>
 <li>
 <code><a href="../reference/ob_numerical_jedi.html">ob_numerical_jedi()</a></code> (the default for a numerical feature and a binary target) merges toward an increasing and a decreasing trend and keeps the better result, so noise rarely makes it follow the wrong trend and lose much of the IV. Cut points change for some features.</li>
+<li>
+<code><a href="../reference/ob_numerical_mob.html">ob_numerical_mob()</a></code>, <code><a href="../reference/ob_numerical_mrblp.html">ob_numerical_mrblp()</a></code> and <code><a href="../reference/ob_numerical_oslp.html">ob_numerical_oslp()</a></code> also try both trends, and merge only the bins that break the order of the WoE. They keep much more of the IV on features with a noisy trend, and cut points change for many features.</li>
 <li>ORBE: grouping many distinct values into atoms keeps at least <code>min_bins</code> atoms when one value holds most of the rows.</li>
 </ul></div>
 <div class="section level3">

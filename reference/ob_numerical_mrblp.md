@@ -1,9 +1,9 @@
 # Greedy IV Merging with Monotonicity for Numerical Features (named mrblp)
 
 Implements a greedy binning algorithm with monotonicity enforcement and
-**majority-vote direction detection**. *Important Note*: Despite the
-"Likelihood Ratio Pre-binning" designation in the name, the algorithm
-uses **equal-frequency pre-binning** without likelihood ratio
+a **trend chosen by merging in both directions**. *Important Note*:
+Despite the "Likelihood Ratio Pre-binning" designation in the name, the
+algorithm uses **equal-frequency pre-binning** without likelihood ratio
 statistics. The algorithm is functionally a variant of Monotonic Optimal
 Binning (MOB) with minor differences in merge strategies.
 
@@ -197,24 +197,27 @@ bins.
 
 **Phase 4: Monotonicity Enforcement**
 
-The algorithm determines the desired monotonicity direction via
-**majority vote**:
+The bins are merged twice from the same starting point, once toward an
+increasing and once toward a decreasing WoE, and the better result is
+kept: the one whose WoE reached its own direction; otherwise one that is
+monotone the other way; at equal rank, the one with the larger total IV.
+The direction of the majority of the WoE increments goes first and wins
+ties. A vote alone is easily misled by noise, because many small
+increments can outnumber one large change.
 
-\$\$\text{increasing} = \begin{cases} \text{TRUE} & \text{if }
-\\\\\text{WoE}\_i \> \text{WoE}\_{i-1}\\ \ge \\\\\text{WoE}\_i \<
-\text{WoE}\_{i-1}\\ \\ \text{FALSE} & \text{otherwise} \end{cases}\$\$
-
-This is also the rule used by MOB. It differs from:
-
-- **MBLP**: Uses Pearson correlation between bin indices and WoE
+MOB and OSLP choose between the two results in the same way. **MBLP**
+uses the Pearson correlation between bin indices and WoE instead.
 
 Violations are detected as: \$\$\text{violation} = \begin{cases}
 \text{WoE}\_i \< \text{WoE}\_{i-1} & \text{if increasing} \\
 \text{WoE}\_i \> \text{WoE}\_{i-1} & \text{if decreasing}
 \end{cases}\$\$
 
-Violating bins are merged iteratively until monotonicity is achieved or
-`min_bins` is reached.
+The bins \\i-1\\ and \\i\\ of the first violation are merged. If the
+merged bin violates the order with the bin before it, those two are
+merged next, so only bins that break the order are pooled.
+
+Merging stops when the WoE is monotonic or `min_bins` is reached.
 
 **Phase 5: Bin Count Reduction**
 
@@ -243,16 +246,15 @@ neighbor of a rare bin in Phase 2.
   class separation. **However, this is not implemented**.
 
 - **Practical Equivalence**: The algorithm is functionally equivalent to
-  MOB with minor differences in direction detection and merge
-  strategies.
+  MOB with minor differences in how rare and pure bins are merged.
 
 **Comparison with Related Methods**
 
 |            |                 |                         |                     |
 |------------|-----------------|-------------------------|---------------------|
 | **Method** | **Pre-binning** | **Direction Detection** | **Merge Criterion** |
-| MRBLP      | Equal-frequency | Majority vote           | Min IV loss         |
-| MOB        | Equal-frequency | Majority vote           | Min IV loss         |
+| MRBLP      | Equal-frequency | Both tried              | Min IV loss         |
+| MOB        | Equal-frequency | Both tried              | Min IV loss         |
 | MBLP       | Quantile-based  | Pearson correlation     | Min IV loss         |
 | MDLP       | Equal-frequency | N/A (optional)          | MDL cost            |
 
@@ -262,12 +264,12 @@ Identical to MOB: \\O(N \log N + k^2 \times \text{max\\iterations})\\
 
 **When to Use MRBLP vs Alternatives**
 
-- **Use MRBLP**: If you specifically need majority-vote direction
-  detection.
+- **Use MRBLP**: If bins without events or without non-events should
+  stay apart only when the data support them.
 
-- **Use MOB**: For simplicity and slightly faster direction detection.
+- **Use MOB**: For the base algorithm without that rule.
 
-- **Use MBLP**: For more robust direction detection via correlation.
+- **Use MBLP**: For a direction taken from the correlation.
 
 - **Use MDLP**: For merging by an MDL cost without mandatory
   monotonicity.

@@ -713,16 +713,16 @@ searches a fixed grid of at most 36 sketch quantiles whatever
 <span><span class="co">#&gt;   algorithm n_bins     iv     ks monotonic</span></span>
 <span><span class="co">#&gt; 1      jedi      4 0.1046 0.1324      TRUE</span></span>
 <span><span class="co">#&gt; 2      mdlp      2 0.1056 0.1443      TRUE</span></span>
-<span><span class="co">#&gt; 3       mob      2 0.0039 0.0143      TRUE</span></span>
+<span><span class="co">#&gt; 3       mob      5 0.1166 0.1443      TRUE</span></span>
 <span><span class="co">#&gt; 4        ir      3 0.0933 0.1152      TRUE</span></span>
 <span><span class="co">#&gt; 5        dp      4 0.1139 0.1443      TRUE</span></span></code></pre></div>
-<p><code>amount</code> is a hard case, and the spread is the point.
-<code>jedi</code>, <code>mdlp</code> and <code>dp</code> find partitions
-worth an IV of 0.1046, 0.1056 and 0.1139; <code>mob</code> stops at 2
-bins and finds almost nothing (IV 0.0039). <code>ir</code> lands in
-between with 3 bins and an IV of 0.0933: enforcing monotonicity on a
-variable whose empirical rate violates it can only be done by pooling,
-so the shape constraint is paid for in resolution. Running four or five
+<p><code>amount</code> is a hard case. <code>mob</code>,
+<code>dp</code>, <code>mdlp</code> and <code>jedi</code> find partitions
+worth an IV of 0.1166, 0.1139, 0.1056 and 0.1046, with 5, 4, 2 and 4
+bins: <code>mdlp</code> gets there with one cut. <code>ir</code> has 3
+bins and an IV of 0.0933: isotonic regression pools every value that
+breaks the order, which here leaves fewer bins than <code>mob</code>,
+<code>dp</code> and <code>jedi</code> keep. Running four or five
 algorithms on the awkward variables and reading this table is cheap and
 usually decisive.</p>
 </div>
