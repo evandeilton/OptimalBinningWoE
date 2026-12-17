@@ -18,7 +18,7 @@ ORBE engines are faster. Details are in `NEWS.md`.
 0 errors | 0 warnings | 1 note
 
 * "Skipping checking HTML validation: no command 'tidy' found": HTML Tidy is
-  not installed on the local machine.
+  not installed on the local machine. The check passes on win-builder.
 
 ---
 
@@ -26,6 +26,10 @@ ORBE engines are faster. Details are in `NEWS.md`.
 
 * **Local**: Ubuntu 26.04.1 LTS, x86_64-pc-linux-gnu, R 4.6.1,
   `R CMD check --as-cran`.
+* **win-builder**: Windows Server 2022, R 4.6.2 and R-devel (2026-12-16 r91107):
+  0 errors, 0 warnings, 0 notes.
+* **GitHub Actions**: Ubuntu (R-devel, release and the three previous releases),
+  macOS and Windows (release).
 
 ---
 
