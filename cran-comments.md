@@ -6,17 +6,17 @@ This release follows 1.15.0 closely because it corrects reported results:
 `obwoe()` and every function that reads a fit report WoE and IV with one
 convention for all algorithms, missing values get a bin of their own and are
 scored with it, and the SQL of `obwoe_sql()` is corrected for DuckDB,
-BigQuery, Oracle, SQLite, Hive and SQL Server. The cut points and level groups
-the engines find are unchanged on complete data without rare levels. Details
-are in `NEWS.md`.
+BigQuery, Oracle, SQLite, Hive and SQL Server. The numerical JEDI, MOB, MRBLP
+and OSLP engines choose the direction of the trend better, and ORBE defaults to
+its predictive score, so their cut points can change. The ChiMerge, JEDI and
+ORBE engines are faster. Details are in `NEWS.md`.
 
 ---
 
 ## R CMD check results
 
-0 errors | 0 warnings | 2 notes
+0 errors | 0 warnings | 1 note
 
-* "Days since last update: 1": see the summary above.
 * "Skipping checking HTML validation: no command 'tidy' found": HTML Tidy is
   not installed on the local machine.
 
@@ -39,8 +39,15 @@ tests and in one vignette, and only when installed.
 ## Downstream dependencies
 
 One reverse dependency on CRAN: `scorecraft` (Imports), by the same maintainer.
-Four of its test expectations fail with 1.16.0: three check that its own
-recomputation matches the WoE, IV and bin labels `obwoe()` reports, which now
-use one smoothing convention and a new label format, and one expects a pipeline
-run on a 300-row sample to give no warnings, where binning now warns. An updated
-`scorecraft` will be submitted once this release is on CRAN.
+With 1.16.0, six test expectations of `scorecraft` 0.3.3 fail. None of them
+points to a defect in either package:
+
+* Three check that its own recomputation matches the WoE, IV and bin labels
+  that `obwoe()` reports, which now use one smoothing convention and a new label
+  format.
+* One expects a run on a 300-row sample to give no warnings, where binning now
+  warns.
+* Two compare approximations with a fixed tolerance, which the new cut points of
+  its demo scorecard exceed slightly.
+
+An updated `scorecraft` will be submitted.
