@@ -107,11 +107,18 @@
 #'
 #' \strong{Phase 4: Monotonicity Enforcement}
 #'
-#' Direction determined via majority vote (identical to MRBLP):
+#' The bins are merged twice from the same starting point, once toward an
+#' increasing and once toward a decreasing WoE, and the better result is kept: the
+#' one whose WoE reached its own direction; otherwise one that is monotone the
+#' other way; at equal rank, the one with the larger total IV. The direction of the
+#' majority of the WoE increments goes first and wins ties. A vote alone is easily
+#' misled by noise, because many small increments can outnumber one large change.
 #'
-#' \deqn{\text{increasing} = \begin{cases} \text{TRUE} & \text{if } \sum_i \mathbb{1}_{\{\text{WoE}_i > \text{WoE}_{i-1}\}} \ge \sum_i \mathbb{1}_{\{\text{WoE}_i < \text{WoE}_{i-1}\}} \\ \text{FALSE} & \text{otherwise} \end{cases}}
+#' The bins \eqn{i-1} and \eqn{i} of the first violation are merged. If the merged
+#' bin violates the order with the bin before it, those two are merged next, so
+#' only bins that break the order are pooled.
 #'
-#' Violations are merged iteratively.
+#' MRBLP uses the same rules.
 #'
 #' \strong{Phase 5: Bin Count Reduction}
 #'
@@ -153,21 +160,21 @@
 #'
 #' \tabular{lllll}{
 #'   \strong{Method} \tab \strong{Pre-binning} \tab \strong{Direction} \tab \strong{Merge (max_bins)} \tab \strong{Target Type} \cr
-#'   OSLP \tab Quantile (unique vals) \tab Majority vote \tab Min IV loss \tab double \cr
-#'   MRBLP \tab Equal-frequency \tab Majority vote \tab Min IV loss \tab int \cr
-#'   MOB \tab Equal-frequency \tab Majority vote \tab Min IV loss \tab int \cr
+#'   OSLP \tab Quantile (unique vals) \tab Both tried \tab Min IV loss \tab double \cr
+#'   MRBLP \tab Equal-frequency \tab Both tried \tab Min IV loss \tab int \cr
+#'   MOB \tab Equal-frequency \tab Both tried \tab Min IV loss \tab int \cr
 #'   MBLP \tab Quantile (data) \tab Correlation \tab Min IV loss \tab int \cr
 #' }
 #'
 #' \strong{When to Use OSLP}
 #'
 #' \itemize{
-#'   \item \strong{OSLP}: greedy merging of quantile pre-bins (majority-vote
-#'     monotonicity, merges that keep the largest total IV), with results close to
-#'     MRBLP. Not recommended when a globally optimal partition is required (each
-#'     merge is chosen myopically) or when a linear-programming solution is
-#'     expected from the name: no LP is solved.
-#'   \item \strong{Use MBLP}: For robust direction detection via correlation.
+#'   \item \strong{OSLP}: greedy merging of quantile pre-bins (monotone WoE
+#'     with both directions tried, merges that keep the largest total IV),
+#'     with results close to MRBLP. Not recommended when a globally optimal
+#'     partition is required (each merge is chosen myopically) or when a
+#'     linear-programming solution is expected from the name: no LP is solved.
+#'   \item \strong{Use MBLP}: For a direction taken from the correlation.
 #'   \item \strong{Use MDLP}: For information-theoretic stopping criteria.
 #'   \item \strong{Use ORBE}: For an exact search over contiguous partitions
 #'     of the pre-bins (\code{\link{ob_numerical_orbe}}).
