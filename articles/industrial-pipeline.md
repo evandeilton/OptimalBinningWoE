@@ -876,7 +876,7 @@ sessionInfo()
 #> [25] pillar_1.11.1       pkgdown_2.2.1       jquerylib_0.1.4     MASS_7.3-66        
 #> [29] cachem_1.1.0        gower_1.0.2         rpart_4.1.27        parallelly_1.50.0  
 #> [33] lava_1.11           dials_1.4.5         tidyselect_1.2.1    digest_0.6.39      
-#> [37] future_1.83.0       purrr_1.3.0         listenv_1.1.0       splines_4.6.2      
+#> [37] future_1.83.0       purrr_1.3.0         listenv_1.2.0       splines_4.6.2      
 #> [41] fastmap_1.2.0       grid_4.6.2          cli_3.6.6           magrittr_2.0.5     
 #> [45] survival_3.8-12     utf8_1.2.6          future.apply_1.21.0 withr_3.0.3        
 #> [49] scales_1.4.0        lubridate_1.9.5     timechange_0.4.0    rmarkdown_2.32     
