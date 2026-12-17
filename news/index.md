@@ -182,6 +182,15 @@ direction of the trend better.
   feature with few distinct values, and 11 times on a character feature
   with 20 levels. With 5,000 levels and a tiny `bin_cutoff`, about 60
   times on 100,000 rows.
+- [`ob_numerical_orbe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_numerical_orbe.md)
+  and
+  [`ob_categorical_orbe()`](https://evandeilton.github.io/OptimalBinningWoE/reference/ob_categorical_orbe.md)
+  return the same results faster. With the default settings: about 5
+  times on a continuous feature with 10,000 or 100,000 rows and 10 times
+  with one million; about 6 times on a character feature with 20 levels
+  and 100,000 rows or more. With `criterion = "evidence"`, a continuous
+  feature gains 1.3 to 1.8 times up to 100,000 rows and 6 times with one
+  million.
 
 ### Bug fixes
 
