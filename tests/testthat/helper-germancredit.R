@@ -387,6 +387,9 @@ sql_eval_case_str <- function(case_sql, values, col) {
 #' relaxes those comparisons to a relative 1e-12; everywhere else -- Linux,
 #' Windows, macOS on x86_64 -- they stay exact.
 #'
+#' The probe is deterministic, so calling this helper leaves the global random
+#' number stream untouched.
+#'
 #' @return `0` where R parses exactly, a small tolerance where it does not.
 sql_read_tolerance <- function() {
   # Without a wider long double the parser is inexact by construction.
@@ -394,9 +397,9 @@ sql_read_tolerance <- function() {
   if (!isTRUE(capabilities("long.double")) || is.null(ld) || ld <= 8L) {
     return(1e-12)
   }
-  set.seed(20260825)
   probe <- c(
-    rnorm(200), 0.43675438268898403, -0.16634225323308749,
+    (1:400) / 7, sqrt(1:200), exp((1:100) / 11), -1 / ((1:200) + 0.5),
+    0.43675438268898403, -0.16634225323308749,
     0.73219048278227306, -0.36497312083599037,
     # Built from powers of two, so exact whatever the parser does; their long
     # plain decimals expose a parser without extended precision.

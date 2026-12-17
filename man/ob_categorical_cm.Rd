@@ -60,9 +60,10 @@ continuity correction) is below the critical value
 they do not differ significantly. Lower values merge more and create fewer
 bins. Value must be in (0, 1). Defaults to 0.05.}
 
-\item{use_chi2_algorithm}{Logical. If TRUE, uses the Chi2 variant which
-performs multi-pass merging with decreasing significance thresholds.
-Defaults to FALSE.}
+\item{use_chi2_algorithm}{Logical. If TRUE, uses the Chi2 variant, which
+makes one ChiMerge pass at significance level 0.5 and ignores
+\code{chi_merge_threshold}, \code{bin_cutoff} and \code{max_n_prebins}
+(see Details). Defaults to FALSE.}
 }
 \value{
 A list containing binning results with the following components:
@@ -103,9 +104,11 @@ The algorithm implements two main approaches:
    chi-square statistics until all remaining pairs are statistically
    distinguishable at the specified significance level.
 
-2. Chi2 Algorithm (when \code{use_chi2_algorithm = TRUE}): Performs
-   multiple passes with decreasing significance thresholds (0.5 → 0.001),
-   creating more robust binning structures particularly for noisy data.
+2. Chi2 variant (when \code{use_chi2_algorithm = TRUE}): Defines a schedule
+   of decreasing significance levels (0.5 → 0.001). Each pass first merges
+   down to \code{max_bins}, which ends the schedule, so only the pass at
+   level 0.5 runs. The rare-category merging and the
+   \code{max_n_prebins} limit of the standard path are skipped.
 
 Key features include:
 \itemize{
@@ -178,7 +181,7 @@ print(result[c("bin", "woe", "iv", "count")])
 print(paste("Total IV:", round(result$metadata$total_iv, 3)))
 print(paste("Algorithm converged:", result$converged))
 
-# Example 2: Using Chi2 algorithm for more conservative binning
+# Example 2: Using the Chi2 variant (one pass at level 0.5)
 result_chi2 <- ob_categorical_cm(feature, target,
   use_chi2_algorithm = TRUE,
   max_bins = 6
@@ -186,7 +189,7 @@ result_chi2 <- ob_categorical_cm(feature, target,
 
 # Compare number of bins
 cat("Standard ChiMerge bins:", result$metadata$n_bins, "\n")
-cat("Chi2 algorithm bins:", result_chi2$metadata$n_bins, "\n")
+cat("Chi2 variant bins:", result_chi2$metadata$n_bins, "\n")
 
 }
 \references{

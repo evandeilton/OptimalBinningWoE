@@ -3,6 +3,8 @@
 *   The 22 slowest test files are skipped on CRAN to keep the check under 10
     minutes on Windows. They run in GitHub Actions and locally with
     `NOT_CRAN = "true"`. The functions are the same as in 1.16.0.
+*   `?ob_categorical_cm` now says that `use_chi2_algorithm = TRUE` makes one
+    ChiMerge pass at significance level 0.5.
 
 # OptimalBinningWoE 1.16.0
 
